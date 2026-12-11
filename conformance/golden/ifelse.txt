@@ -1,0 +1,9 @@
+0 small
+1 small
+2 two
+3 big
+4 big
+gt3
+le9
+five
+end

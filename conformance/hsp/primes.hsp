@@ -1,0 +1,11 @@
+count=0
+repeat 60,2
+  n=cnt
+  p=1
+  repeat n-2,2
+    if n\cnt=0 : p=0 : break
+  loop
+  if p : count=count+1 : mes n
+loop
+mes "primes: "+count
+stop

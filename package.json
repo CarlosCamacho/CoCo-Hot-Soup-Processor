@@ -1,0 +1,10 @@
+{
+  "name": "coco-hot-soup-processor",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync-core": "node tools/sync-core.mjs",
+    "check-core": "node tools/sync-core.mjs --check"
+  }
+}

@@ -1,0 +1,20 @@
+repeat 5
+  a=cnt
+  if a<2 {
+    mes ""+a+" small"
+  } else {
+    if a=2 {
+      mes ""+a+" two"
+    } else {
+      mes ""+a+" big"
+    }
+  }
+loop
+x=5
+if x>3 : mes "gt3" : else : mes "le3"
+if x>9 : mes "gt9" : else : mes "le9"
+if x=5 {
+  mes "five"
+}
+mes "end"
+stop

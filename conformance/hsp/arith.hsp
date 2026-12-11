@@ -1,0 +1,23 @@
+a=7
+b=3
+mes a+b
+mes a-b
+mes a*b
+mes a/b
+mes a\b
+mes -a/b
+mes (0-a)\b
+mes a&b
+mes a|b
+mes a^b
+mes a>b
+mes a<b
+mes a>=7
+mes a<=6
+mes a=7
+mes a!7
+x=300
+y=100
+mes x*y/y
+mes (0-12)*(0-12)
+stop

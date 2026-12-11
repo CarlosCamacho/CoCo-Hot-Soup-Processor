@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+build/
+
+# Materialized from the verified Core runtime pin.
+/src/abi.inc
+/src/gime_modes.inc
+/src/graphics.asm
+/src/runtime.asm
+
+# Materialized from the Core host-module pin.
+/shared/core/

@@ -1,0 +1,349 @@
+{
+  "repository": "https://github.com/CarlosCamacho/CoCo-Studio-Core.git",
+  "commit": "eef211de9ef2d172bf364b964dee9975da2735b5",
+  "files": [
+    {
+      "path": "shared/core/LICENSE",
+      "source": "LICENSE",
+      "sha": "06d56b19f98078956c9e9fad9ac64f0992503f91",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/sdk.js",
+      "source": "sdk.js",
+      "sha": "e14f98b3eb6929a5c78debc4fa0001731e9a0d7b",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/asm/assembler.js",
+      "source": "src/asm/assembler.js",
+      "sha": "636c011bdf053b59679bb5eddc29525e8b784a73",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/argsinplace.js",
+      "source": "src/be/argsinplace.js",
+      "sha": "9d40c38061e397b6dfb92ee1a14d8a64d073bb17",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/foldloads.js",
+      "source": "src/be/foldloads.js",
+      "sha": "dfc9a8d8746e6880c8c5095ff240a3908cac49cc",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/frame.js",
+      "source": "src/be/frame.js",
+      "sha": "a008ed7332f85089531f3baae2391b21b835641a",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/incword.js",
+      "source": "src/be/incword.js",
+      "sha": "1aaa865f46d94f5bc4afcf564ed3d2a09ba922d7",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/isa6809.js",
+      "source": "src/be/isa6809.js",
+      "sha": "38ef36ef27ae200c6654faa3b36f7c2e4192193d",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/isel.js",
+      "source": "src/be/isel.js",
+      "sha": "474f65567f90a6db5c22cae2e6cf413d044ed840",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/loadindex.js",
+      "source": "src/be/loadindex.js",
+      "sha": "8d0ad9ac38588a71004185f345fdccf4f28684f1",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/loopregs.js",
+      "source": "src/be/loopregs.js",
+      "sha": "35323d01b0ec22e0dec70a37d1baace0d217e6d4",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/machflow.js",
+      "source": "src/be/machflow.js",
+      "sha": "b4f386f4dd43b6a6fd59a02fad55147cc622483b",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/mir.js",
+      "source": "src/be/mir.js",
+      "sha": "ad6f7d6228b6bb2836253e13e0cc897cfce3dbed",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/peephole.js",
+      "source": "src/be/peephole.js",
+      "sha": "6a294413b01858da6f82deb6266f4f94e935426c",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/rmw.js",
+      "source": "src/be/rmw.js",
+      "sha": "d1bf461c4f37dbea1907c1f307a85f14cc0f1bb5",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/rotate.js",
+      "source": "src/be/rotate.js",
+      "sha": "79eb70c2ba153edf0cb07eedb46d8bcf8cca98d3",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/runtime.js",
+      "source": "src/be/runtime.js",
+      "sha": "dbb821a1be8f13184ca0a70c6e721ca59c87a1f0",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/slotprune.js",
+      "source": "src/be/slotprune.js",
+      "sha": "4f7abef9b96e055c2949566a053abd50790fcf85",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/core/diag.js",
+      "source": "src/core/diag.js",
+      "sha": "662ff071c22f75694c93503412060b4942d60c68",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/core/source.js",
+      "source": "src/core/source.js",
+      "sha": "caa46f5d5f8fc6996be09cef82d5f3e0f44ac996",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/core/stdheaders.js",
+      "source": "src/core/stdheaders.js",
+      "sha": "8c4426955155b28848b1085197afec15549b5fc2",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/core/target.js",
+      "source": "src/core/target.js",
+      "sha": "801c72786627f76117b53e84fadfc738da944a75",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/driver/compile-ir.js",
+      "source": "src/driver/compile-ir.js",
+      "sha": "058284e645daca8ddf9e6270d052f5b73c550ea0",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/driver/formats.js",
+      "source": "src/driver/formats.js",
+      "sha": "9ab902b3a064656f84f1ef8b01d2ffa4901ca6eb",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/driver/ipcp.js",
+      "source": "src/driver/ipcp.js",
+      "sha": "546f588f52ab4f70b9fc9469f6ac77658b670cb2",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/driver/regcall.js",
+      "source": "src/driver/regcall.js",
+      "sha": "6d9502557c416ba91d456274058df7da48f269a7",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/ir/ir.js",
+      "source": "src/ir/ir.js",
+      "sha": "c5501c7ad4c457f8948db3c55bd5d5916041e0f8",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/link/banking.js",
+      "source": "src/link/banking.js",
+      "sha": "e4c8f599fb3f155c42652f6a8342c96e21b2b424",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/link/frames.js",
+      "source": "src/link/frames.js",
+      "sha": "da82a3dbf9daeecdac54346036c08773543e6f32",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/link/linker.js",
+      "source": "src/link/linker.js",
+      "sha": "d1c8b53271a54bd87fede206edd5a57915b2db8c",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/link/object.js",
+      "source": "src/link/object.js",
+      "sha": "0c18ec988d5367e9450cace59744b19c271d27f7",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/link/stackdepth.js",
+      "source": "src/link/stackdepth.js",
+      "sha": "4e69b4889978a7d616d50bb4c66834dba9fab84c",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/alias.js",
+      "source": "src/opt/alias.js",
+      "sha": "21fa0cd8358c3a539c70abba2298e0ff7f6fe7bb",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/analysis.js",
+      "source": "src/opt/analysis.js",
+      "sha": "16b9b64adc140775891ddc1fb1c12e04cf0f7fd3",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/constload.js",
+      "source": "src/opt/constload.js",
+      "sha": "e48b055bc5b9a1f1f6d66ee0204125cc3c25dc14",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/deadfn.js",
+      "source": "src/opt/deadfn.js",
+      "sha": "270bf7cef60b87a0786d3f36f09cd507ce924235",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/deadstore.js",
+      "source": "src/opt/deadstore.js",
+      "sha": "7e564b0fc797379cee094ebc5f5f4a32b3107eb9",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/divmagic.js",
+      "source": "src/opt/divmagic.js",
+      "sha": "2bc8b6a201f0a024def790b36d3674cdd8354467",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/fnaddr.js",
+      "source": "src/opt/fnaddr.js",
+      "sha": "3c7eefefdc240c9e8b7bd30be28ca654c19bfdcd",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/induction.js",
+      "source": "src/opt/induction.js",
+      "sha": "473cc9b2a36a39aa4d50dc470cc3f3a2e272e77e",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/inline.js",
+      "source": "src/opt/inline.js",
+      "sha": "bb7a4ed792a4ce5c72df270425fe54738105fd24",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/jumpthread.js",
+      "source": "src/opt/jumpthread.js",
+      "sha": "5ebbe8176e2191309a89e455803b2ece8bbb7675",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/loadfwd.js",
+      "source": "src/opt/loadfwd.js",
+      "sha": "7c14253a16135f653578f4817c80a783c58aaa1c",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/loopnarrow.js",
+      "source": "src/opt/loopnarrow.js",
+      "sha": "86f6db37a115966e18185d3942aac6d3fdc3027a",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/looprotate.js",
+      "source": "src/opt/looprotate.js",
+      "sha": "243383b3e102ba9ccc7d6a47eed58dcc383b828a",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/memcalls.js",
+      "source": "src/opt/memcalls.js",
+      "sha": "2c1e368fe13f0be47fe4fc053591e3f8eb2bcbb6",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/narrow.js",
+      "source": "src/opt/narrow.js",
+      "sha": "aa9b7ce7a52b9d5632e6ee0f81f529c457c12055",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/passes.js",
+      "source": "src/opt/passes.js",
+      "sha": "f34073aa395cff0d5a799086d1184274ab8c72a9",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/pipeline.js",
+      "source": "src/opt/pipeline.js",
+      "sha": "6571fa92175ef752919c597ee443498afe53d750",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/reassoc.js",
+      "source": "src/opt/reassoc.js",
+      "sha": "76af103721f842fd646427603f9760c7137e1548",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/sccp.js",
+      "source": "src/opt/sccp.js",
+      "sha": "e075ee4e97a48ddd94bfb5b73f469ed8acadb515",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/sink.js",
+      "source": "src/opt/sink.js",
+      "sha": "6c0c7b984ebd1cbf9122e2ed408be895bca3d41a",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/opt/unroll.js",
+      "source": "src/opt/unroll.js",
+      "sha": "0c373a23f9be3bd305583763fb5aa90b57fbc836",
+      "mode": "100644"
+    },
+    {
+      "path": "src/abi.inc",
+      "source": "compat/cbs-native/src/abi.inc",
+      "sha": "2a8d53d72d9f91681c62c548dff0bb77f3465687",
+      "mode": "100644"
+    },
+    {
+      "path": "src/gime_modes.inc",
+      "source": "compat/cbs-native/src/gime_modes.inc",
+      "sha": "a43cf9e57c839c386d2066ee5c4e95b737d8e2ce",
+      "mode": "100644"
+    },
+    {
+      "path": "src/graphics.asm",
+      "source": "compat/cbs-native/src/graphics.asm",
+      "sha": "1770de502d2b297e2314a0850a0caeb828340921",
+      "mode": "100644"
+    },
+    {
+      "path": "src/runtime.asm",
+      "source": "compat/cbs-native/src/runtime.asm",
+      "sha": "c56dbfaa54a8bd51c9d02e286a1bea27c7b8b698",
+      "mode": "100644"
+    }
+  ],
+  "nativeRuntimeSHA256": "8db6cf925ec07202570f4906ad82cdd6d2063be303cba2d62a8b588c77863cb1"
+}

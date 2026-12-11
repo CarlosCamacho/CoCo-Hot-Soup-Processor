@@ -1,0 +1,16 @@
+s="hello"
+t="world"
+mes s+" "+t
+n=42
+mes "n="+n
+mes "neg="+(0-17)
+u=s+t
+mes u
+mes s=s
+mes s=t
+mes s!t
+mes "a"+"b"+"c"+"d"
+mes ("x"+"y")+("p"+"q")
+z=u
+mes z
+stop

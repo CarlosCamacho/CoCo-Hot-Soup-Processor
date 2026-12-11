@@ -1,0 +1,15 @@
+sum=45
+0,0
+0,1
+1,0
+1,1
+2,0
+2,1
+broke at 0
+odd 1
+odd 3
+odd 5
+n=4
+in sub 4
+in sub 14
+done
