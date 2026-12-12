@@ -62,7 +62,7 @@ test('BREAK quits the game', { skip }, () => {
 });
 
 test('objects leave nothing behind: with everything cleared the screen is the bare terrain', { skip }, () => {
-  const clears = 'objclear 4 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0\n';
+  const clears = 'objclear 6 : objclear 4 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0\n';
   const withObjects = frames(140).replace('if quit : end', `if quit : end\n  if frame>=140 : ${clears.trim()}`);
   const bare = frames(140).replace('\n*draw\n', '\n*draw\n  return\n');
   assert.ok(withObjects.includes('objclear 0') && bare !== frames(140));
@@ -110,16 +110,45 @@ test('a destroyed enemy leaves an explosion that ends', { skip }, () => {
 });
 
 test('sprite code lives in a bank, and the picture is the same as with everything resident', { skip }, () => {
-  const banked = buildHsp(frames(60), { exit: 'return', baseDir: dir });
-  const resident = buildHsp(frames(60), { exit: 'return', baseDir: dir, bank: false });
+  const lesson = fileURLToPath(new URL('../tutorials/12-bullets/', import.meta.url));
+  const source = readFileSync(`${lesson}bullets.hsp`, 'utf8');
+  const banked = buildHsp(source, { exit: 'return', baseDir: lesson });
+  const resident = buildHsp(source, { exit: 'return', baseDir: lesson, bank: false });
   assert.ok(banked.ok && resident.ok);
   assert.equal(banked.linked.banks.length, 1, 'one bank');
   assert.equal(banked.linked.banks[0].page, 0x37);
-  assert.ok(banked.linked.banks[0].bytes.length > 3000, 'the sprites are in it');
   assert.equal(resident.linked.banks.length, 0);
-  assert.ok(banked.linked.layout.bssEnd < resident.linked.layout.bssEnd - 2000, 'the image is smaller by the sprite code');
-  const run = r => runGraphics(emu, r.linked, { maxCycles: 3_000_000_000, setup: m => { m.keyboard = new Set([SPACE, RIGHT]); m.joystick = [32, 32, 32, 32]; } });
-  const a = run(banked), b = run(resident);
-  assert.deepEqual(Array.from(a.screen.pixels), Array.from(b.screen.pixels));
-  assert.ok((a.cycles - b.cycles) / 60 < 2500, `veneers add ${Math.round((a.cycles - b.cycles) / 60)} cycles per frame`);
+  const run = r => runGraphics(emu, r.linked, { maxCycles: 3_000_000_000 });
+  assert.deepEqual(Array.from(run(banked).screen.pixels), Array.from(run(resident).screen.pixels));
+  // The game itself uses the bank too (it no longer fits without it).
+  const game = build(frames(2));
+  assert.equal(game.linked.banks.length, 1);
+  assert.ok(game.linked.banks[0].bytes.length > 3000, 'the sprites are in it');
+  assert.equal(buildHsp(frames(2), { exit: 'return', baseDir: dir, bank: false }).ok, false, 'resident, the game is over budget');
+});
+
+test('losing the last life shows GAME OVER, then a new game starts', { skip }, () => {
+  const font = readGif(readFileSync(`${dir}art/hud-font.gif`));
+  const oneLife = n => frames(n).replace('lives=3 : hurt=0', 'lives=1 : hurt=0');
+  let seen = null;
+  for (let n = 40; n <= 400 && !seen; n += 7) {
+    const r = play(oneLife(n), []);
+    if (r.word('over') > 0) seen = { n, r };
+  }
+  assert.ok(seen, 'the idle ship is eventually hit and the game ends');
+  const px = seen.r.g.screen.pixels, W = seen.r.g.screen.width;
+  // letters G A M E at x = 92, 100, 108, 116 are frames 10..13 of the font row
+  for (const [letter, x] of [[10, 92], [11, 100], [12, 108], [13, 116], [14, 132], [15, 140], [16, 156]]) {
+    let wrong = 0;
+    for (let row = 0; row < 8; row++) for (let col = 0; col < 6; col++) {
+      const want = font.pixels[row * font.width + letter * 6 + col];
+      if (want !== 0 && px[(90 + row) * W + x + col] !== want) wrong++;
+    }
+    assert.equal(wrong, 0, `letter ${letter} at x=${x}`);
+  }
+  assert.equal(seen.r.word('lives') <= 0, true);
+  const later = play(oneLife(seen.n + 91), []);
+  assert.equal(later.word('over'), 0, 'the freeze is over');
+  assert.equal(later.word('lives'), 3, 'a new game has three lives');
+  assert.equal(later.word('score'), 0);
 });

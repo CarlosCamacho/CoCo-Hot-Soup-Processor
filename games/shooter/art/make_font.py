@@ -1,4 +1,4 @@
-# Writes hud-font.gif: ten 6x8 digits in one row, palette entry 6 (white), entry 0 transparent.
+# Writes hud-font.gif: ten 6x8 digits then the letters G A M E O V R in one row, palette entry 6 (white), entry 0 transparent.
 # Same 16-color palette as the art pack, so palette indexes mean the same thing on screen.
 from PIL import Image
 GLYPHS = [
@@ -12,10 +12,17 @@ GLYPHS = [
  "11111 00001 00010 00100 01000 01000 01000",
  "01110 10001 10001 01110 10001 10001 01110",
  "01110 10001 10001 01111 00001 00010 01100",
+ "01110 10001 10000 10111 10001 10001 01111",   # G
+ "01110 10001 10001 11111 10001 10001 10001",   # A
+ "10001 11011 10101 10101 10001 10001 10001",   # M
+ "11111 10000 10000 11110 10000 10000 11111",   # E
+ "01110 10001 10001 10001 10001 10001 01110",   # O
+ "10001 10001 10001 10001 10001 01010 00100",   # V
+ "11110 10001 10001 11110 10100 10010 10001",   # R
 ]
 PALETTE = [(255,0,255),(17,14,27),(48,43,69),(91,84,120),(153,146,179),(222,221,235),(255,255,244),(25,42,145),
            (48,102,224),(92,198,255),(144,24,45),(239,65,48),(255,154,43),(255,226,104),(76,147,92),(177,60,180)]
-im = Image.new('P', (60, 8), 0)
+im = Image.new('P', (len(GLYPHS) * 6, 8), 0)
 im.putpalette([c for rgb in PALETTE for c in rgb])
 for d, g in enumerate(GLYPHS):
     for y, row in enumerate(g.split()):
