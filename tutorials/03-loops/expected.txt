@@ -1,0 +1,6 @@
+wave 1
+wave 2
+wave 3
+wave 4
+wave 5
+odd total: 64

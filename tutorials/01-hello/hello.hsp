@@ -1,0 +1,6 @@
+; Tutorial 1: printing text and numbers.
+; Lines starting with ; are comments. mes prints one line.
+mes "Hello, CoCo 3!"
+mes 6*7
+mes "6 x 7 = "+6*7
+stop

@@ -21,3 +21,4 @@
 - Author and commit as `Carlos Camacho <idevgames@gmail.com>`. No paid Actions.
 - After every owner prompt that results in work, update root `HANDOFF.md` (strictly under 35 lines): branch/commit status and what builds, next task, dead ends, completed work with evidence and skipped checks. Review this file and revise it when rules or architecture change. Include both in the commit.
 - Owner response format: findings live in documents; report progress, readiness for NEXT and material blockers.
+- Teaching is a deliverable: the finished game ships in `games/shooter/` and lessons live in `tutorials/` (one idea per folder: program, `README.md`, `expected.txt` from the real OpenHSP runtime). Every tutorial program must compile and match `expected.txt` in `npm test`. Add a lesson whenever a feature lands; never leave a lesson untested.

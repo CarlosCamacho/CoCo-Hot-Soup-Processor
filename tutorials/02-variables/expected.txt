@@ -1,0 +1,3 @@
+Ace has 3 lives and 250 points
+Bonus ship!
+Lives now: 4

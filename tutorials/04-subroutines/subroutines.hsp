@@ -1,0 +1,12 @@
+; Tutorial 4: labels, gosub and return.
+; A label starts with *. gosub runs the code there, then return comes back.
+hp=10
+gosub *hit
+gosub *hit
+mes "hp is "+hp
+stop
+
+*hit
+  hp-=3
+  mes "ouch, hp "+hp
+  return

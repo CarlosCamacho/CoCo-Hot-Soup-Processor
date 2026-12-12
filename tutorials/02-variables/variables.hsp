@@ -1,0 +1,15 @@
+; Tutorial 2: variables, strings and decisions.
+; A variable holds either a whole number or text, and keeps that type.
+lives=3
+name="Ace"
+score=0
+score+=250
+mes name+" has "+lives+" lives and "+score+" points"
+if score>=200 {
+  mes "Bonus ship!"
+  lives++
+} else {
+  mes "Keep going"
+}
+mes "Lives now: "+lives
+stop

@@ -1,0 +1,3 @@
+ouch, hp 7
+ouch, hp 4
+hp is 4

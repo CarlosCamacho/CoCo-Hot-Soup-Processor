@@ -1,0 +1,14 @@
+; Tutorial 3: repeat/loop. cnt counts 0,1,2,... inside the loop.
+repeat 5
+  mes "wave "+(cnt+1)
+loop
+
+; break leaves the loop early; continue skips to the next pass.
+total=0
+repeat 100
+  if cnt\2=0 : continue
+  total+=cnt
+  if total>50 : break
+loop
+mes "odd total: "+total
+stop

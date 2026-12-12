@@ -8,8 +8,10 @@
 - Core pinned to `eef211de9ef2`. Evidence is the JS emulator only; no XRoar or hardware run. Image budget is $3600-$7000 (CBS uses $4000); run with `CLEAR 200,&H35FF`. Unqualified on hardware.
 - CLI: `node tools/hsp.js prog.hsp --bin out.BIN --dsk out.DSK`.
 
+- Owner direction: top-down bullet-hell shooter (art in `assets/arcade-v11/`, 16-color GIFs); target 320x225x16 (200 fallback; 256 wide if bank crossing is too slow, benchmark decides). Ship the finished game in `games/shooter/` plus small tutorials in `tutorials/` (4 so far, tested by `npm test`). Kit has no graphics library yet (governance only).
+
 ## Next task
-1. `dim` arrays, `sdim`, string functions (`strlen`, `instr`, `strmid`), `input`/`wait`.
+1. `dim` arrays (16-bit elements for bullet pools), then GIME bring-up + page flip + vsync + hardware scroll + sprite benchmark; `dim`/graphics lessons follow each. Earlier list: `dim` arrays, `sdim`, string functions (`strlen`, `instr`, `strmid`), `input`/`wait`.
 2. Then Kit/IDE integration and graphics (read Core #118 and the `RTGABORT` ABI first).
 
 ## Dead ends

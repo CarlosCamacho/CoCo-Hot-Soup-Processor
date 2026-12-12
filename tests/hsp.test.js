@@ -2,7 +2,7 @@
 // run in Core's JS machine; output must equal the real OpenHSP runtime's golden.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
 import { loadMachine, runImage, coreCheckout } from './run-native.js';
 
@@ -62,3 +62,21 @@ test('unsupported string and gosub uses are diagnosed', () => {
   rejected('gosub *a\nstop\n*a\nmes cnt\nreturn\n', /'cnt' inside a gosub/);
   rejected('dim a,5\n', /not supported yet/);
 });
+
+// Tutorials are tested like conformance programs: they must compile, run, and match expected.txt.
+const tutorialRoot = new URL('../tutorials/', import.meta.url);
+for (const folder of readdirSync(tutorialRoot).filter(n => /^\d\d-/.test(n)).sort()) {
+  const files = readdirSync(new URL(`${folder}/`, tutorialRoot)).filter(n => n.endsWith('.hsp'));
+  test(`tutorial ${folder} has a program and expected.txt`, () => {
+    assert.equal(files.length, 1);
+    assert.ok(existsSync(new URL(`${folder}/expected.txt`, tutorialRoot)));
+    assert.ok(existsSync(new URL(`${folder}/README.md`, tutorialRoot)));
+  });
+  for (const file of files) {
+    test(`tutorial ${folder}/${file}`, { skip }, () => {
+      const r = buildHsp(readFileSync(new URL(`${folder}/${file}`, tutorialRoot), 'utf8'));
+      assert.ok(r.ok, JSON.stringify(r.diagnostics));
+      assert.equal(norm(runImage(emu, r.linked).text), norm(readFileSync(new URL(`${folder}/expected.txt`, tutorialRoot), 'utf8')));
+    });
+  }
+}
