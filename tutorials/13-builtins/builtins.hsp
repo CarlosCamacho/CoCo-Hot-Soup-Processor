@@ -1,0 +1,15 @@
+; Small built-in functions: abs() and limit().
+; Games use them all the time: abs for distances, limit to keep a ship on screen.
+x = 0 - 7
+mes abs(x)
+mes abs(12)
+p = 250
+p = limit(p, 0, 232)
+mes p
+p = limit(0 - 5, 0, 232)
+mes p
+repeat 4
+	v = limit(cnt * 100, 50, 250)
+	mes "" + cnt + " -> " + v
+loop
+stop

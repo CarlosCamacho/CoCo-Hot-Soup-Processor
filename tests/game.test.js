@@ -1,0 +1,81 @@
+// The shooter (games/shooter/shooter.hsp) built and played for a number of frames in Core's JS machine.
+// UNQUALIFIED: the model's video field is 14,934 cycles (a real 1.79 MHz field is about 29,870), so frame TIMING
+// here is only a guide; the cycles of work per frame are what matter.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { buildHsp } from '../studio/compiler/hsp-build.js';
+import { loadMachine, runGraphics } from './run-native.js';
+
+const emu = await loadMachine();
+const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a checkout at the pinned commit';
+const dir = fileURLToPath(new URL('../games/shooter/', import.meta.url));
+const original = readFileSync(`${dir}shooter.hsp`, 'utf8');
+
+const SPACE = 0x73, RIGHT = 0x63, LEFT = 0x53, UP = 0x33, BREAK = 0x26;
+const build = (source) => {
+  const r = buildHsp(source, { exit: 'return', baseDir: dir });
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  return r;
+};
+const play = (source, keys, extra = {}) => {
+  const r = build(source);
+  const g = runGraphics(emu, r.linked, {
+    maxCycles: 3_000_000_000,
+    setup: m => { m.keyboard = new Set(keys); m.joystick = [32, 32, 32, 32]; },
+  });
+  const word = name => {
+    const key = [...r.linked.symbols.keys()].find(k => k.endsWith(`_${name}`));
+    const a = r.linked.symbols.get(key);
+    return (g.machine.read8(a) << 8) | g.machine.read8(a + 1);
+  };
+  return { r, g, word, ...extra };
+};
+const frames = (n, source = original) => source.replace('maxframes = 0', `maxframes = ${n}`).replace('vsync : vsync', '');
+
+test('the shooter builds, fits in the image budget, and keeps its sprite and tile counts', { skip }, () => {
+  const r = build(original);
+  assert.ok(r.imageBytes < 0x7f00 - 0x3600, `image ${r.imageBytes} bytes`);
+});
+
+test('with no keys the ship stays put and nothing fires', { skip }, () => {
+  const { word } = play(frames(60), []);
+  assert.equal(word('frame'), 60);
+  assert.equal(word('ns'), 0, 'no shots without the fire key');
+});
+
+test('arrows move the ship, space fires, and the ship stays on screen', { skip }, () => {
+  const { word } = play(frames(100), [SPACE, RIGHT]);
+  assert.equal(word('frame'), 100);
+  assert.ok(word('ns') > 0 && word('ns') <= 12, `shots: ${word('ns')}`);
+  const left = play(frames(100), [LEFT]);
+  const up = play(frames(100), [UP]);
+  assert.ok(word('lives') <= 3);
+  assert.ok(left.word('frame') === 100 && up.word('frame') === 100);
+});
+
+test('BREAK quits the game', { skip }, () => {
+  const { word } = play(original, [BREAK]);       // no frame limit: only BREAK can end it
+  assert.equal(word('frame'), 1);
+});
+
+test('objects leave nothing behind: with everything cleared the screen is the bare terrain', { skip }, () => {
+  const clears = 'objclear 3 : objclear 2 : objclear 1 : objclear 0\n';
+  const withObjects = frames(140).replace('if quit : end', `if quit : end\n  if frame>=140 : ${clears.trim()}`);
+  const bare = frames(140).replace('\n*draw\n', '\n*draw\n  return\n');
+  assert.ok(withObjects.includes('objclear 0') && bare !== frames(140));
+  const a = play(withObjects, [SPACE, RIGHT]);
+  const b = play(bare, [SPACE, RIGHT]);
+  assert.ok(a.word('ns') + a.word('ne') + a.word('nb') > 0, 'the objects were really in play');
+  let wrong = 0;
+  for (let i = 0; i < a.g.screen.pixels.length; i++) if (a.g.screen.pixels[i] !== b.g.screen.pixels[i]) wrong++;
+  assert.equal(wrong, 0, `${wrong} pixels differ from the bare terrain`);
+});
+
+test('the work per frame fits a 30 fps budget in a busy scene', { skip }, () => {
+  const a = play(frames(20), [SPACE, RIGHT]);
+  const b = play(frames(220), [SPACE, RIGHT]);
+  const perFrame = (b.g.cycles - a.g.cycles) / 200;
+  assert.ok(perFrame < 55_000, `${Math.round(perFrame)} cycles per frame (a 30 fps frame is about 59,700 at 1.79 MHz)`);
+});

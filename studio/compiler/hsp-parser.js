@@ -228,9 +228,17 @@ export function parse(text) {
         if (sizes.length > 4) fail("Arrays have at most 4 dimensions.", token);
         return { type: 'dim', name: name.value, sizes, bits: word === 'dim16' ? 16 : 32, token };
       }
-      case 'screen': case 'cls': case 'color': case 'palcolor': case 'pset': case 'boxf': case 'redraw': case 'sprload': case 'sprput': case 'scroll': case 'objdef': case 'objput': case 'objerase': case 'objsync': case 'tileload': case 'tilerow': {
+      case 'screen': case 'cls': case 'color': case 'palcolor': case 'pset': case 'boxf': case 'redraw': case 'sprload': case 'sprput': case 'scroll': case 'objdef': case 'objput': case 'objerase': case 'objsync': case 'objclear': case 'objdraw': case 'tileload': case 'tilerow': {
         next();
         return { type: 'gfx', name: word, args: parseArgs(), token };
+      }
+      case 'vsync': case 'await': case 'wait': case 'randomize': {
+        next();
+        const args = parseArgs();
+        if (word === 'vsync' ? args.length > 0 : word === 'randomize' ? args.length > 1 : args.length !== 1) {
+          fail(`'${word}' takes ${word === 'vsync' ? 'no arguments' : word === 'randomize' ? 'an optional seed' : 'one number'}.`, token);
+        }
+        return { type: 'sys', name: word, args, token };
       }
       case 'stick': case 'getkey': case 'cocojoy': {
         next();

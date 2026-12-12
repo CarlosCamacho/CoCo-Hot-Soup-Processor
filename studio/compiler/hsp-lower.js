@@ -11,6 +11,7 @@ import { addZeroRoutine } from './hsp-arrays.js';
 import { addGraphics, nearestColor, screenSizes } from './hsp-gime.js';
 import { readGif } from '../gfx/gif.js';
 import { addInput, keys as inputKeys } from './hsp-input.js';
+import { addIntrinsics } from './hsp-intrinsics.js';
 
 const I32 = IRType.I32;
 const I8 = IRType.I8;
@@ -103,6 +104,9 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   let graphics = null;
   let graphicsAdded = null;
   let inputRefs = null;
+  let intrinsicRefs = null;
+  const intrinsics = { rnd: 1, abs: 1, limit: 3 };
+  const isIntrinsic = node => Object.hasOwn(intrinsics, node.name) && !arrays.has(node.name);
   let sprites = () => new Map();
   let assemblyObjects = [];
   let screenNode = null;
@@ -195,6 +199,11 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       case 'int': case 'cnt': return 'int';
       case 'var': return arrays.has(node.name) ? 'int' : declare(node.name, 'int').type;
       case 'index': {
+        if (isIntrinsic(node)) {
+          if (node.args.length !== intrinsics[node.name]) bad(`'${node.name}' takes ${intrinsics[node.name]} argument(s).`, node);
+          node.args.forEach(arg => { if (typeOf(arg) !== 'int') bad(`'${node.name}' needs integers.`, arg); });
+          return 'int';
+        }
         arrayOf(node);
         node.args.forEach(arg => { if (typeOf(arg) !== 'int') bad('Array subscripts must be integers.', arg); });
         return 'int';
@@ -216,6 +225,38 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     return bad(`Unsupported expression '${node.type}'.`, node);
   }
   function bad(message, node) { throw new CompileError(message, node.token); }
+
+  // rnd(n), abs(x), limit(x,lo,hi): see hsp-intrinsics.js (rnd is not HSP's generator).
+  function intrinsic(node) {
+    typeOf(node);
+    intrinsicRefs ??= addIntrinsics(module, INT);
+    const values = node.args.map(arg => expression(arg));
+    if (node.name === 'abs') {
+      const mask = ir.binary(Op.ASHR, INT, values[0], imm(INT === I16 ? 15 : 31));
+      return ir.binary(Op.SUB, INT, ir.binary(Op.XOR, INT, values[0], mask), mask);
+    }
+    if (node.name === 'rnd') {
+      const value = ir.call(I16, intrinsicRefs.hsp_rnd, [INT === I16 ? values[0] : ir.convert(Op.TRUNC, I16, values[0])]);
+      return INT === I16 ? value : ir.convert(Op.ZEXT, INT, value);
+    }
+    return ir.call(INT, intrinsicRefs.hsp_limit, values);
+  }
+
+  // vsync / await ms / wait n (n x 10 ms) / randomize [seed]
+  function sys(node) {
+    const args = node.args;
+    args.forEach(arg => { if (typeOf(arg) !== 'int') bad(`'${node.name}' needs a number.`, arg); });
+    if (node.name === 'randomize') {
+      intrinsicRefs ??= addIntrinsics(module, INT);
+      return ir.call(IRType.VOID, intrinsicRefs.hsp_randomize, [args[0] ? narrow(expression(args[0])) : k16(0)]);
+    }
+    inputRefs ??= addInput(module);
+    if (node.name === 'vsync') return ir.call(IRType.VOID, inputRefs.hsp_vsync, []);
+    // await ms (or wait n = 10n ms): about one video field per 17 ms, at least one.
+    const ms = narrow(expression(node.name === 'wait' ? { type: 'binary', op: '*', left: args[0], right: { type: 'int', value: 10, token: node.token }, token: node.token } : args[0]));
+    const fields = ir.binary(Op.SDIV, I16, ir.binary(Op.ADD, I16, ms, k16(8)), k16(17));
+    return ir.call(IRType.VOID, inputRefs.hsp_wait, [ir.binary(Op.ADD, I16, fields, k16(0))]);
+  }
 
   function arrayOf(node) {
     const array = arrays.get(node.name);
@@ -267,6 +308,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         if (arrays.has(node.name)) { const array = arrays.get(node.name); return loadElement(array, elementAddress(array, [])); }
         return ir.load(INT, slot(node.name));
       case 'index': {
+        if (isIntrinsic(node)) return intrinsic(node);
         const array = arrayOf(node);
         return loadElement(array, elementAddress(array, node.args));
       }
@@ -439,6 +481,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       case 'end': if (nesting === 0) inSubroutine = false; finish(); ir.ret(); dead(); return;
       case 'gfx': return graphic(node);
       case 'input': return input(node);
+      case 'sys': return sys(node);
     }
     bad(`Unsupported statement '${node.type}'.`, node);
   }
@@ -463,8 +506,31 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     for (let row = 0; row < h.value; row++) {
       for (let column = 0; column < w.value; column++) pixels[row * w.value + column] = gif.pixels[(sy.value + row) * gif.width + sx.value + column];
     }
+    // Flags: 1 = even x only, 2 = half size (each 2x2 block becomes one pixel: opaque when at least two of its four
+    // pixels are, with the most common opaque color). The art is 48x56 ships; at full size one costs ~28K cycles to move.
+    const flags = even?.value ?? 0;
+    if (flags < 0 || flags > 3) throw new CompileError("'sprload' flags are 1 (even x only), 2 (half size) or 3 (both).", node.token);
+    let width = w.value, height = h.value, shown = pixels;
+    const transparent = gif.transparent ?? 0;
+    if (flags & 2) {
+      if (width % 2 || height % 2) throw new CompileError('A half-size sprite needs an even width and height.', node.token);
+      width /= 2; height /= 2;
+      shown = new Uint8Array(width * height);
+      for (let row = 0; row < height; row++) {
+        for (let column = 0; column < width; column++) {
+          const counts = new Map();
+          for (const [dy, dx] of [[0, 0], [0, 1], [1, 0], [1, 1]]) {
+            const v = pixels[(2 * row + dy) * w.value + 2 * column + dx];
+            if (v !== transparent) counts.set(v, (counts.get(v) ?? 0) + 1);
+          }
+          const opaque = [...counts.values()].reduce((a, b) => a + b, 0);
+          if (opaque >= 2) shown[row * width + column] = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+          else shown[row * width + column] = transparent;
+        }
+      }
+    }
     try {
-      added.defineSprite({ id: id.value, width: w.value, height: h.value, pixels, transparent: gif.transparent ?? 0, evenOnly: Boolean(even?.value) });
+      added.defineSprite({ id: id.value, width, height, pixels: shown, transparent, evenOnly: Boolean(flags & 1) });
     } catch (error) { throw new CompileError(error.message, node.token); }
   }
 
@@ -555,25 +621,33 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         if (!tile) bad(`Tile ${args[0].value} has not been defined with 'tileload'.`, args[0]);
         return ir.call(IRType.VOID, tile.ref, args.slice(1).map(arg => narrow(expression(arg))));
       }
-      case 'objsync': {
-        // objsync group,xs,ys,n: erase the whole group (last first), then draw objects 0..n-1 at (xs(i), ys(i)).
-        if (args.length !== 4) bad("'objsync' takes a group, two array names and a count.", node);
-        if (args[0].type !== 'int') bad("'objsync' needs a constant object group number.", args[0]);
+      case 'objclear': {
+        // objclear group: put back the background under every object of the group, last first.
+        if (args.length !== 1 || args[0].type !== 'int') bad("'objclear' takes a constant object group number.", node);
+        const group = graphicsAdded.groups.get(args[0].value);
+        if (!group) bad(`Object group ${args[0].value} has not been defined with 'objdef'.`, args[0]);
+        return ir.call(IRType.VOID, group.clear, []);
+      }
+      case 'objsync': case 'objdraw': {
+        // objdraw group,xs,ys,n: draw objects 0..n-1 at (xs(i), ys(i)); they must have been cleared. objsync = objclear + objdraw.
+        if (args.length !== 4) bad(`'${node.name}' takes a group, two array names and a count.`, node);
+        if (args[0].type !== 'int') bad(`'${node.name}' needs a constant object group number.`, args[0]);
         const group = graphicsAdded.groups.get(args[0].value);
         if (!group) bad(`Object group ${args[0].value} has not been defined with 'objdef'.`, args[0]);
         const [xs, ys] = [args[1], args[2]].map(arg => {
           const array = arg.type === 'var' ? arrays.get(arg.name) : null;
-          if (!array || array.sizes.length !== 1) bad("'objsync' needs the names of two one-dimensional arrays (dim or dim16).", arg);
+          if (!array || array.sizes.length !== 1) bad(`'${node.name}' needs the names of two one-dimensional arrays (dim or dim16).`, arg);
           return array;
         });
-        if (xs.bits !== ys.bits) bad("'objsync' needs both arrays to have the same element size.", node);
+        if (xs.bits !== ys.bits) bad(`'${node.name}' needs both arrays to have the same element size.`, node);
         if (typeOf(args[3]) !== 'int') bad('Graphics arguments must be integers.', args[3]);
         const count = narrow(expression(args[3]));
         const room = Math.min(group.count, xs.sizes[0], ys.sizes[0]);
         const ok = main.createBlock('sync_ok');
         ir.condbr(ir.icmp('ule', count, k16(room)), ok, fatal(room === group.count ? 'BAD OBJECT' : 'ARRAY OVERFLOW'));
         ir.setBlock(ok);
-        return ir.call(IRType.VOID, group.sync, [xs.global, ys.global, count, k16(xs.bits / 8)]);
+        if (node.name === 'objsync') ir.call(IRType.VOID, group.clear, []);
+        return ir.call(IRType.VOID, group.draw, [xs.global, ys.global, count, k16(xs.bits / 8)]);
       }
       case 'objput': case 'objerase': {
         need(node.name === 'objput' ? 4 : 2, node.name === 'objput' ? 4 : 2);

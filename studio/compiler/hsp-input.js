@@ -43,6 +43,39 @@ export function addInput(module) {
   };
   refs.previous = module.addGlobal(new GlobalValue('hsp_stick_prev', { size: 2, linkage: 'internal' }));
 
+  // hsp_vsync(): wait for the next video field. PIA0's CB1 flag ($FF03 bit 7) is set by the field sync (about 60 a
+  // second); reading $FF02 clears it. A flag already set from an earlier field is cleared first, so this always waits
+  // for a field that starts after the call. (The keyboard scan writes $FF02 but never reads it, so it does not clear the flag.)
+  {
+    const { fn, ir } = declare('hsp_vsync', IRType.VOID, []);
+    const clear = ir.load(I8, at(0xff02), { volatile: true });
+    void clear;
+    const wait = fn.createBlock('wait');
+    const done = fn.createBlock('done');
+    ir.br(wait);
+    ir.setBlock(wait);
+    const flag = ir.binary(Op.AND, I16, ir.convert(Op.ZEXT, I16, ir.load(I8, at(0xff03), { volatile: true })), k16(0x80));
+    ir.condbr(ir.icmp('ne', flag, k16(0)), done, wait);
+    ir.setBlock(done);
+    ir.load(I8, at(0xff02), { volatile: true });
+    ir.ret();
+  }
+  // hsp_wait(frames): hsp_vsync that many times (at least once).
+  {
+    const { fn, ir, params: [frames] } = declare('hsp_wait', IRType.VOID, [I16]);
+    const left = ir.alloca(2, 'left');
+    ir.store(frames, left);
+    const loop = fn.createBlock('loop');
+    const done = fn.createBlock('done');
+    ir.br(loop);
+    ir.setBlock(loop);
+    ir.call(IRType.VOID, refs.hsp_vsync, []);
+    ir.store(ir.binary(Op.SUB, I16, ir.load(I16, left), k16(1)), left);
+    ir.condbr(ir.icmp('sgt', ir.load(I16, left), k16(0)), loop, done);
+    ir.setBlock(done);
+    ir.ret();
+  }
+
   // hsp_keys(): the keys held right now, as HSP's stick bits. One strobe and one read per matrix column.
   {
     const { ir } = declare('hsp_keys', I16, []);

@@ -3,12 +3,12 @@
 - Branch `claude/hsp-studio-bootstrap`. First compiler slice works end to end: `studio/compiler/` (lexer, parser, lowering to Core IR, native build) produces a DECB BIN/DSK for a stock CoCo 3.
 - Supported: `dim`/`dim16` arrays (constant sizes, up to 4 dims, bounds-checked, `ARRAY OVERFLOW`); 32-bit ints; string variables (fixed 64-byte buffers, truncated beyond 63 chars) with `=`, `+=`, `+` concat of strings and ints, `=`/`!` comparison; `mes`; `if`/`else`; `repeat`/`loop`/`break`/`continue`/`cnt`; `goto`; `gosub`/`return` (16 deep); `stop`/`end`. Everything else is a named diagnostic.
 - Each variable has one static type fixed by first use; retyping is diagnosed. `cnt` inside a gosub subroutine is refused (HSP's `cnt` is dynamic; not modeled). `return` with a value is refused.
-- `npm test` passes 69/69: eleven programs match real OpenHSP output byte for byte in Core's JS machine (`arith ifelse primes loops_basic operators precedence strings strings2 loops gosub arrays`), plus tests for no-oracle behavior (division by zero, bad return, gosub overflow, truncation) and diagnostics.
+- `npm test` passes 108/108 (eleven programs match real OpenHSP byte for byte; graphics checked against independent reference models; no-oracle behavior and diagnostics tested).
 - Tests need a Core checkout at the pinned commit: `COCO_STUDIO_CORE=<path>` (default `../CoCo-Studio-Core`). Core does not export its emulator via `sdk.js`; worth reporting upstream.
 - Core pinned to `eef211de9ef2`. Evidence is the JS emulator only; no XRoar or hardware run. Image budget is $3600-$7000 (CBS uses $4000); run with `CLEAR 200,&H35FF`. Unqualified on hardware.
 - CLI: `node tools/hsp.js prog.hsp --bin out.BIN --dsk out.DSK`.
 
-- Owner direction: top-down bullet-hell shooter (art in `assets/arcade-v11/`, 16-color GIFs); target 320x225x16 (200 fallback; 256 wide if bank crossing is too slow, benchmark decides). Ship the finished game in `games/shooter/` plus small tutorials in `tutorials/` (12 so far, tested by `npm test`). Kit has no graphics library yet (governance only).
+- Owner direction: top-down bullet-hell shooter (art in `assets/arcade-v11/`, 16-color GIFs); target 320x225x16 (200 fallback; 256 wide if bank crossing is too slow, benchmark decides). Ship the finished game in `games/shooter/` plus small tutorials in `tutorials/` (13 so far, tested by `npm test`). Kit has no graphics library yet (governance only).
 
 - PERF (Core JS emulator cycle counts; 6809 @1.79 MHz = ~30K cycles per 60 Hz frame): `#int16` (or `--int16`) makes all ints, `cnt` and arrays 16-bit. 64-bullet move/clip update: 357 cycles/bullet (32-bit) -> 141 (`#int16`, bounds checks dropped for constant `repeat`/`cnt`) = ~9K cycles per 64 bullets. Repeat-loop overhead is still ~46 cycles/pass. Core's start code clears .bss, so variables need no init code; tests prefill RAM with $A5 to prove it.
 
@@ -19,9 +19,11 @@
 - TERRAIN: `tileload id,"f.gif",x,y,w,h` (opaque, even width, in the image) + `tilerow id,x,y,r` (one pixel row, mirrored, r wraps). ~1.24K cycles per 64-wide mirrored row; a 4-tile 256-wide strip ~5K (16% of a 60 fps frame per scrolled row). Image limit raised to $7F00. DECIDED (owner: up to me): target 256x200, V=248 (448 rows = 7 blocks, one block free); 320 stays supported. Tutorial 11 shows it.
 - MEMORY: a 128K machine has 8 physical blocks for the screen buffer (7 at 256x200 V=248) and 8 for the CPU, so code+tiles must fit $3600-$7F00 plus $E000-$FDFF. 2K per 64x64 tile: plan a handful. Free block can hold data via a window (not built).
 
+- GAME + BUILT-INS: `games/shooter/shooter.hsp` stage 1 runs (256x200, 30 fps, ~39K model cycles/frame light scene; tests in `tests/game.test.js`). New: `rnd(n)` (own xorshift, not HSP's), `randomize`, `abs`, `limit`, `vsync`, `await`, `wait`; `sprload` 7th arg flags 1=even x, 2=half size, 3=both; `objclear`/`objdraw` (clear in reverse draw order, across groups too, or overlaps leave trails). Tutorial 13.
+
 ## Next task
-1. Faster objects (bullets), tile-row blitter for terrain, vsync/flicker plan, banked sprite code, edge clipping, XRoar check; lessons follow each. Earlier list: `dim` arrays, `sdim`, string functions (`strlen`, `instr`, `strmid`), `input`/`wait`.
-2. Then Kit/IDE integration and graphics (read Core #118 and the `RTGABORT` ABI first).
+1. Game: score/lives HUD (no text drawing yet), explosions, waves, boss, sound; faster tile strip; vsync/flicker check on XRoar; edge clipping.
+2. Then Kit/IDE integration (read Core #118 and the `RTGABORT` ABI first).
 
 ## Dead ends
 - The bytecode-VM prototype (CoCo-Skills `hsp-coco/`) is retired; findings in `docs/research/PROTOTYPE-FINDINGS.md`.

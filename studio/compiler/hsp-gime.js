@@ -506,7 +506,7 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
       out_('        CMPB    >hsp_gfx_bank', `        BEQ     ${same}`, '        STB     >$FFA4', '        INCB', '        STB     >$FFA5', '        INCB',
         '        STB     >$FFA6', '        DECB', '        DECB', '        STB     >hsp_gfx_bank', same);
     };
-    out_('        SECTION .text', `        EXPORT  hsp_objput_${g}`, `        EXPORT  hsp_objerase_${g}`, `        EXPORT  hsp_objsync_${g}`,
+    out_('        SECTION .text', `        EXPORT  hsp_objput_${g}`, `        EXPORT  hsp_objerase_${g}`, `        EXPORT  hsp_objclear_${g}`, `        EXPORT  hsp_objdraw_${g}`,
       '        IMPORT  hsp_gfx_bank', `        IMPORT  ${sp}_even`);
     if (!evenOnly) out_(`        IMPORT  ${sp}_odd`);
     if (virtual) out_('        IMPORT  hsp_gfx_scroll');
@@ -551,13 +551,15 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
     // hsp_objput_g(i, x, y)
     out_(`hsp_objput_${g}`, '        PSHS    U,Y', '        LDA     7,S', `        LBSR    hsp_rec_${g}`, '        PSHS    U', `        LBSR    hsp_oe_${g}`,
       '        LDU     ,S', '        LDX     10,S', '        LDD     12,S', `        LBSR    hsp_pc_${g}`, '        LEAS    2,S', '        PULS    Y,U,PC');
-    // hsp_objsync_g(xs, ys, n, step): erase every object (last first), then draw objects 0..n-1 at (xs[i], ys[i]).
-    // xs and ys point at arrays of 16-bit (step 2) or 32-bit (step 4, big-endian: the low word is at +2) elements.
-    const loopE = `hsp_objsync_${g}_erase`, loopD = `hsp_objsync_${g}_draw`, done = `hsp_objsync_${g}_done`;
-    out_(`hsp_objsync_${g}`, '        PSHS    U,Y', '        LEAS    -4,S',
+    // hsp_objclear_g(): put back the background under every object of the group, last object first.
+    // hsp_objdraw_g(xs, ys, n, step): draw objects 0..n-1 at (xs[i], ys[i]) (they must be clear). xs and ys point at arrays
+    // of 16-bit (step 2) or 32-bit (step 4, big-endian: the low word is at +2) elements. objsync is clear then draw.
+    const loopE = `hsp_objclear_${g}_loop`, loopD = `hsp_objdraw_${g}_loop`, done = `hsp_objdraw_${g}_done`;
+    out_(`hsp_objclear_${g}`, '        PSHS    U,Y', '        LEAS    -4,S',
       `        LDU     #hsp_obj_${g}+${(count - 1) * record}`, '        STU     ,S', `        LDD     #${count}`, '        STD     2,S',
       loopE, '        LDU     ,S', `        LBSR    hsp_oe_${g}`, '        LDD     ,S', `        SUBD    #${record}`, '        STD     ,S',
-      '        LDD     2,S', '        SUBD    #1', '        STD     2,S', `        BNE     ${loopE}`,
+      '        LDD     2,S', '        SUBD    #1', '        STD     2,S', `        BNE     ${loopE}`, '        LEAS    4,S', '        PULS    Y,U,PC');
+    out_(`hsp_objdraw_${g}`, '        PSHS    U,Y', '        LEAS    -4,S',
       '        LDD     16,S', '        SUBD    #2', '        PSHS    D', '        ADDD    12,S', '        STD     12,S', '        LDD     ,S++', '        ADDD    12,S', '        STD     12,S',
       `        LDD     #hsp_obj_${g}`, '        STD     ,S', '        LDD     14,S', '        STD     2,S',
       loopD, '        LDD     2,S', `        LBEQ    ${done}`,
@@ -576,8 +578,9 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
     objects.push({ name: `hsp_obj_${g}.asm`, text: L.join('\n') + '\n' });
     refs[`hsp_objput_${g}`] = module.addGlobal(new GlobalValue(`hsp_objput_${g}`, { isFunction: true }));
     refs[`hsp_objerase_${g}`] = module.addGlobal(new GlobalValue(`hsp_objerase_${g}`, { isFunction: true }));
-    refs[`hsp_objsync_${g}`] = module.addGlobal(new GlobalValue(`hsp_objsync_${g}`, { isFunction: true }));
-    groups.set(g, { count, record, put: refs[`hsp_objput_${g}`], erase: refs[`hsp_objerase_${g}`], sync: refs[`hsp_objsync_${g}`] });
+    refs[`hsp_objclear_${g}`] = module.addGlobal(new GlobalValue(`hsp_objclear_${g}`, { isFunction: true }));
+    refs[`hsp_objdraw_${g}`] = module.addGlobal(new GlobalValue(`hsp_objdraw_${g}`, { isFunction: true }));
+    groups.set(g, { count, record, put: refs[`hsp_objput_${g}`], erase: refs[`hsp_objerase_${g}`], clear: refs[`hsp_objclear_${g}`], draw: refs[`hsp_objdraw_${g}`] });
     return groups.get(g);
   }
 

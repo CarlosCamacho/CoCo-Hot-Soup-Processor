@@ -231,3 +231,23 @@ test('objsync reads 16-bit and 32-bit arrays alike, and a bad count stops the pr
   assert.equal(g.machine.read8(0xffb0), 0x24, 'the background turned red');
   assert.equal(g.screen.pixels.filter(v => v === 9).length, 0, 'nothing was drawn');
 });
+
+test('objclear/objdraw: groups that overlap restore the background when cleared last-drawn first', { skip }, () => {
+  const assets = new Map([['a.gif', writeGif(8, 8, new Uint8Array(64).fill(9), [[255, 0, 255]])], ['b.gif', writeGif(8, 8, new Uint8Array(64).fill(12), [[255, 0, 255]])]]);
+  const head = '#int16\ndim16 ax,2\ndim16 ay,2\ndim16 bx,2\ndim16 by,2\nscreen 0,256,200,248\nsprload 1,"a.gif",0,0,8,8\nsprload 2,"b.gif",0,0,8,8\n' +
+    'objdef 0,1,2\nobjdef 1,2,2\ncls 4\nrepeat 10\npalcolor 1+cnt\nboxf 0,cnt*20,255,cnt*20+9\nloop\n' +
+    'ax(0)=40 : ay(0)=50 : ax(1)=100 : ay(1)=100\nbx(0)=44 : by(0)=54 : bx(1)=103 : by(1)=96\n';
+  const frame = (clear) => `objdraw 0,ax,ay,2\nobjdraw 1,bx,by,2\n${clear}`;
+  const shot = (source) => {
+    const r = buildHsp(source, { exit: 'return', readAsset: name => assets.get(name) });
+    assert.ok(r.ok, JSON.stringify(r.diagnostics));
+    return [...runGraphics(emu, r.linked).screen.pixels];
+  };
+  const clean = shot(head);
+  const right = shot(head + frame('objclear 1\nobjclear 0\n'));
+  const wrong = shot(head + frame('objclear 0\nobjclear 1\n'));
+  const drawn = shot(head + frame(''));
+  assert.notDeepEqual(drawn, clean, 'objects are visible while drawn');
+  assert.deepEqual(right, clean, 'clearing in the reverse of the drawing order restores the screen exactly');
+  assert.notDeepEqual(wrong, clean, 'clearing in the same order leaves pixels behind (why the order matters)');
+});
