@@ -1,0 +1,30 @@
+a=5
+a+=3
+a-=1
+a*=4
+a/=3
+a\=4
+mes a
+a++
+mes a
+a--
+a--
+mes a
+b=$ff
+mes b
+mes %1010
+mes 'A'
+mes 0x10+1
+c=-2147483647
+c-=2
+mes c
+mes 1<<31
+mes 7&3|8
+mes $7fffffff
+mes 0-2147483647-1
+x=10
+if x>5 & x<20 : mes "in" : else : mes "out"
+if x>20 | x<5 : mes "out2" : else : mes "in2"
+mes "tab\there"
+mes "q\"uote"
+stop

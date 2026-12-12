@@ -40,3 +40,15 @@ emulator (`mc6809` 0.9.0). No XRoar run, no hardware.
 - 16-bit ints (HSP is 32-bit) and a 31-character string cap were prototype limits, not HSP behavior.
 - Graphics (GIME 256x200x16, pset/line/boxf/mes with an 8x8 font) were designed but the edit was abandoned
   half-done and not committed anywhere. No graphics code from the prototype exists to reuse.
+
+## Operator precedence (verified against OpenHSP 3.7 beta10a, `conformance/hsp/precedence.hsp`)
+
+Lowest to highest, all left-associative:
+
+1. `&  |  ^` (one level)
+2. `=  ==  !  !=  <  >  <=  >=`
+3. `<<  >>` (binds tighter than comparisons; the docs omit shifts)
+4. `+  -`
+5. `*  /  \`
+
+Ints wrap at 32 bits. `/` and `\` truncate toward zero. `7\4*2` is 6.

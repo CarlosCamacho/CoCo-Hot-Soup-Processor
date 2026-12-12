@@ -1,0 +1,31 @@
+s=0
+repeat 10
+  s=s+cnt
+loop
+mes "sum="+s
+repeat 3
+  c=cnt
+  repeat 2
+    mes ""+c+","+cnt
+  loop
+loop
+repeat
+  if cnt=5 : break
+loop
+mes "broke at "+cnt
+repeat 6
+  if cnt\2=0 : continue
+  mes "odd "+cnt
+loop
+repeat 0
+  mes "never"
+loop
+repeat 3,10
+  mes cnt
+loop
+n=0
+*top
+n=n+1
+if n<4 : goto *top
+mes "n="+n
+stop

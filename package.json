@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "sync-core": "node tools/sync-core.mjs",
-    "check-core": "node tools/sync-core.mjs --check"
+    "check-core": "node tools/sync-core.mjs --check",
+    "test": "node --test tests/hsp.test.js",
+    "build": "node tools/hsp.js"
   }
 }

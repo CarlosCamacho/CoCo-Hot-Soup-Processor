@@ -1,18 +1,18 @@
 # Current Baton Pass
 
-- Branch `claude/hsp-studio-bootstrap` from `main` 4ca9f52. Bootstrap only: no compiler yet, nothing here builds or tests code.
-- Core is pinned to `eef211de9ef2` (the revision CoCo BASIC Studio qualified). `node tools/sync-core.mjs` verified all 57 projected files against their lock hashes. This repo has NOT qualified that pin; qualification means its own compile-and-run test.
-- Conformance corpus: 5 programs in `conformance/hsp/` with expected output in `conformance/golden/`, produced by the real OpenHSP 3.7 beta10a `hsp3cl`. No HSP program has been compiled for the CoCo from this repo yet.
-- Reviewed upstream: Core main 090d2a4, BASIC Studio main 2cce8a2, Kit main 635f93d, IDE main 30768a1. Kit and IDE not yet integrated.
+- Branch `claude/hsp-studio-bootstrap`. First compiler slice works end to end: `studio/compiler/` (lexer, parser, lowering to Core IR, native build) produces a DECB BIN/DSK for a stock CoCo 3.
+- Supported: 32-bit ints, `= += -= *= /= \= &= |= ^= ++ --`, `mes` with string/int `+` chains, `if`/`else` (block and inline), `repeat`/`loop`/`break`/`continue`/`cnt`, `goto`/labels, `stop`/`end`. Everything else is a named diagnostic.
+- `npm test` passes 8/8: six programs (`arith ifelse primes loops_basic operators precedence`) match real OpenHSP output byte for byte when run in Core's JS machine; `strings` and `loops` (need string vars, `gosub`) are asserted to be rejected.
+- Tests need a Core checkout at the pinned commit: `COCO_STUDIO_CORE=<path>` (default `../CoCo-Studio-Core`). Core does not export its emulator via `sdk.js`; worth reporting upstream.
+- Core pinned to `eef211de9ef2` (the revision CoCo BASIC Studio qualified). This slice is the first compile-and-run evidence for this repo, but only in the JS emulator; no XRoar or hardware run.
+- CLI: `node tools/hsp.js prog.hsp --bin out.BIN --dsk out.DSK`.
 
 ## Next task
-1. Vertical slice: HSP lexer and parser in Node for ints, `mes`, assignment, `if`/`else`, `repeat`/`loop`; lower to Core IR with I32 ints; build a BIN through `compileIRToObject` and run it in Core's JS machine (`src/emu`, ROM shim) against `conformance/golden/`.
-2. Then decide string typing (see HSP-ON-CORE.md open questions) before touching variables of mixed type.
+1. Decide string typing (HSP-ON-CORE.md open questions), then string variables, `gosub`/`return`, `dim` arrays.
+2. Then Kit/IDE integration and graphics (read Core #118 and the `RTGABORT` ABI first).
 
 ## Dead ends
-- The earlier bytecode-VM prototype (CoCo-Skills `hsp-coco/`) is retired. It conflicts with the no-interpreter direction. Its findings are kept in `docs/research/PROTOTYPE-FINDINGS.md`; its 16-bit ints were a limitation, not a design.
-- `hsp.tv` and `onionsoft.net` were not readable until the owner allowed the hosts; `www.onionsoft.net` was still refused at last check.
-- The OpenHSP `hsp3cl` target has no graphics: pixel output cannot be diffed against it. Graphics conformance needs an independent model or a `hsp3dish` build.
-
-## Open
-- Core #118 graphics safety gate and the draft `RTGABORT` ABI affect any graphics binding; read before graphics work.
+- The bytecode-VM prototype (CoCo-Skills `hsp-coco/`) is retired; findings in `docs/research/PROTOTYPE-FINDINGS.md`.
+- `hsp3cl` has no graphics, so pixel output can't be diffed against it.
+- `www.onionsoft.net` was refused by the proxy; OpenHSP's bundled help is the reference.
+- Division by zero prints `DIVISION BY ZERO` and returns; real HSP shows an error box, so no oracle.
