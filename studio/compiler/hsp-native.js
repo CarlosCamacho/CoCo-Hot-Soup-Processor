@@ -7,16 +7,19 @@ import {
   buildRuntimeObject, compileIRToObject, link, toDECB, toDSK,
 } from '../../shared/core/sdk.js';
 
-// Same RS-DOS budget CoCo BASIC Studio uses: load at $3600, stay below $4000
-// (after PCLEAR 1 and CLEAR 1000,&H27FF).
+// The image loads at $3600 (above PCLEAR 1 and the DOS buffers). CoCo BASIC
+// Studio stops at $4000; HSP strings are fixed buffers and need more room, so
+// this stops at $7000. Run with CLEAR 200,&H35FF so BASIC leaves the image alone.
+// Not yet qualified on hardware; graphics pages will have to move this again.
 export const imageOrigin = 0x3600;
-export const imageLimit = 0x4000;
+export const imageLimit = 0x7000;
 export const imageBudget = imageLimit - imageOrigin;
 
 export function createConsole(module, ir) {
   const helpers = new Map();
   const encoder = new TextEncoder();
   let textNumber = 0;
+  const constants = new Map();
   const call = (helper, value) => {
     if (!helpers.has(helper)) helpers.set(helper, module.addGlobal(new GlobalValue(helper, { isFunction: true })));
     ir.call(IRType.VOID, helpers.get(helper), [value]);
@@ -27,13 +30,20 @@ export function createConsole(module, ir) {
     // The CoCo ends a line with CR alone; HSP's "\n" arrives here as CR LF.
     text(value) {
       value = value.replaceAll('\n', '');
-      if (!value) return;
-      const bytes = encoder.encode(value + '\0');
-      const global = module.addGlobal(new GlobalValue(`hsp_text_${textNumber++}`, {
-        size: bytes.length, initBytes: bytes, isConst: true, linkage: 'internal',
-      }));
-      call('__rsdos_printz', global);
+      if (value) call('__rsdos_printz', this.constant(value));
     },
+    // A NUL-terminated read-only copy of the text, shared between uses.
+    constant(value) {
+      value = value.replaceAll('\n', '');
+      if (!constants.has(value)) {
+        const bytes = encoder.encode(value + '\0');
+        constants.set(value, module.addGlobal(new GlobalValue(`hsp_text_${textNumber++}`, {
+          size: bytes.length, initBytes: bytes, isConst: true, linkage: 'internal',
+        })));
+      }
+      return constants.get(value);
+    },
+    string: pointer => call('__rsdos_printz', pointer),
   };
 }
 

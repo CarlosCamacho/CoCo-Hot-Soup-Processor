@@ -1,11 +1,20 @@
 // Lowers the parsed HSP slice to Core's typed IR. HSP ints are 32-bit signed.
-// Strings exist only as printable text inside mes: literals, and ints converted
-// by a string on their left (HSP's left operand decides the type; verified).
+// Each variable has one static type, int or string, fixed by its first use
+// (HSP's dynamic retyping is diagnosed). A string on the left of '+' converts
+// an int on the right to text (HSP's left operand decides the type; verified).
+// Strings are fixed-capacity buffers; see hsp-strings.js.
 import { CompileError } from './hsp-lexer.js';
 import { GlobalValue, IRBuilder, IRFunction, IRModule, IRType, Op, constInt } from '../../shared/core/sdk.js';
 import { createConsole } from './hsp-native.js';
+import { addStringRoutines } from './hsp-strings.js';
 
 const I32 = IRType.I32;
+const I8 = IRType.I8;
+const I16 = IRType.I16;
+const k8 = value => constInt(I8, value);
+const k16 = value => constInt(I16, value);
+const stringCapacity = 64;
+const gosubDepth = 16;
 const imm = value => constInt(I32, value | 0);
 const arithmetic = { '+': Op.ADD, '-': Op.SUB, '*': Op.MUL, '/': Op.SDIV, '\\': Op.SREM, '&': Op.AND, '|': Op.OR, '^': Op.XOR, '<<': Op.SHL, '>>': Op.ASHR };
 const comparisons = { '==': 'eq', '!=': 'ne', '<': 'slt', '<=': 'sle', '>': 'sgt', '>=': 'sge' };
@@ -22,24 +31,71 @@ export function lower(program) {
   const labels = new Map();
   const loops = [];
   let loopCount = 0;
-  let divideError = null;
+  let routines = null;
+  const fatals = new Map();
+  const gosubSites = [];
+  let returnBlock = null;
+  let stackGlobals = null;
+  // 'cnt' is dynamic in HSP: a subroutine sees the innermost loop of its caller.
+  // That is not modeled yet, so 'cnt' is refused where a subroutine is being lowered.
+  const subroutines = new Set();
+  const scan = value => {
+    if (Array.isArray(value)) value.forEach(scan);
+    else if (value && typeof value === 'object') {
+      if (value.type === 'gosub') subroutines.add(value.label.name);
+      for (const [key, child] of Object.entries(value)) if (key !== 'token') scan(child);
+    }
+  };
+  scan(program);
+  let inSubroutine = false;
+  let nesting = 0;
 
-  const slot = name => {
+  const strings = () => (routines ??= addStringRoutines(module, stringCapacity));
+
+  // A variable's type is fixed by its first use; reading one first makes it an int.
+  const declare = (name, type) => {
     if (!variables.has(name)) {
-      variables.set(name, module.addGlobal(new GlobalValue(`hsp_var_${variables.size}_${name}`, { size: 4, linkage: 'internal' })));
+      const size = type === 'str' ? stringCapacity : 4;
+      variables.set(name, {
+        type,
+        global: module.addGlobal(new GlobalValue(`hsp_var_${variables.size}_${name}`, { size, linkage: 'internal' })),
+      });
     }
     return variables.get(name);
   };
+  const slot = name => declare(name, 'int').global;
+  const bindTarget = (name, type, token) => {
+    const variable = declare(name, type);
+    if (variable.type !== type) {
+      throw new CompileError(`Variable '${name}' would change from ${variable.type === 'str' ? 'a string' : 'an integer'} to ${type === 'str' ? 'a string' : 'an integer'}; that is not supported.`, token);
+    }
+    return variable;
+  };
+
+  // Scratch string buffers, handed out like a stack so nested expressions never share one.
+  const scratch = [];
+  let scratchDepth = 0;
+  const acquire = () => {
+    if (scratchDepth === scratch.length) {
+      scratch.push(module.addGlobal(new GlobalValue(`hsp_scratch_${scratch.length}`, { size: stringCapacity, linkage: 'internal' })));
+    }
+    const buffer = scratch[scratchDepth++];
+    ir.store(k8(0), buffer);
+    return buffer;
+  };
+  const release = () => { scratchDepth--; };
 
   function typeOf(node) {
     switch (node.type) {
       case 'str': return 'str';
-      case 'int': case 'var': case 'cnt': return 'int';
+      case 'int': case 'cnt': return 'int';
+      case 'var': return declare(node.name, 'int').type;
       case 'unary': return typeOf(node.value) === 'str' ? bad('Strings cannot be negated.', node) : 'int';
       case 'binary': {
         const left = typeOf(node.left);
         const right = typeOf(node.right);
         if (left === 'str' && node.op === '+') return 'str';
+        if (left === 'str' && right === 'str' && (node.op === '==' || node.op === '!=')) return 'int';
         if (left === 'str' || right === 'str') {
           return bad(left === 'int' && node.op === '+'
             ? 'Adding a string to an integer is not supported yet.'
@@ -53,13 +109,17 @@ export function lower(program) {
   function bad(message, node) { throw new CompileError(message, node.token); }
 
   function expression(node) {
-    if (typeOf(node) !== 'int') bad("Strings are only supported as 'mes' text for now.", node);
+    if (typeOf(node) !== 'int') bad('A string cannot be used where an integer is needed.', node);
     switch (node.type) {
       case 'int': return imm(node.value);
       case 'var': return ir.load(I32, slot(node.name));
-      case 'cnt': return loops.length ? ir.load(I32, loops.at(-1).cnt) : imm(0);
+      case 'cnt':
+        if (loops.length) return ir.load(I32, loops.at(-1).cnt);
+        if (inSubroutine) bad("'cnt' inside a gosub subroutine is not supported yet.", node);
+        return imm(0);
       case 'unary': return ir.unary(Op.NEG, I32, expression(node.value));
       case 'binary': {
+        if (typeOf(node.left) === 'str') return compareStrings(node);
         const left = expression(node.left);
         const right = expression(node.right);
         if (Object.hasOwn(comparisons, node.op)) {
@@ -77,32 +137,75 @@ export function lower(program) {
   // HSP stops with an error dialog on a zero divisor. A CoCo program has no
   // dialog, so it prints a message and ends. (No oracle: the real runtime's
   // behavior here is a Windows error box.)
-  function guardDivisor(divisor) {
-    if (!divideError) {
+  function fatal(message) {
+    if (!fatals.has(message)) {
       const origin = ir.block;
-      divideError = main.createBlock('divide_error');
-      ir.setBlock(divideError);
-      out.text('DIVISION BY ZERO\r');
+      const block = main.createBlock('fatal');
+      ir.setBlock(block);
+      out.text(message + '\r');
       ir.ret();
       ir.setBlock(origin);
+      fatals.set(message, block);
     }
+    return fatals.get(message);
+  }
+
+  function guardDivisor(divisor) {
     const ok = main.createBlock('divisor_ok');
-    ir.condbr(ir.icmp('eq', divisor, imm(0)), divideError, ok);
+    ir.condbr(ir.icmp('eq', divisor, imm(0)), fatal('DIVISION BY ZERO'), ok);
     ir.setBlock(ok);
   }
 
   function parts(node) {
     if (typeOf(node) === 'int') return [{ value: node }];
     if (node.type === 'str') return [{ text: node.value }];
+    if (node.type === 'var') return [{ variable: node.name }];
     const right = typeOf(node.right) === 'str' ? parts(node.right) : [{ value: node.right }];
     return [...parts(node.left), ...right];
+  }
+
+  // Appends the text of a string-typed expression to a buffer.
+  function appendTo(buffer, node) {
+    for (const part of parts(node)) {
+      if (part.text !== undefined) {
+        if (part.text.replaceAll('\n', '')) ir.call(IRType.VOID, strings().hsp_sappend, [buffer, out.constant(part.text)]);
+      } else if (part.variable !== undefined) {
+        ir.call(IRType.VOID, strings().hsp_sappend, [buffer, variables.get(part.variable).global]);
+      } else {
+        ir.call(IRType.VOID, strings().hsp_sint, [buffer, expression(part.value)]);
+      }
+    }
+  }
+
+  // The address of a string expression's text; temporary buffers are released by the caller.
+  function addressOf(node) {
+    if (node.type === 'var') return { pointer: variables.get(node.name).global, temporary: false };
+    if (node.type === 'str') return { pointer: out.constant(node.value), temporary: false };
+    const buffer = acquire();
+    appendTo(buffer, node);
+    return { pointer: buffer, temporary: true };
+  }
+
+  // HSP: '=' gives 1 or 0; '!' gives the sign of the comparison (verified).
+  function compareStrings(node) {
+    typeOf(node);
+    const a = addressOf(node.left);
+    const b = addressOf(node.right);
+    const order = ir.call(I32, strings().hsp_scmp, [a.pointer, b.pointer]);
+    if (b.temporary) release();
+    if (a.temporary) release();
+    return node.op === '==' ? ir.convert(Op.ZEXT, I32, ir.icmp('eq', order, imm(0))) : order;
   }
 
   const dead = () => ir.setBlock(main.createBlock('dead'));
   const jump = target => { ir.br(target); dead(); };
   const truth = node => ir.icmp('ne', expression(node), imm(0));
 
-  function statements(list) { for (const statement of list) statementOf(statement); }
+  function statements(list) {
+    nesting++;
+    for (const statement of list) statementOf(statement);
+    nesting--;
+  }
 
   function statementOf(node) {
     switch (node.type) {
@@ -112,13 +215,15 @@ export function lower(program) {
           if (part.text !== undefined) { pending += part.text; continue; }
           out.text(pending);
           pending = '';
-          out.integer(expression(part.value));
+          if (part.variable !== undefined) out.string(variables.get(part.variable).global);
+          else out.integer(expression(part.value));
         }
         out.text(pending + '\r');
         return;
       }
       case 'assign': {
-        const target = slot(node.name);
+        if (typeOf(node.value) === 'str') return assignString(node);
+        const target = bindTarget(node.name, 'int', node.token).global;
         let value = expression(node.value);
         if (node.op !== '=') {
           const left = ir.load(I32, target);
@@ -155,14 +260,51 @@ export function lower(program) {
         const label = labelOf(node.name, node);
         if (label.defined) bad(`Label '*${node.name}' is defined twice.`, node);
         label.defined = true;
+        inSubroutine = subroutines.has(node.name);
         ir.br(label.block);
         ir.setBlock(label.block);
         return;
       }
+      case 'gosub': return gosub(node);
+      case 'return':
+        if (nesting === 0) inSubroutine = false;
+        returnBlock ??= main.createBlock('return');
+        return jump(returnBlock);
       case 'goto': return jump(labelOf(node.label.name, node.label.token).block);
-      case 'end': ir.ret(); dead(); return;
+      case 'end': if (nesting === 0) inSubroutine = false; ir.ret(); dead(); return;
     }
     bad(`Unsupported statement '${node.type}'.`, node);
+  }
+
+  function assignString(node) {
+    const target = bindTarget(node.name, 'str', node.token).global;
+    if (node.op !== '=' && node.op !== '+') bad(`Operator '${node.op}=' on strings is not supported.`, node);
+    const value = node.value;
+    if (node.op === '=' && value.type === 'var' && variables.get(value.name).global === target) return;
+    const source = addressOf(value);
+    if (node.op === '=') ir.store(k8(0), target);
+    ir.call(IRType.VOID, strings().hsp_sappend, [target, source.pointer]);
+    if (source.temporary) release();
+  }
+
+  // gosub pushes a small return-site id; every 'return' jumps to one shared
+  // block that pops the id and branches to the matching site.
+  function gosub(node) {
+    stackGlobals ??= {
+      stack: module.addGlobal(new GlobalValue('hsp_gosub_stack', { size: gosubDepth, linkage: 'internal' })),
+      depth: module.addGlobal(new GlobalValue('hsp_gosub_depth', { size: 2, linkage: 'internal' })),
+    };
+    const target = labelOf(node.label.name, node.label.token);
+    const depth = ir.load(I16, stackGlobals.depth);
+    const push = main.createBlock('gosub');
+    ir.condbr(ir.icmp('ult', depth, k16(gosubDepth)), push, fatal('GOSUB STACK OVERFLOW'));
+    ir.setBlock(push);
+    ir.store(k8(gosubSites.length), ir.binary(Op.ADD, IRType.PTR, stackGlobals.stack, depth));
+    ir.store(ir.binary(Op.ADD, I16, depth, k16(1)), stackGlobals.depth);
+    const after = main.createBlock('after_gosub');
+    gosubSites.push(after);
+    ir.br(target.block);
+    ir.setBlock(after);
   }
 
   function labelOf(name, token) {
@@ -217,14 +359,31 @@ export function lower(program) {
     ir.setBlock(exit);
   }
 
+  nesting = -1;
   statements(program.body);
   ir.ret();
   for (const [name, label] of labels) {
     if (!label.defined) throw new CompileError(`Label '*${name}' is not defined.`, label.token);
   }
+  if (returnBlock) {
+    ir.setBlock(returnBlock);
+    if (!gosubSites.length) {
+      ir.br(fatal('RETURN WITHOUT GOSUB'));
+    } else {
+      const depth = ir.load(I16, stackGlobals.depth);
+      const some = main.createBlock('pop');
+      ir.condbr(ir.icmp('ne', depth, k16(0)), some, fatal('RETURN WITHOUT GOSUB'));
+      ir.setBlock(some);
+      const top = ir.binary(Op.SUB, I16, depth, k16(1));
+      ir.store(top, stackGlobals.depth);
+      const id = ir.load(I8, ir.binary(Op.ADD, IRType.PTR, stackGlobals.stack, top));
+      ir.switchOn(id, fatal('RETURN WITHOUT GOSUB'), gosubSites.map((block, index) => ({ value: index, block })));
+    }
+  }
   // HSP variables start at zero; RS-DOS LOADM does not clear memory.
   ir.setBlock(init);
-  for (const variable of variables.values()) ir.store(imm(0), variable);
+  for (const variable of variables.values()) ir.store(variable.type === 'str' ? k8(0) : imm(0), variable.global);
+  if (stackGlobals) ir.store(k16(0), stackGlobals.depth);
   ir.br(main.blocks[1]);
   return { module, helpers: out.helpers };
 }

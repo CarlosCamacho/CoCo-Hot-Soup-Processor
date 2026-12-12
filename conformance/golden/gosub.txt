@@ -1,0 +1,13 @@
+n=2
+outer
+n=14
+show
+show
+show
+x=5
+x=4
+x=3
+back 2
+back 2
+back 2
+end

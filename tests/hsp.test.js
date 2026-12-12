@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`));
@@ -21,10 +21,44 @@ for (const name of inScope) {
   });
 }
 
-for (const [name, needle] of [['strings', 'strings'], ['loops', 'gosub']]) {
-  test(`conformance/${name} is rejected with a diagnostic (not supported yet)`, () => {
-    const r = buildHsp(read(`../conformance/hsp/${name}.hsp`));
-    assert.equal(r.ok, false);
-    assert.ok(r.diagnostics[0].line > 0);
-  });
-}
+// Behavior with no OpenHSP oracle (HSP shows dialogs or grows buffers); documented in HANDOFF.md.
+const runs = (source) => {
+  const r = buildHsp(source);
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  return norm(runImage(emu, r.linked).text);
+};
+test('division by zero prints a message and ends', { skip }, () => {
+  assert.equal(runs('z=0\nmes 1\nmes 5/z\nmes 2\n'), '1\nDIVISION BY ZERO\n');
+});
+test('return without gosub prints a message and ends', { skip }, () => {
+  assert.equal(runs('mes 1\nreturn\n'), '1\nRETURN WITHOUT GOSUB\n');
+  assert.equal(runs('mes 1\ngosub *a\nreturn\n*a\nreturn\n'), '1\nRETURN WITHOUT GOSUB\n');
+});
+test('gosub nested deeper than 16 stops with a message', { skip }, () => {
+  assert.equal(runs('n=0\ngosub *a\nmes "no"\nstop\n*a\nn++\nmes n\ngosub *a\nreturn\n').split('\n').at(-2), 'GOSUB STACK OVERFLOW');
+});
+test('strings are truncated to 63 characters', { skip }, () => {
+  const text = runs('s="' + 'a'.repeat(40) + '"\nt=s+s\nmes t\n');
+  assert.equal(text, 'a'.repeat(63) + '\n');
+});
+
+const rejected = (source, pattern) => {
+  const r = buildHsp(source);
+  assert.equal(r.ok, false);
+  assert.match(r.diagnostics[0].message, pattern);
+  assert.ok(r.diagnostics[0].line > 0);
+};
+test('retyping a variable is diagnosed', () => {
+  rejected('a=1\na="x"\n', /would change from an integer to a string/);
+  rejected('a="x"\na=1\n', /would change from a string to an integer/);
+  rejected('mes a\na="x"\n', /would change from an integer to a string/);
+});
+test('unsupported string and gosub uses are diagnosed', () => {
+  rejected('a="x"\nmes a*2\n', /on strings is not supported/);
+  rejected('a=1\nmes 1+"x"\n', /string to an integer is not supported/);
+  rejected('a="x"\na-="y"\n', /on strings is not supported/);
+  rejected('gosub *a\n*a\nreturn 5\n', /'return' with a value/);
+  rejected('gosub *nowhere\n', /not defined/);
+  rejected('gosub *a\nstop\n*a\nmes cnt\nreturn\n', /'cnt' inside a gosub/);
+  rejected('dim a,5\n', /not supported yet/);
+});

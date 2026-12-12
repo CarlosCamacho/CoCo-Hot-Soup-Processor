@@ -1,0 +1,37 @@
+a="x"
+a+="y"
+a+="z"
+mes a
+n=0
+mes ""+n
+mes ""+(0-2147483647-1)
+mes ""+2147483647
+mes ""+(0-5)+"|"+12345
+b=a+"-"+n
+mes b
+c=("a"+"b")+("c"+n)
+mes c
+if a="xyz" : mes "eq" : else : mes "ne"
+if a!"xyz" : mes "ne" : else : mes "eq"
+if "abc"="abc" : mes "lit eq"
+mes "abc"!"abd"
+mes "abd"!"abc"
+mes "ab"!"abc"
+mes ("a"+"b")="ab"
+mes "k"+(a="xyz")+"/"+(a!"xyz")
+t=""
+mes "["+t+"]"
+t=a
+mes t+t
+a="new"
+mes t
+mes a
+m=3
+r=""+m+m
+mes r
+mes "cnt"
+repeat 3
+  w=""+cnt+":"
+  mes w+w
+loop
+stop

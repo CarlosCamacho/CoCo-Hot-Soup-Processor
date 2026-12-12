@@ -1,5 +1,5 @@
 // HSP parser for the first compiler slice: integer variables and expressions,
-// mes/print, if/else, repeat/loop/break/continue, goto and labels, end/stop.
+// mes/print, if/else, repeat/loop/break/continue, goto/gosub/return and labels, end/stop.
 // Everything else is recognized and rejected with a named diagnostic.
 import { CompileError, tokenize } from './hsp-lexer.js';
 
@@ -196,7 +196,19 @@ export function parse(text) {
         next();
         return { type: 'goto', label: parseLabelRef(), token };
       }
-      case 'gosub': case 'return': case 'on': case 'onexit': case 'onerror': case 'onkey': case 'oncmd':
+      case 'gosub': {
+        next();
+        return { type: 'gosub', label: parseLabelRef(), token };
+      }
+      case 'return': {
+        next();
+        const after = peek();
+        if (!(after.type === 'nl' || after.type === 'colon' || after.type === 'eof' || isOp(after, '}'))) {
+          fail("'return' with a value is not supported yet.", after);
+        }
+        return { type: 'return', token };
+      }
+      case 'on': case 'onexit': case 'onerror': case 'onkey': case 'oncmd':
         fail(`'${word}' is not supported yet.`, token); break;
       case 'stop': case 'end': next(); return { type: 'end', token };
     }

@@ -1,0 +1,31 @@
+n=0
+gosub *inc
+gosub *inc
+mes "n="+n
+gosub *outer
+mes "n="+n
+repeat 3
+  gosub *show
+loop
+x=5
+gosub *rec
+mes "end"
+stop
+*inc
+  n++
+  return
+*outer
+  mes "outer"
+  gosub *inc
+  gosub *inc
+  n+=10
+  return
+*show
+  mes "show"
+  return
+*rec
+  mes "x="+x
+  x--
+  if x>2 : gosub *rec
+  mes "back "+x
+  return

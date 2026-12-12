@@ -1,14 +1,15 @@
 # Current Baton Pass
 
 - Branch `claude/hsp-studio-bootstrap`. First compiler slice works end to end: `studio/compiler/` (lexer, parser, lowering to Core IR, native build) produces a DECB BIN/DSK for a stock CoCo 3.
-- Supported: 32-bit ints, `= += -= *= /= \= &= |= ^= ++ --`, `mes` with string/int `+` chains, `if`/`else` (block and inline), `repeat`/`loop`/`break`/`continue`/`cnt`, `goto`/labels, `stop`/`end`. Everything else is a named diagnostic.
-- `npm test` passes 8/8: six programs (`arith ifelse primes loops_basic operators precedence`) match real OpenHSP output byte for byte when run in Core's JS machine; `strings` and `loops` (need string vars, `gosub`) are asserted to be rejected.
+- Supported: 32-bit ints; string variables (fixed 64-byte buffers, truncated beyond 63 chars) with `=`, `+=`, `+` concat of strings and ints, `=`/`!` comparison; `mes`; `if`/`else`; `repeat`/`loop`/`break`/`continue`/`cnt`; `goto`; `gosub`/`return` (16 deep); `stop`/`end`. Everything else is a named diagnostic.
+- Each variable has one static type fixed by first use; retyping is diagnosed. `cnt` inside a gosub subroutine is refused (HSP's `cnt` is dynamic; not modeled). `return` with a value is refused.
+- `npm test` passes 16/16: ten programs match real OpenHSP output byte for byte in Core's JS machine (`arith ifelse primes loops_basic operators precedence strings strings2 loops gosub`), plus tests for no-oracle behavior (division by zero, bad return, gosub overflow, truncation) and diagnostics.
 - Tests need a Core checkout at the pinned commit: `COCO_STUDIO_CORE=<path>` (default `../CoCo-Studio-Core`). Core does not export its emulator via `sdk.js`; worth reporting upstream.
-- Core pinned to `eef211de9ef2` (the revision CoCo BASIC Studio qualified). This slice is the first compile-and-run evidence for this repo, but only in the JS emulator; no XRoar or hardware run.
+- Core pinned to `eef211de9ef2`. Evidence is the JS emulator only; no XRoar or hardware run. Image budget is $3600-$7000 (CBS uses $4000); run with `CLEAR 200,&H35FF`. Unqualified on hardware.
 - CLI: `node tools/hsp.js prog.hsp --bin out.BIN --dsk out.DSK`.
 
 ## Next task
-1. Decide string typing (HSP-ON-CORE.md open questions), then string variables, `gosub`/`return`, `dim` arrays.
+1. `dim` arrays, `sdim`, string functions (`strlen`, `instr`, `strmid`), `input`/`wait`.
 2. Then Kit/IDE integration and graphics (read Core #118 and the `RTGABORT` ABI first).
 
 ## Dead ends
