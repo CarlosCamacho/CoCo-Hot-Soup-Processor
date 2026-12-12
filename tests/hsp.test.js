@@ -62,6 +62,34 @@ test('an array can be used from a subroutine placed above its dim', { skip }, ()
   assert.equal(runs('gosub *set\nmes a(2)\nstop\n*set\ndim a,4\na(2)=8\nreturn\n'), '8\n');
 });
 
+// #int16 (CoCo extension): programs whose values fit in 16 bits behave exactly like real HSP.
+for (const name of ['arith', 'gosub', 'ifelse', 'loops', 'loops_basic', 'primes', 'strings']) {
+  test(`int16 conformance/${name}`, { skip }, () => {
+    const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { intBits: 16 });
+    assert.ok(r.ok, JSON.stringify(r.diagnostics));
+    assert.equal(norm(runImage(emu, r.linked).text), norm(read(`../conformance/golden/${name}.txt`)));
+  });
+}
+test('int16 ints wrap at 16 bits', { skip }, () => {
+  const run16 = source => runs('#int16\n' + source);
+  assert.equal(run16('a=32767\na++\nmes a\nmes 65535\nmes 200*200\nmes 0-32768-1\nmes 7\\4*2\nmes -7/2\n'), '-32768\n-1\n-25536\n32767\n6\n-3\n');
+  assert.equal(run16('x=300\nmes ""+(x*x)+"/"+(x<<7)\n'), '24464/-27136\n');
+  assert.equal(run16('s="n="\nmes s+(30000+30000)\nmes s+30000+30000\n'), 'n=-5536\nn=3000030000\n');
+  assert.equal(run16('dim a,3\na(1)=40000\nmes a(1)\ndim16 b,2\nb(0)=-1\nmes b(0)\nt="x"\nmes "x"+(t="x")\n'), '-25536\n-1\nx1\n');
+});
+test('#int16 keeps line numbers and can be commented', () => {
+  const r = buildHsp('  #int16 ; fast ints\nmes 1\nmes bad\nmes "x"\n*end\nmes y(\n');
+  assert.equal(r.ok, false);
+  assert.equal(r.diagnostics[0].line, 6);
+  rejected('#int16\nmes 70000\n', /does not fit in a 16-bit/);
+});
+test('int16 arrays use two bytes per element', { skip }, () => {
+  const a = buildHsp('dim a,1000\nmes 1\n', { intBits: 32 });
+  const b = buildHsp('#int16\ndim a,1000\nmes 1\n');
+  assert.ok(a.ok && b.ok);
+  assert.ok(a.linked.layout.bssEnd - b.linked.layout.bssEnd >= 1900, `${a.linked.layout.bssEnd} vs ${b.linked.layout.bssEnd}`);
+});
+
 const rejected = (source, pattern) => {
   const r = buildHsp(source);
   assert.equal(r.ok, false);

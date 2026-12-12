@@ -3,9 +3,18 @@ import { parse } from './hsp-parser.js';
 import { lower } from './hsp-lower.js';
 import { compileNativeImage } from './hsp-native.js';
 
+// '#int16' on a line of its own selects 16-bit ints (a CoCo extension; see
+// HANDOFF.md). The line is blanked so later line numbers stay right.
+const int16Line = /^[ \t]*#int16[ \t]*(?:;.*)?$/m;
+
 export function buildHsp(source, options = {}) {
   try {
-    const { module, helpers } = lower(parse(source));
+    let intBits = options.intBits ?? 32;
+    if (int16Line.test(source)) {
+      intBits = 16;
+      source = source.replace(int16Line, '');
+    }
+    const { module, helpers } = lower(parse(source), { intBits });
     return compileNativeImage(module, helpers, options);
   } catch (error) {
     if (!(error instanceof CompileError)) throw error;

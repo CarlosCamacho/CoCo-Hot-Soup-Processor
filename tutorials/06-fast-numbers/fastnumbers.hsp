@@ -1,0 +1,26 @@
+#int16
+; Tutorial 6: fast numbers. A CoCo is an 8-bit-style machine that handles 16-bit
+; numbers natively. The #int16 line above makes every number 16-bit, which
+; roughly halves the time of game math. Whole numbers now run from -32768 to 32767
+; and wrap around past either end.
+;
+; HSP on a PC has no #int16 line, so a PC would ignore the rule. This program
+; stays inside the safe range, so it prints the same thing everywhere.
+dim x,4
+dim dx,4
+repeat 4
+  x(cnt)=cnt*50
+  dx(cnt)=cnt+1
+loop
+
+repeat 3
+  repeat 4
+    x(cnt)+=dx(cnt)
+    if x(cnt)>150 : x(cnt)=0
+  loop
+loop
+
+repeat 4
+  mes "x("+cnt+")="+x(cnt)
+loop
+stop

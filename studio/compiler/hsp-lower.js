@@ -16,11 +16,18 @@ const k8 = value => constInt(I8, value);
 const k16 = value => constInt(I16, value);
 const stringCapacity = 64;
 const gosubDepth = 16;
-const imm = value => constInt(I32, value | 0);
 const arithmetic = { '+': Op.ADD, '-': Op.SUB, '*': Op.MUL, '/': Op.SDIV, '\\': Op.SREM, '&': Op.AND, '|': Op.OR, '^': Op.XOR, '<<': Op.SHL, '>>': Op.ASHR };
 const comparisons = { '==': 'eq', '!=': 'ne', '<': 'slt', '<=': 'sle', '>': 'sgt', '>=': 'sge' };
 
-export function lower(program) {
+export function lower(program, { intBits = 32 } = {}) {
+  // intBits 16 is a CoCo extension (#int16): every int, cnt and array element is 16-bit
+  // and wraps at 16 bits. It is several times faster on the 6809 than HSP's 32-bit ints.
+  const INT = intBits === 16 ? I16 : I32;
+  const intBytes = intBits / 8;
+  const wrap = value => (intBits === 16 ? (value << 16) >> 16 : value | 0);
+  const imm = value => constInt(INT, wrap(value));
+  const wide = value => (INT === I32 ? value : ir.convert(Op.SEXT, I32, value));
+
   const module = new IRModule('HSP');
   const main = module.addFunction(new IRFunction('main', { returnType: IRType.VOID }));
   const ir = new IRBuilder(main);
@@ -68,18 +75,19 @@ export function lower(program) {
       }
       return size.value;
     });
+    const bits = intBits === 16 ? 16 : node.bits;
     const elements = sizes.reduce((a, b) => a * b, 1);
-    const bytes = elements * (node.bits / 8);
+    const bytes = elements * (bits / 8);
     if (bytes > 0xfffe) throw new CompileError(`Array '${node.name}' needs ${bytes} bytes; the limit is 65534.`, node.token);
     const old = arrays.get(node.name);
     if (old) {
-      if (old.sizes.join() !== sizes.join() || old.bits !== node.bits) {
+      if (old.sizes.join() !== sizes.join() || old.bits !== bits) {
         throw new CompileError(`Array '${node.name}' is dimensioned twice with different shapes.`, node.token);
       }
       return;
     }
     arrays.set(node.name, {
-      sizes, bits: node.bits, bytes,
+      sizes, bits, bytes,
       global: module.addGlobal(new GlobalValue(`hsp_arr_${arrays.size}_${node.name}`, { size: bytes, linkage: 'internal' })),
     });
   }
@@ -93,7 +101,7 @@ export function lower(program) {
   const declare = (name, type) => {
     if (arrays.has(name)) throw new CompileError(`'${name}' is an array; use a different name for a plain variable.`, null);
     if (!variables.has(name)) {
-      const size = type === 'str' ? stringCapacity : 4;
+      const size = type === 'str' ? stringCapacity : intBytes;
       variables.set(name, {
         type,
         global: module.addGlobal(new GlobalValue(`hsp_var_${variables.size}_${name}`, { size, linkage: 'internal' })),
@@ -166,14 +174,19 @@ export function lower(program) {
     for (let k = args.length - 1; k >= 0; k--) {
       const arg = args[k];
       let value;
+      const loop = loops.at(-1);
       if (arg.type === 'int' && arg.value >= 0 && arg.value < array.sizes[k]) {
         value = k16(arg.value);
+      } else if (arg.type === 'cnt' && loop?.range && loop.range[0] >= 0 && loop.range[1] <= array.sizes[k]) {
+        // A repeat with constant bounds already keeps cnt inside the array: no check needed.
+        const current = ir.load(INT, loop.cnt);
+        value = INT === I16 ? current : ir.convert(Op.TRUNC, I16, current);
       } else {
         const raw = expression(arg);
         const ok = main.createBlock('subscript_ok');
         ir.condbr(ir.icmp('ult', raw, imm(array.sizes[k])), ok, fatal('ARRAY OVERFLOW'));
         ir.setBlock(ok);
-        value = ir.convert(Op.TRUNC, I16, raw);
+        value = INT === I16 ? raw : ir.convert(Op.TRUNC, I16, raw);
       }
       offset = offset === null ? value : ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, offset, k16(array.sizes[k])), value);
     }
@@ -181,38 +194,40 @@ export function lower(program) {
     const scaled = array.bits === 32 ? ir.binary(Op.SHL, I16, offset, k16(2)) : ir.binary(Op.SHL, I16, offset, k16(1));
     return ir.binary(Op.ADD, IRType.PTR, array.global, scaled);
   }
-  const loadElement = (array, pointer) => (array.bits === 32
-    ? ir.load(I32, pointer)
-    : ir.convert(Op.SEXT, I32, ir.load(I16, pointer)));
-  const storeElement = (array, value, pointer) => ir.store(array.bits === 32 ? value : ir.convert(Op.TRUNC, I16, value), pointer);
+  const loadElement = (array, pointer) => (array.bits === intBits
+    ? ir.load(INT, pointer)
+    : ir.convert(Op.SEXT, INT, ir.load(I16, pointer)));
+  const storeElement = (array, value, pointer) => ir.store(array.bits === intBits ? value : ir.convert(Op.TRUNC, I16, value), pointer);
 
   function expression(node) {
     if (typeOf(node) !== 'int') bad('A string cannot be used where an integer is needed.', node);
     switch (node.type) {
-      case 'int': return imm(node.value);
+      case 'int':
+        if (intBits === 16 && (node.value < -32768 || node.value > 65535)) bad('This constant does not fit in a 16-bit int (#int16).', node);
+        return imm(node.value);
       case 'var':
         if (arrays.has(node.name)) { const array = arrays.get(node.name); return loadElement(array, elementAddress(array, [])); }
-        return ir.load(I32, slot(node.name));
+        return ir.load(INT, slot(node.name));
       case 'index': {
         const array = arrayOf(node);
         return loadElement(array, elementAddress(array, node.args));
       }
       case 'cnt':
-        if (loops.length) return ir.load(I32, loops.at(-1).cnt);
+        if (loops.length) return ir.load(INT, loops.at(-1).cnt);
         if (inSubroutine) bad("'cnt' inside a gosub subroutine is not supported yet.", node);
         return imm(0);
-      case 'unary': return ir.unary(Op.NEG, I32, expression(node.value));
+      case 'unary': return ir.unary(Op.NEG, INT, expression(node.value));
       case 'binary': {
         if (typeOf(node.left) === 'str') return compareStrings(node);
         const left = expression(node.left);
         const right = expression(node.right);
         if (Object.hasOwn(comparisons, node.op)) {
-          return ir.convert(Op.ZEXT, I32, ir.icmp(comparisons[node.op], left, right));
+          return ir.convert(Op.ZEXT, INT, ir.icmp(comparisons[node.op], left, right));
         }
         if ((node.op === '/' || node.op === '\\') && !(node.right.type === 'int' && node.right.value !== 0)) {
           guardDivisor(right);
         }
-        return ir.binary(arithmetic[node.op], I32, left, right);
+        return ir.binary(arithmetic[node.op], INT, left, right);
       }
     }
     return bad(`Unsupported expression '${node.type}'.`, node);
@@ -256,7 +271,7 @@ export function lower(program) {
       } else if (part.variable !== undefined) {
         ir.call(IRType.VOID, strings().hsp_sappend, [buffer, variables.get(part.variable).global]);
       } else {
-        ir.call(IRType.VOID, strings().hsp_sint, [buffer, expression(part.value)]);
+        ir.call(IRType.VOID, strings().hsp_sint, [buffer, wide(expression(part.value))]);
       }
     }
   }
@@ -275,10 +290,11 @@ export function lower(program) {
     typeOf(node);
     const a = addressOf(node.left);
     const b = addressOf(node.right);
-    const order = ir.call(I32, strings().hsp_scmp, [a.pointer, b.pointer]);
+    const order32 = ir.call(I32, strings().hsp_scmp, [a.pointer, b.pointer]);
+    const order = INT === I32 ? order32 : ir.convert(Op.TRUNC, INT, order32);
     if (b.temporary) release();
     if (a.temporary) release();
-    return node.op === '==' ? ir.convert(Op.ZEXT, I32, ir.icmp('eq', order, imm(0))) : order;
+    return node.op === '==' ? ir.convert(Op.ZEXT, INT, ir.icmp('eq', order, imm(0))) : order;
   }
 
   const dead = () => ir.setBlock(main.createBlock('dead'));
@@ -300,7 +316,7 @@ export function lower(program) {
           out.text(pending);
           pending = '';
           if (part.variable !== undefined) out.string(variables.get(part.variable).global);
-          else out.integer(expression(part.value));
+          else out.integer(wide(expression(part.value)));
         }
         out.text(pending + '\r');
         return;
@@ -316,9 +332,9 @@ export function lower(program) {
         const target = bindTarget(node.name, 'int', node.token).global;
         let value = expression(node.value);
         if (node.op !== '=') {
-          const left = ir.load(I32, target);
+          const left = ir.load(INT, target);
           if ((node.op === '/' || node.op === '\\') && !(node.value.type === 'int' && node.value.value !== 0)) guardDivisor(value);
-          value = ir.binary(arithmetic[node.op], I32, left, value);
+          value = ir.binary(arithmetic[node.op], INT, left, value);
         }
         ir.store(value, target);
         return;
@@ -380,7 +396,7 @@ export function lower(program) {
     const pointer = elementAddress(array, node.index ?? []);
     if (node.op !== '=') {
       if ((node.op === '/' || node.op === '\\') && !(node.value.type === 'int' && node.value.value !== 0)) guardDivisor(value);
-      value = ir.binary(arithmetic[node.op], I32, loadElement(array, pointer), value);
+      value = ir.binary(arithmetic[node.op], INT, loadElement(array, pointer), value);
     }
     storeElement(array, value, pointer);
   }
@@ -425,8 +441,8 @@ export function lower(program) {
   // one, loops forever; a zero count skips the body (documented in HSP's help).
   function repeat(node) {
     const id = loopCount++;
-    const cnt = module.addGlobal(new GlobalValue(`hsp_cnt_${id}`, { size: 4, linkage: 'internal' }));
-    const limit = module.addGlobal(new GlobalValue(`hsp_end_${id}`, { size: 4, linkage: 'internal' }));
+    const cnt = module.addGlobal(new GlobalValue(`hsp_cnt_${id}`, { size: intBytes, linkage: 'internal' }));
+    const limit = module.addGlobal(new GlobalValue(`hsp_end_${id}`, { size: intBytes, linkage: 'internal' }));
     const header = main.createBlock('repeat');
     const body = main.createBlock('body');
     const latch = main.createBlock('next');
@@ -438,17 +454,17 @@ export function lower(program) {
       const count = expression(node.count);
       if (node.count.type === 'int') {
         if (node.count.value < 0) infinite = true;
-        else ir.store(ir.binary(Op.ADD, I32, start, count), limit);
+        else ir.store(ir.binary(Op.ADD, INT, start, count), limit);
       } else {
         const finite = main.createBlock('finite');
         const unbounded = main.createBlock('unbounded');
         const ready = main.createBlock('counted');
         ir.condbr(ir.icmp('slt', count, imm(0)), unbounded, finite);
         ir.setBlock(unbounded);
-        ir.store(imm(0x7fffffff), limit);
+        ir.store(imm(intBits === 16 ? 0x7fff : 0x7fffffff), limit);
         ir.br(ready);
         ir.setBlock(finite);
-        ir.store(ir.binary(Op.ADD, I32, start, count), limit);
+        ir.store(ir.binary(Op.ADD, INT, start, count), limit);
         ir.br(ready);
         ir.setBlock(ready);
       }
@@ -456,14 +472,16 @@ export function lower(program) {
     ir.br(header);
     ir.setBlock(header);
     if (infinite) ir.br(body);
-    else ir.condbr(ir.icmp('slt', ir.load(I32, cnt), ir.load(I32, limit)), body, exit);
+    else ir.condbr(ir.icmp('slt', ir.load(INT, cnt), ir.load(INT, limit)), body, exit);
     ir.setBlock(body);
-    loops.push({ cnt, latch, exit });
+    const constant = node.count?.type === 'int' && node.count.value >= 0 && (!node.start || node.start.type === 'int');
+    const first = node.start ? node.start.value : 0;
+    loops.push({ cnt, latch, exit, range: constant ? [first, first + node.count.value] : null });
     statements(node.body);
     loops.pop();
     ir.br(latch);
     ir.setBlock(latch);
-    ir.store(ir.binary(Op.ADD, I32, ir.load(I32, cnt), imm(1)), cnt);
+    ir.store(ir.binary(Op.ADD, INT, ir.load(INT, cnt), imm(1)), cnt);
     ir.br(header);
     ir.setBlock(exit);
   }
@@ -489,11 +507,9 @@ export function lower(program) {
       ir.switchOn(id, fatal('RETURN WITHOUT GOSUB'), gosubSites.map((block, index) => ({ value: index, block })));
     }
   }
-  // HSP variables start at zero; RS-DOS LOADM does not clear memory.
+  // HSP variables start at zero. Core's program start clears .bss, so every
+  // variable, array and counter is already zero when main runs.
   ir.setBlock(init);
-  for (const variable of variables.values()) ir.store(variable.type === 'str' ? k8(0) : imm(0), variable.global);
-  for (const array of arrays.values()) zeroArray(array);
-  if (stackGlobals) ir.store(k16(0), stackGlobals.depth);
   ir.br(main.blocks[1]);
   return { module, helpers: out.helpers };
 }

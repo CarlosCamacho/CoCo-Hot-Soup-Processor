@@ -30,6 +30,8 @@ export function runImage(emu, linked, { maxCycles = 400_000_000 } = {}) {
   emu.installRomShim(machine, { coco3: true });
   const chars = [];
   machine.onChar = c => chars.push(c);
+  // Real RAM is not zero at power-on; fill the program area so a missing clear shows up.
+  machine.memory.fill(0xa5, 0x2000, 0x7f00);
   machine.load(linked.bytes, linked.origin);
   const result = machine.call(linked.entry, [], { dp: 0, maxCycles });
   const text = String.fromCharCode(...chars).replaceAll('\r', '\n');
