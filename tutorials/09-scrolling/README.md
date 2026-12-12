@@ -43,12 +43,13 @@ you drew them. `sprput` still draws a sprite for good (no save, not mirrored).
 | | cycles |
 |---|---|
 | `scroll` | about 900 |
-| `objput` of a 16×16 sprite | about 4,200 (5,000 at an odd x) |
-| `objput` of a 4×4 bullet | about 1,000 |
-| `objput` of a 48×56 ship | about 28,000 |
+| `objput` of a 16×16 sprite | about 3,900 (4,600 at an odd x) |
+| `objput` of a 4×4 bullet | about 780 |
+| `objput` of a 48×56 ship | about 27,700 |
 
 A 60 fps frame is about 30,000 cycles, so object count is a budget. Big ships cost the most; keep
-the number of large objects small. This is the first correct version, not the fast one.
+the number of large objects small. About 400 cycles of every `objput` is fixed overhead, so tiny sprites are
+relatively expensive; the save, restore and draw loops dominate for big ones. This is correct first, not as fast as it will get.
 
 Run `node ../../tools/hsp.js scrolling.hsp --bin SCROLL.BIN --dsk SCROLL.DSK` to build it.
 `screen.png` is what it draws (unscrolled rows come from the mirror copy).

@@ -373,7 +373,7 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
     const even = compileSprite({ name, width: sw, height: sh, pixels, transparent }, { stride: pitch, odd: false });
     const odd = evenOnly ? null : compileSprite({ name, width: sw, height: sh, pixels, transparent }, { stride: pitch, odd: true });
     const text = [
-      '        SECTION .text', `        EXPORT  ${name}`,
+      '        SECTION .text', `        EXPORT  ${name}`, `        EXPORT  ${even.label}`, ...(odd ? [`        EXPORT  ${odd.label}`] : []),
       `${name}`, '        LDX     2,S', ...(evenOnly ? [] : ['        TST     5,S', `        BEQ     ${even.label}`, `        JMP     ${odd.label}`]),
       even.text.trimEnd(), ...(odd ? [odd.text.trimEnd()] : []), '',
     ].join('\n');
@@ -409,91 +409,86 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
   // Each has a record in RAM: valid (1), odd (1), buffer offset (2) and the background bytes it covers.
   // put(i, x, y) restores the old background, saves what is under the new position, then draws the sprite;
   // erase(i) restores the background. Objects must be erased in the reverse of the order they were drawn if
-  // they overlap, and the scroll must not change between a draw and its erase except through objput.
+  // they overlap. The whole of put/erase is one hand-written assembly routine per group (generated here), so
+  // there is no IR glue: for a tiny sprite the glue was most of the cost.
   const groups = new Map();
   function defineObjects({ group, id, count }) {
     const sprite = sprites.get(id);
     if (!sprite) throw new Error(`Sprite ${id} has not been defined with 'sprload'.`);
     if (groups.has(group)) throw new Error(`Object group ${group} is already defined.`);
     if (count < 1 || count > 255) throw new Error('An object group holds 1 to 255 objects.');
-    const sw = sprite.width, sh = sprite.height;
+    const sw = sprite.width, sh = sprite.height, evenOnly = sprite.evenOnly;
     const evenFoot = (sw + 1) >> 1;
-    const oddFoot = sprite.evenOnly ? evenFoot : (sw + 2) >> 1;
+    const oddFoot = evenOnly ? evenFoot : (sw + 2) >> 1;
     const record = 4 + Math.max(evenFoot, oddFoot) * sh;
     if (count * record > 0x1800) throw new Error(`Object group ${group} would take ${count * record} bytes of RAM (limit 6144).`);
-    const name = `hsp_obj_${group}`;
-    const store = module.addGlobal(new GlobalValue(name, { size: count * record }));
-    const parts = [];
+    const g = group;
+    const sp = `hsp_spr_${id}`;
+    const L = [];
+    const out = (...lines) => L.push(...lines);
+    let labels = 0;
+    const next = () => `hsp_o${g}_L${labels++}`;
+    // Map the three window blocks starting at the block in B (if not already).
+    const selectBlock = () => {
+      const same = next();
+      out('        CMPB    >hsp_gfx_bank', `        BEQ     ${same}`, '        STB     >$FFA4', '        INCB', '        STB     >$FFA5', '        INCB',
+        '        STB     >$FFA6', '        DECB', '        DECB', '        STB     >hsp_gfx_bank', same);
+    };
+    out('        SECTION .text', `        EXPORT  hsp_objput_${g}`, `        EXPORT  hsp_objerase_${g}`,
+      '        IMPORT  hsp_gfx_bank', `        IMPORT  ${sp}_even`);
+    if (!evenOnly) out(`        IMPORT  ${sp}_odd`);
+    if (virtual) out('        IMPORT  hsp_gfx_scroll');
+    // hsp_rec_g: A = object index -> U = its record. Clobbers D.
+    out(`hsp_rec_${g}`, '        PSHS    A', `        LDB     #${record & 255}`, '        MUL');
+    if (record > 255) {
+      out('        PSHS    D', '        LDA     2,S', `        LDB     #${record >> 8}`, '        MUL', '        TFR     B,A', '        CLRB', '        ADDD    ,S++');
+    }
+    out('        LEAS    1,S', `        LDU     #hsp_obj_${g}`, '        LEAU    D,U', '        RTS');
+    // hsp_oe_g: U = record. Puts back the saved background if the object is drawn.
+    out(`hsp_oe_${g}`, '        TST     ,U', `        BEQ     hsp_oe_${g}_done`, '        CLR     ,U', '        LDD     2,U', '        TFR     A,B',
+      '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        ADDB    #$30');
+    selectBlock();
+    out('        LDD     2,U', '        ANDA    #$1F', '        ADDA    #$80', '        TFR     D,X', '        TST     1,U', '        LEAU    4,U');
+    if (evenOnly) out(`        LBRA    hsp_obj${g}_e_rs`);
+    else out(`        LBNE    hsp_obj${g}_o_rs`, `        LBRA    hsp_obj${g}_e_rs`);
+    out(`hsp_oe_${g}_done`, '        RTS');
+    // hsp_objerase_g(i)
+    out(`hsp_objerase_${g}`, '        PSHS    U,Y', '        LDA     7,S', `        LBSR    hsp_rec_${g}`, `        LBSR    hsp_oe_${g}`, '        PULS    Y,U,PC');
+    // hsp_objput_g(i, x, y)
+    const skip = `hsp_objput_${g}_skip`;
+    out(`hsp_objput_${g}`, '        PSHS    U,Y', '        LDA     7,S', `        LBSR    hsp_rec_${g}`, '        PSHS    U', `        LBSR    hsp_oe_${g}`, '        LDU     ,S',
+      '        LDD     10,S', `        CMPD    #${width - sw}`, `        LBHI    ${skip}`,        // unsigned: a negative x is large
+      '        LDD     12,S', `        CMPD    #${height - sh}`, `        LBHI    ${skip}`);
+    out('        LDD     12,S');
+    if (virtual) out('        ADDD    >hsp_gfx_scroll');
+    const rowLow = next();
+    out('        PSHS    A', '        TFR     B,A', `        LDB     #${pitch}`, '        MUL', '        TST     ,S', `        BEQ     ${rowLow}`, `        ADDA    #${pitch}`, rowLow,
+      '        LEAS    1,S', '        PSHS    D', '        LDD     12,S', '        LSRA', '        RORB', '        ADDD    ,S++',
+      '        STD     2,U', '        TFR     A,B', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        ADDB    #$30');
+    selectBlock();
+    out('        LDD     2,U', '        ANDA    #$1F', '        ADDA    #$80', '        TFR     D,X');
+    if (evenOnly) out('        CLR     1,U');
+    else out('        LDA     11,S', '        ANDA    #1', '        STA     1,U');
+    out('        PSHS    X', '        LEAU    4,U');
+    if (evenOnly) {
+      out(`        JSR     hsp_obj${g}_e_sv`, '        PULS    X', `        JSR     ${sp}_even`);
+    } else {
+      const odd = next(), done = next();
+      out('        TST     -3,U', `        BNE     ${odd}`, `        JSR     hsp_obj${g}_e_sv`, '        PULS    X', `        JSR     ${sp}_even`, `        BRA     ${done}`,
+        odd, `        JSR     hsp_obj${g}_o_sv`, '        PULS    X', `        JSR     ${sp}_odd`, done);
+    }
+    out('        LDU     ,S', '        LDA     #1', '        STA     ,U', skip, '        LEAS    2,S', '        PULS    Y,U,PC');
     for (const [kind, foot] of [['e', evenFoot], ['o', oddFoot]]) {
-      if (kind === 'o' && sprite.evenOnly) continue;
-      const c = compileSaveRestore({ name: `hsp_obj${group}_${kind}`, height: sh, footprint: foot, stride: pitch });
-      parts.push(c.save, c.restore);
+      if (kind === 'o' && evenOnly) continue;
+      const c = compileSaveRestore({ name: `hsp_obj${g}_${kind}`, height: sh, footprint: foot, stride: pitch, exit: 'RTS' });
+      out(c.save, c.restore);
     }
-    const entry = (label, pick) => [
-      '        SECTION .text', `        EXPORT  ${label}`, label,
-      '        PSHS    U,Y', '        LDX     6,S', '        LDU     8,S',
-      ...(sprite.evenOnly ? [`        LBRA    ${pick('e')}`]
-        : ['        TST     11,S', `        LBEQ    ${pick('e')}`, `        LBRA    ${pick('o')}`]),
-    ];
-    const savePick = k => `hsp_obj${group}_${k}_sv`;
-    const restorePick = k => `hsp_obj${group}_${k}_rs`;
-    const text = [
-      ...entry(`hsp_objsv_${group}`, savePick), '',
-      ...entry(`hsp_objrs_${group}`, restorePick), '', ...parts,
-    ].join('\n');
-    objects.push({ name: `hsp_obj_${group}.asm`, text });
-    const saveFn = module.addGlobal(new GlobalValue(`hsp_objsv_${group}`, { isFunction: true }));
-    const restoreFn = module.addGlobal(new GlobalValue(`hsp_objrs_${group}`, { isFunction: true }));
-    const field = (ir, rec, n) => ir.binary(Op.ADD, PTR, rec, k16(n));
-    const recordOf = (ir, i) => ir.binary(Op.ADD, PTR, store, ir.binary(Op.MUL, I16, i, k16(record)));
-
-    // hsp_objerase_<group>(i)
-    const erase = declare(`hsp_objerase_${group}`, [I16]);
-    {
-      const { fn, ir, params: [i] } = erase;
-      const rec = recordOf(ir, i);
-      const live = fn.createBlock('live');
-      const none = fn.createBlock('none');
-      ir.condbr(ir.icmp('ne', ir.load(I8, rec), k8(0)), live, none);
-      ir.setBlock(live);
-      const offset = ir.load(I16, field(ir, rec, 2));
-      select(fn, ir, ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock)));
-      const address = ir.binary(Op.ADD, PTR, at(windowBase), ir.binary(Op.AND, I16, offset, k16(0x1fff)));
-      ir.call(IRType.VOID, restoreFn, [address, field(ir, rec, 4), ir.convert(Op.ZEXT, I16, ir.load(I8, field(ir, rec, 1)))]);
-      ir.store(k8(0), rec);
-      ir.ret();
-      ir.setBlock(none);
-      ir.ret();
-    }
-    // hsp_objput_<group>(i, x, y)
-    const put = declare(`hsp_objput_${group}`, [I16, I16, I16]);
-    {
-      const { fn, ir, params: [i, x, y] } = put;
-      ir.call(IRType.VOID, refs[`hsp_objerase_${group}`], [i]);
-      const skip = fn.createBlock('skip');
-      const draws = fn.createBlock('draws');
-      const chain = (cond, next) => { ir.condbr(cond, next, skip); ir.setBlock(next); };
-      chain(ir.icmp('sge', x, k16(0)), fn.createBlock('x_ok'));
-      chain(ir.icmp('sle', ir.binary(Op.ADD, I16, x, k16(sw)), k16(width)), fn.createBlock('x_fits'));
-      chain(ir.icmp('sge', y, k16(0)), fn.createBlock('y_ok'));
-      ir.condbr(ir.icmp('sle', ir.binary(Op.ADD, I16, y, k16(sh)), k16(height)), draws, skip);
-      ir.setBlock(draws);
-      const rec = recordOf(ir, i);
-      const odd = sprite.evenOnly ? k16(0) : ir.binary(Op.AND, I16, x, k16(1));
-      const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, bufferRow(ir, y), k16(pitch)), ir.binary(Op.LSHR, I16, x, k16(1)));
-      select(fn, ir, ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock)));
-      const address = ir.binary(Op.ADD, PTR, at(windowBase), ir.binary(Op.AND, I16, offset, k16(0x1fff)));
-      ir.call(IRType.VOID, saveFn, [address, field(ir, rec, 4), odd]);
-      ir.call(IRType.VOID, sprite.draw, [address, odd]);
-      ir.store(k8(1), rec);
-      ir.store(ir.convert(Op.TRUNC, I8, odd), field(ir, rec, 1));
-      ir.store(offset, field(ir, rec, 2));
-      ir.ret();
-      ir.setBlock(skip);
-      ir.ret();
-    }
-    groups.set(group, { count, record, put: refs[`hsp_objput_${group}`], erase: refs[`hsp_objerase_${group}`] });
-    return groups.get(group);
+    out('        SECTION .bss', `hsp_obj_${g}`, `        RMB     ${count * record}`);
+    objects.push({ name: `hsp_obj_${g}.asm`, text: L.join('\n') + '\n' });
+    refs[`hsp_objput_${g}`] = module.addGlobal(new GlobalValue(`hsp_objput_${g}`, { isFunction: true }));
+    refs[`hsp_objerase_${g}`] = module.addGlobal(new GlobalValue(`hsp_objerase_${g}`, { isFunction: true }));
+    groups.set(g, { count, record, put: refs[`hsp_objput_${g}`], erase: refs[`hsp_objerase_${g}`] });
+    return groups.get(g);
   }
 
   objects.push({ name: 'hsp_cls_blast.asm', text: blast.join('\n') + '\n' });   // sprites defined later append to the same list

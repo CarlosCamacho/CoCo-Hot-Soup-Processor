@@ -95,11 +95,11 @@ export function compileSprite(sprite, { stride, odd = false }) {
 /**
  * Save-under copy routines for a sprite's rectangle: `save` copies `height` rows of `footprint` bytes from the
  * screen (X, `stride` bytes per row) into a buffer (U); `restore` does the reverse. Both are small loops
- * (one row per pass, two bytes per LDD/STD) that end with PULS Y,U,PC, so the caller pushes U and Y first.
+ * (one row per pass, two bytes per LDD/STD) that end with `exit` (default PULS Y,U,PC, so the caller pushes U and Y first; use RTS to call them with JSR).
  * Entering with X = first byte of the rectangle and U = the buffer. Clobbers A, B, X, Y, U.
  * @returns {{save:string, restore:string, saveLabel:string, restoreLabel:string, cycles:number}} cycles = one call, loop body only.
  */
-export function compileSaveRestore({ name, height, footprint, stride }) {
+export function compileSaveRestore({ name, height, footprint, stride, exit = 'PULS    Y,U,PC' }) {
   const pairs = footprint >> 1;
   const single = footprint & 1;
   const make = (suffix, from, to) => {
@@ -107,7 +107,7 @@ export function compileSaveRestore({ name, height, footprint, stride }) {
     const lines = [label, `        LDY     #${height}`, `${label}_row`];
     for (let k = 0; k < pairs; k++) lines.push(`        LDD     ${from(2)}`, `        STD     ${to(2)}`);
     if (single) lines.push(`        LDA     ${from(1)}`, `        STA     ${to(1)}`);
-    lines.push(`        LEAX    ${stride - footprint},X`, '        LEAY    -1,Y', `        BNE     ${label}_row`, '        PULS    Y,U,PC', '');
+    lines.push(`        LEAX    ${stride - footprint},X`, '        LEAY    -1,Y', `        BNE     ${label}_row`, `        ${exit}`, '');
     return { label, text: lines.join('\n') };
   };
   const save = make('sv', n => (n === 2 ? ',X++' : ',X+'), n => (n === 2 ? ',U++' : ',U+'));
