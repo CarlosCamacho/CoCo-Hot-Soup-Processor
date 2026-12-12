@@ -108,3 +108,18 @@ test('a destroyed enemy leaves an explosion that ends', { skip }, () => {
   assert.ok(seen, 'an explosion is on screen at some frame between 100 and 260');
   assert.ok(play(frames(seen), [SPACE]).word('score') >= 1, 'the explosion came from a kill that scored');
 });
+
+test('sprite code lives in a bank, and the picture is the same as with everything resident', { skip }, () => {
+  const banked = buildHsp(frames(60), { exit: 'return', baseDir: dir });
+  const resident = buildHsp(frames(60), { exit: 'return', baseDir: dir, bank: false });
+  assert.ok(banked.ok && resident.ok);
+  assert.equal(banked.linked.banks.length, 1, 'one bank');
+  assert.equal(banked.linked.banks[0].page, 0x37);
+  assert.ok(banked.linked.banks[0].bytes.length > 3000, 'the sprites are in it');
+  assert.equal(resident.linked.banks.length, 0);
+  assert.ok(banked.linked.layout.bssEnd < resident.linked.layout.bssEnd - 2000, 'the image is smaller by the sprite code');
+  const run = r => runGraphics(emu, r.linked, { maxCycles: 3_000_000_000, setup: m => { m.keyboard = new Set([SPACE, RIGHT]); m.joystick = [32, 32, 32, 32]; } });
+  const a = run(banked), b = run(resident);
+  assert.deepEqual(Array.from(a.screen.pixels), Array.from(b.screen.pixels));
+  assert.ok((a.cycles - b.cycles) / 60 < 2500, `veneers add ${Math.round((a.cycles - b.cycles) / 60)} cycles per frame`);
+});

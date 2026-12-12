@@ -6,6 +6,8 @@ import {
   Assembler, DiagnosticEngine, Cpu, GlobalValue, HostOS, IRType, Machine, SectionKind, Target,
   buildRuntimeObject, compileIRToObject, link, toDECB, toDSK,
 } from '../../shared/core/sdk.js';
+// Not in sdk.js yet (worth asking Core to export it): the DECB writer that also loads banked pages.
+import { toDECBBanked } from '../../shared/core/src/driver/formats.js';
 
 // The image loads at $3600 (above PCLEAR 1 and the DOS buffers). CoCo BASIC
 // Studio stops at $4000; HSP strings are fixed buffers and need more room, so
@@ -50,7 +52,15 @@ export function createConsole(module, ir) {
   };
 }
 
-export function compileNativeImage(module, helpers, { optLevel = 2, objects: assembly = [] } = {}) {
+// Sprite code is the biggest thing in the image, so it can live in a Core bank: physical page $37 mapped at $E000
+// (the 8K block just above the screen's seven at 256 wide; it holds code up to $FDFF). A call reaches it through a
+// 12-byte resident veneer that maps the page and puts the old one back. A screen that needs all eight blocks (320
+// wide with a scroll buffer) leaves nothing free, so then the sprites stay resident. `bank: false` forces that.
+export const spriteBankPage = 0x37;
+export const spriteBankWindow = 0xe000;
+
+export function compileNativeImage(module, helpers, { optLevel = 2, objects: assembly = [], screenBytes = 0, bank = true } = {}) {
+  const banked = bank && screenBytes <= 7 * 0x2000;
   const target = new Target({ machine: Machine.COCO3, cpu: Cpu.M6809, os: HostOS.RSDOS, ramKB: 128 });
   const program = compileIRToObject(module, target, { optLevel, verifyEachPass: true });
   if (!program.assembled?.ok || program.diags.hasErrors) {
@@ -63,6 +73,7 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     const assembled = new Assembler(diags, target, { relocatable: true }).assemble(unit.text, unit.name);
     if (!assembled.ok || !assembled.object) throw new CompileError(`Assembly ${unit.name} failed: ` + diags.format());
     assembled.object.name = unit.name;
+    if (banked && /^hsp_spr_\d+\.asm$/.test(unit.name)) assembled.object.bank = spriteBankPage;
     objects.push(assembled.object);
   }
   const wanted = [...helpers.keys()].filter(name => program.object.symbols.has(name));
@@ -71,13 +82,19 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     if (!runtime.assembled.ok) throw new CompileError('Core runtime failed: ' + runtime.diags.format());
     objects.push(runtime.object);
   }
-  const linked = link(objects, { origin: imageOrigin });
+  let linked = link(objects, { origin: imageOrigin, bankWindow: spriteBankWindow });
+  // The bank holds 7,680 bytes. Sprites that do not fit go back into the image.
+  if (linked.errors.some(e => e.startsWith(`bank $${spriteBankPage.toString(16)} needs`))) {
+    for (const object of objects) if (object.bank === spriteBankPage) object.bank = null;
+    linked = link(objects, { origin: imageOrigin, bankWindow: spriteBankWindow });
+  }
   if (linked.errors.length) throw new CompileError('Link failed: ' + linked.errors.join('; '));
   if (linked.layout.bssEnd > imageLimit - stackReserve) {
     throw new CompileError(`Native image needs $${linked.layout.bssEnd.toString(16)} but the budget ends at $${(imageLimit - stackReserve).toString(16)} (the last ${stackReserve} bytes below $${imageLimit.toString(16)} are the stack).`);
   }
-  const bin = toDECB(linked.bytes, linked.origin, linked.entry);
+  const bin = linked.banks.length ? toDECBBanked(linked.bytes, linked.origin, linked.entry, linked.banks) : toDECB(linked.bytes, linked.origin, linked.entry);
   const dsk = toDSK(linked.bytes, linked.origin, linked.entry, { file: bin });
+  linked.bin = bin;                      // the tests load this the way LOADM would, banked pages included
   return {
     ok: true, diagnostics: [], bin, dsk, linked,
     imageBytes: linked.bytes.length,

@@ -71,3 +71,12 @@ routine per tile; about 1.24K cycles per 64-wide mirrored row. Planned target sc
 - The emulator's MMU model stores writes to `$FF98..$FFBF` as RAM in window 7's page; real GIME registers are write-only and some are shadowed. The program never reads them back.
 - Overscan: a composite TV can clip part of 225 lines.
 - Interrupts stay off, so there is no vertical-blank IRQ; frame timing will poll the GIME/PIA field flag (Core `gime_wait_field`) and needs its own verification.
+
+## Banked sprite code
+
+Compiled sprite routines (`hsp_spr_N`, `_even`, `_odd`) are the biggest part of the image, so `compileNativeImage` marks them as belonging to physical page `$37` and links them with Core's bank window at `$E000` (code runs at `$E000-$FDFF`, 7,680 bytes). `$37` is the 8K block just above the seven the 256-wide screen uses (`$30-$36`). Every call from resident code goes through a 12-byte veneer (Core's `banking.js`) that maps the page into PAR7, calls, and puts the old page back; D and X pass through unchanged, which is all a sprite routine needs (X = screen address).
+
+- Falls back to resident code when the sprites do not fit in 7,680 bytes, or when the screen needs all eight blocks (`screenBytes > 7 * 8192`, 320 wide with a scroll buffer), or with `bank: false`.
+- The `.BIN` is written with `toDECBBanked`: each bank is a page-select record (a write to `$FFA1`) followed by its bytes at `$2000`, then the page is restored before the resident image loads.
+- Cost: about 100 cycles per sprite call (veneer plus bank stack).
+- Evidence: Core's JavaScript machine only. The tests replay the `.BIN` records through the MMU and compare the picture with a resident build. Not run on XRoar or hardware.

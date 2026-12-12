@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { fromDECB } from '../shared/core/sdk.js';
 
 const root = new URL('../', import.meta.url).pathname;
 const lock = JSON.parse(readFileSync(resolve(root, 'core.lock.json'), 'utf8'));
@@ -33,7 +34,7 @@ export function runImage(emu, linked, { maxCycles = 400_000_000, setup, onChar }
   machine.onChar = c => { chars.push(c); onChar?.(machine, c); };
   // Real RAM is not zero at power-on; fill the program area so a missing clear shows up.
   machine.memory.fill(0xa5, 0x2000, 0x7f00);
-  machine.load(linked.bytes, linked.origin);
+  loadImage(machine, linked);
   const result = machine.call(linked.entry, [], { dp: 0, maxCycles });
   const text = String.fromCharCode(...chars).replaceAll('\r', '\n');
   return { text, cycles: result.cycles, instructions: result.instructions };
@@ -42,6 +43,16 @@ export function runImage(emu, linked, { maxCycles = 400_000_000, setup, onChar }
 // ---- GIME bitmap screens -------------------------------------------------------------
 
 // A machine in the 128K CoCo 3 power-on state: MMU on, the stock map (slot n -> block $38+n).
+// Load a linked program the way LOADM does: when it has banked pages, replay the .BIN's records through the CPU's
+// view (the page-select records remap the load window), otherwise copy the plain image.
+export function loadImage(machine, linked) {
+  if (!linked.banks?.length) return machine.load(linked.bytes, linked.origin);
+  for (const segment of fromDECB(linked.bin).segments) segment.bytes.forEach((b, i) => machine.write8((segment.origin + i) & 0xffff, b));
+  // The ROM shim only lets a program run code it wrote itself, and it sees the bank load go in through $2000: tell it the
+  // banked code is the program's, where it will run.
+  for (const bank of linked.banks) for (let i = 0; i < bank.bytes.length; i++) machine.touched[bank.base + i] = 1;
+}
+
 export function gimeMachine(emu) {
   const machine = new emu.Machine({ mmu: true, physKB: 128 });
   emu.installRomShim(machine, { coco3: true });
@@ -128,7 +139,7 @@ export function runGraphics(emu, linked, { maxCycles = 400_000_000, setup } = {}
   if (setup) setup(machine);
   machine.memory.fill(0xa5, 0x2000, 0x7f00);
   for (let a = 0x2000; a < 0x7f00; a++) machine.mmu.writePhys(0x38 * 0x2000 % (128 * 1024) + a, 0xa5);
-  machine.load(linked.bytes, linked.origin);
+  loadImage(machine, linked);
   const result = machine.call(linked.entry, [], { dp: 0, maxCycles });
   return { machine, screen: readScreen(machine), cycles: result.cycles, instructions: result.instructions };
 }

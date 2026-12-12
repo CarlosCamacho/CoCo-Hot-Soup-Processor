@@ -822,5 +822,5 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   // variable, array and counter is already zero when main runs.
   ir.setBlock(init);
   ir.br(main.blocks[1]);
-  return { module, helpers: out.helpers, objects: assemblyObjects };
+  return { module, helpers: out.helpers, objects: assemblyObjects, screenBytes: graphics ? graphicsAdded.geometry.total : 0 };
 }

@@ -16,8 +16,8 @@ export function buildHsp(source, options = {}) {
       intBits = 16;
       source = source.replace(int16Line, '');
     }
-    const { module, helpers, objects } = lower(parse(source), { intBits, exit: options.exit, readAsset: options.readAsset ?? (path => readFileSync(resolve(options.baseDir ?? '.', path))) });
-    return compileNativeImage(module, helpers, { ...options, objects });
+    const { module, helpers, objects, screenBytes } = lower(parse(source), { intBits, exit: options.exit, readAsset: options.readAsset ?? (path => readFileSync(resolve(options.baseDir ?? '.', path))) });
+    return compileNativeImage(module, helpers, { ...options, objects, screenBytes });
   } catch (error) {
     if (!(error instanceof CompileError)) throw error;
     return {
