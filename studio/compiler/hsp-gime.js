@@ -484,9 +484,14 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
   // they overlap. The whole of put/erase is one hand-written assembly routine per group (generated here), so
   // there is no IR glue: for a tiny sprite the glue was most of the cost.
   const groups = new Map();
-  function defineObjects({ group, id, count }) {
+  function defineObjects({ group, id, count, frames = 1 }) {
     const sprite = sprites.get(id);
     if (!sprite) throw new Error(`Sprite ${id} has not been defined with 'sprload'.`);
+    for (let k = 1; k < frames; k++) {
+      const other = sprites.get(id + k);
+      if (!other) throw new Error(`Frame sprite ${id + k} has not been defined with 'sprload'.`);
+      if (other.width !== sprite.width || other.height !== sprite.height || other.evenOnly !== sprite.evenOnly) throw new Error(`Frame sprite ${id + k} must match sprite ${id} in size and even-x flag.`);
+    }
     if (groups.has(group)) throw new Error(`Object group ${group} is already defined.`);
     if (count < 1 || count > 255) throw new Error('An object group holds 1 to 255 objects.');
     const sw = sprite.width, sh = sprite.height, evenOnly = sprite.evenOnly;
@@ -506,9 +511,24 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
       out_('        CMPB    >hsp_gfx_bank', `        BEQ     ${same}`, '        STB     >$FFA4', '        INCB', '        STB     >$FFA5', '        INCB',
         '        STB     >$FFA6', '        DECB', '        DECB', '        STB     >hsp_gfx_bank', same);
     };
+    const spr = k => `hsp_spr_${id + k}`;
     out_('        SECTION .text', `        EXPORT  hsp_objput_${g}`, `        EXPORT  hsp_objerase_${g}`, `        EXPORT  hsp_objclear_${g}`, `        EXPORT  hsp_objdraw_${g}`,
-      '        IMPORT  hsp_gfx_bank', `        IMPORT  ${sp}_even`);
-    if (!evenOnly) out_(`        IMPORT  ${sp}_odd`);
+      '        IMPORT  hsp_gfx_bank');
+    for (let k = 0; k < frames; k++) {
+      out_(`        IMPORT  ${spr(k)}_even`);
+      if (!evenOnly) out_(`        IMPORT  ${spr(k)}_odd`);
+    }
+    // Draw the frame chosen in hsp_fr_g (X = destination). One frame needs no choice.
+    const drawFrame = kind => {
+      if (frames === 1) return [`        JSR     ${sp}_${kind}`];
+      const end = next(), lines = [`        LDB     >hsp_fr_${g}`];
+      for (let k = 0; k < frames - 1; k++) {
+        const skip = next();
+        lines.push(`        CMPB    #${k}`, `        BNE     ${skip}`, `        JSR     ${spr(k)}_${kind}`, `        BRA     ${end}`, skip);
+      }
+      lines.push(`        JSR     ${spr(frames - 1)}_${kind}`, end);
+      return lines;
+    };
     if (virtual) out_('        IMPORT  hsp_gfx_scroll');
     // hsp_rec_g: A = object index -> U = its record. Clobbers D.
     out_(`hsp_rec_${g}`, '        PSHS    A', `        LDB     #${record & 255}`, '        MUL');
@@ -541,15 +561,15 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
     else out_('        LDA     1,S', '        ANDA    #1', '        STA     1,U');
     out_('        LDA     #1', '        STA     ,U', '        LEAS    2,S', '        PSHS    X', '        LEAU    4,U');
     if (evenOnly) {
-      out_(`        JSR     hsp_obj${g}_e_sv`, '        PULS    X', `        JSR     ${sp}_even`);
+      out_(`        JSR     hsp_obj${g}_e_sv`, '        PULS    X', ...drawFrame('even'));
     } else {
       const odd = next(), done = next();
-      out_('        TST     -3,U', `        BNE     ${odd}`, `        JSR     hsp_obj${g}_e_sv`, '        PULS    X', `        JSR     ${sp}_even`, `        BRA     ${done}`,
-        odd, `        JSR     hsp_obj${g}_o_sv`, '        PULS    X', `        JSR     ${sp}_odd`, done);
+      out_('        TST     -3,U', `        BNE     ${odd}`, `        JSR     hsp_obj${g}_e_sv`, '        PULS    X', ...drawFrame('even'), `        BRA     ${done}`,
+        odd, `        JSR     hsp_obj${g}_o_sv`, '        PULS    X', ...drawFrame('odd'), done);
     }
     out_(exitLabel, '        RTS');
     // hsp_objput_g(i, x, y)
-    out_(`hsp_objput_${g}`, '        PSHS    U,Y', '        LDA     7,S', `        LBSR    hsp_rec_${g}`, '        PSHS    U', `        LBSR    hsp_oe_${g}`,
+    out_(`hsp_objput_${g}`, '        PSHS    U,Y', ...(frames > 1 ? ['        LDA     13,S', `        STA     >hsp_fr_${g}`] : []), '        LDA     7,S', `        LBSR    hsp_rec_${g}`, '        PSHS    U', `        LBSR    hsp_oe_${g}`,
       '        LDU     ,S', '        LDX     10,S', '        LDD     12,S', `        LBSR    hsp_pc_${g}`, '        LEAS    2,S', '        PULS    Y,U,PC');
     // hsp_objclear_g(): put back the background under every object of the group, last object first.
     // hsp_objdraw_g(xs, ys, n, step): draw objects 0..n-1 at (xs[i], ys[i]) (they must be clear). xs and ys point at arrays
@@ -574,13 +594,13 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
       const c = compileSaveRestore({ name: `hsp_obj${g}_${kind}`, height: sh, footprint: foot, stride: pitch, exit: 'RTS' });
       out_(c.save, c.restore);
     }
-    out_('        SECTION .bss', `hsp_obj_${g}`, `        RMB     ${count * record}`);
+    out_('        SECTION .bss', `hsp_obj_${g}`, `        RMB     ${count * record}`, `hsp_fr_${g}`, '        RMB     1');
     objects.push({ name: `hsp_obj_${g}.asm`, text: L.join('\n') + '\n' });
     refs[`hsp_objput_${g}`] = module.addGlobal(new GlobalValue(`hsp_objput_${g}`, { isFunction: true }));
     refs[`hsp_objerase_${g}`] = module.addGlobal(new GlobalValue(`hsp_objerase_${g}`, { isFunction: true }));
     refs[`hsp_objclear_${g}`] = module.addGlobal(new GlobalValue(`hsp_objclear_${g}`, { isFunction: true }));
     refs[`hsp_objdraw_${g}`] = module.addGlobal(new GlobalValue(`hsp_objdraw_${g}`, { isFunction: true }));
-    groups.set(g, { count, record, put: refs[`hsp_objput_${g}`], erase: refs[`hsp_objerase_${g}`], clear: refs[`hsp_objclear_${g}`], draw: refs[`hsp_objdraw_${g}`] });
+    groups.set(g, { count, frames, record, put: refs[`hsp_objput_${g}`], erase: refs[`hsp_objerase_${g}`], clear: refs[`hsp_objclear_${g}`], draw: refs[`hsp_objdraw_${g}`] });
     return groups.get(g);
   }
 

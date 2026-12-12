@@ -13,7 +13,10 @@ import {
 // Not yet qualified on hardware; graphics pages will have to move this again.
 export const imageOrigin = 0x3600;
 export const imageLimit = 0x7f00;
-export const imageBudget = imageLimit - imageOrigin;
+// The test machine starts the stack at the top of this region and it grows down, so the program's data must leave room
+// for it (gosub, graphics calls and the Core runtime all push). A real CoCo keeps BASIC's own stack below the image.
+export const stackReserve = 256;
+export const imageBudget = imageLimit - stackReserve - imageOrigin;
 
 export function createConsole(module, ir) {
   const helpers = new Map();
@@ -70,8 +73,8 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
   }
   const linked = link(objects, { origin: imageOrigin });
   if (linked.errors.length) throw new CompileError('Link failed: ' + linked.errors.join('; '));
-  if (linked.layout.bssEnd > imageLimit) {
-    throw new CompileError(`Native image needs $${linked.layout.bssEnd.toString(16)} but the budget ends at $${imageLimit.toString(16)}.`);
+  if (linked.layout.bssEnd > imageLimit - stackReserve) {
+    throw new CompileError(`Native image needs $${linked.layout.bssEnd.toString(16)} but the budget ends at $${(imageLimit - stackReserve).toString(16)} (the last ${stackReserve} bytes below $${imageLimit.toString(16)} are the stack).`);
   }
   const bin = toDECB(linked.bytes, linked.origin, linked.entry);
   const dsk = toDSK(linked.bytes, linked.origin, linked.entry, { file: bin });

@@ -588,10 +588,11 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
 
   // objdef group,sprite,count: `count` save-under objects that draw `sprite` (see hsp-gime.js defineObjects).
   function defineObjects(node, added) {
-    if (node.args.length !== 3 || node.args.some(arg => arg.type !== 'int')) throw new CompileError("'objdef' takes three constant numbers: group, sprite and count.", node.token);
-    const [group, id, count] = node.args.map(arg => arg.value);
+    if (node.args.length < 3 || node.args.length > 4 || node.args.some(arg => arg.type !== 'int')) throw new CompileError("'objdef' takes constant numbers: group, sprite, count and an optional number of frames.", node.token);
+    const [group, id, count, frames = 1] = node.args.map(arg => arg.value);
+    if (frames < 1 || frames > 16) throw new CompileError('An object group has 1 to 16 frames.', node.token);
     if (group < 0 || group > 15) throw new CompileError('Object groups are numbered 0 to 15.', node.token);
-    try { added.defineObjects({ group, id, count }); } catch (error) { throw new CompileError(error.message, node.token); }
+    try { added.defineObjects({ group, id, count, frames }); } catch (error) { throw new CompileError(error.message, node.token); }
   }
 
   // Graphics commands. Arguments that become pixel coordinates are narrowed to 16 bits.
@@ -650,10 +651,11 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         return ir.call(IRType.VOID, group.draw, [xs.global, ys.global, count, k16(xs.bits / 8)]);
       }
       case 'objput': case 'objerase': {
-        need(node.name === 'objput' ? 4 : 2, node.name === 'objput' ? 4 : 2);
         if (args[0].type !== 'int') bad(`'${node.name}' needs a constant object group number.`, args[0]);
         const group = graphicsAdded.groups.get(args[0].value);
         if (!group) bad(`Object group ${args[0].value} has not been defined with 'objdef'.`, args[0]);
+        const putArgs = group.frames > 1 ? 5 : 4;
+        need(node.name === 'objput' ? putArgs : 2, node.name === 'objput' ? putArgs : 2);
         const index = narrow(expression(args[1]));
         const ok = main.createBlock('obj_ok');
         ir.condbr(ir.icmp('ult', index, k16(group.count)), ok, fatal('BAD OBJECT'));

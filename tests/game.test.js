@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
 import { loadMachine, runGraphics } from './run-native.js';
+import { readGif } from '../studio/gfx/gif.js';
 
 const emu = await loadMachine();
 const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a checkout at the pinned commit';
@@ -61,7 +62,7 @@ test('BREAK quits the game', { skip }, () => {
 });
 
 test('objects leave nothing behind: with everything cleared the screen is the bare terrain', { skip }, () => {
-  const clears = 'objclear 3 : objclear 2 : objclear 1 : objclear 0\n';
+  const clears = 'objclear 4 : objclear 3 : objclear 2 : objclear 1 : objclear 0\n';
   const withObjects = frames(140).replace('if quit : end', `if quit : end\n  if frame>=140 : ${clears.trim()}`);
   const bare = frames(140).replace('\n*draw\n', '\n*draw\n  return\n');
   assert.ok(withObjects.includes('objclear 0') && bare !== frames(140));
@@ -78,4 +79,22 @@ test('the work per frame fits a 30 fps budget in a busy scene', { skip }, () => 
   const b = play(frames(220), [SPACE, RIGHT]);
   const perFrame = (b.g.cycles - a.g.cycles) / 200;
   assert.ok(perFrame < 55_000, `${Math.round(perFrame)} cycles per frame (a 30 fps frame is about 59,700 at 1.79 MHz)`);
+});
+
+test('the HUD shows the score and lives with the font digits', { skip }, () => {
+  const font = readGif(readFileSync(`${dir}art/hud-font.gif`));
+  assert.ok(font.pixels.includes(6) && font.palette.length >= 16, 'digits use palette entry 6 (white) of the shared 16 colors');
+  // Score 1234 and 2 lives: set them in the program, then look at the pixels the first frame drew.
+  const src = frames(1).replace('lives=3 : hurt=0 : score=0', 'lives=2 : hurt=0 : score=0').replace('*mainloop', 'dg(1)=1 : dg(2)=2 : dg(3)=3 : dg(4)=4\n*mainloop');
+  const { g } = play(src, []);
+  const px = g.screen.pixels, W = g.screen.width;
+  const shows = (digit, x) => {
+    let wrong = 0;
+    for (let row = 0; row < 8; row++) for (let col = 0; col < 6; col++) {
+      const want = font.pixels[row * font.width + digit * 6 + col];
+      if (want !== 0 && px[(2 + row) * W + x + col] !== want) wrong++;
+    }
+    return wrong;
+  };
+  for (const [digit, x] of [[0, 4], [1, 10], [2, 16], [3, 22], [4, 28], [2, 244]]) assert.equal(shows(digit, x), 0, `digit ${digit} at x=${x}`);
 });

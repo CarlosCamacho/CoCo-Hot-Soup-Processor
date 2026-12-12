@@ -1,0 +1,23 @@
+#int16
+; Tutorial 14: numbers on the screen. An object group can have several "frames": sprites that
+; all have the same size. objput's last number picks which frame to draw. Here ten frames hold
+; the digits 0 to 9, so a number is drawn one digit at a time.
+screen 0,256,200,248
+cls 4
+; sprload must be written out one line per sprite (it is compiled before the program runs).
+sprload 1,"hud-font.gif",0,0,6,8,1
+sprload 2,"hud-font.gif",6,0,6,8,1
+sprload 3,"hud-font.gif",12,0,6,8,1
+sprload 4,"hud-font.gif",18,0,6,8,1
+sprload 5,"hud-font.gif",24,0,6,8,1
+sprload 6,"hud-font.gif",30,0,6,8,1
+sprload 7,"hud-font.gif",36,0,6,8,1
+sprload 8,"hud-font.gif",42,0,6,8,1
+sprload 9,"hud-font.gif",48,0,6,8,1
+sprload 10,"hud-font.gif",54,0,6,8,1
+objdef 0,1,8,10                 ; group 0: 8 objects, 10 frames (sprites 1 to 10)
+; Draw 12345678. Each digit is its own object; the last number is the digit to show.
+repeat 8
+  objput 0,cnt,60+cnt*16,90,cnt+1
+loop
+stop
