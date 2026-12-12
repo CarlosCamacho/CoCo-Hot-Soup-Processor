@@ -1,0 +1,1079 @@
+{
+  "version": 11,
+  "gif_count": 110,
+  "palette_rgb": [
+    [
+      255,
+      0,
+      255
+    ],
+    [
+      17,
+      14,
+      27
+    ],
+    [
+      48,
+      43,
+      69
+    ],
+    [
+      91,
+      84,
+      120
+    ],
+    [
+      153,
+      146,
+      179
+    ],
+    [
+      222,
+      221,
+      235
+    ],
+    [
+      255,
+      255,
+      244
+    ],
+    [
+      25,
+      42,
+      145
+    ],
+    [
+      48,
+      102,
+      224
+    ],
+    [
+      92,
+      198,
+      255
+    ],
+    [
+      144,
+      24,
+      45
+    ],
+    [
+      239,
+      65,
+      48
+    ],
+    [
+      255,
+      154,
+      43
+    ],
+    [
+      255,
+      226,
+      104
+    ],
+    [
+      76,
+      147,
+      92
+    ],
+    [
+      177,
+      60,
+      180
+    ]
+  ],
+  "terrain_edge_check": "passed",
+  "files": [
+    {
+      "file": "01_ships_and_effects/arcade_sprite_sheet_v4.gif",
+      "width": 480,
+      "height": 576,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "c3a3dd4a7d70441764a6df08857583a4bd7faedf7df6b8261421d898c73a4866"
+    },
+    {
+      "file": "01_ships_and_effects/boss.gif",
+      "width": 288,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "7c867f67d35b66e5b432378da93d724f02670e26f272be3849cbe6fe96c7e148"
+    },
+    {
+      "file": "01_ships_and_effects/powerups.gif",
+      "width": 256,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "7cb4948e6224ec05dddca123bb9732993f5ff1a7cd1068de03407d875d5b7275"
+    },
+    {
+      "file": "01_ships_and_effects/projectiles_explosions.gif",
+      "width": 480,
+      "height": 112,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "a6809b0ac27e360c6601880969f9db7ddf0f79438801a892a5c61b423aee34d8"
+    },
+    {
+      "file": "01_ships_and_effects/ships.gif",
+      "width": 432,
+      "height": 336,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "c5867cf49e3a116bcbc420bc12ba41e832f7931dd20bd859d1a48ebef36897b5"
+    },
+    {
+      "file": "02_bosses/boss_sheet_v6.gif",
+      "width": 864,
+      "height": 480,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "fd47e400a603b0d0dc44bed95d8e62f264b50c717cd0faff8974c64d0a4ff466"
+    },
+    {
+      "file": "02_bosses/bosses/arachnid_fortress.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "0cdf114c0f94d3c11a7184628078adffd1fa767088118a1f54f9112b2224619c"
+    },
+    {
+      "file": "02_bosses/bosses/armored_titan.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "9d18f9841c4413f200a46096f13d2c1168294b66017ec701fec8ab0c13cd4400"
+    },
+    {
+      "file": "02_bosses/bosses/bio_tentacle_core.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "0d2d30e0ffa02bfc8dac33e788192c585f97eee50c6c96b30e6be94e54b13275"
+    },
+    {
+      "file": "02_bosses/bosses/crimson_raptor.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "b0978b57d08d5297f4529f82fd13d0d28936eb9159b14b954e9e22b029a6aa36"
+    },
+    {
+      "file": "02_bosses/bosses/crystal_guardian.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "d14117a6e37eb73361507d9a8be863f3271e6cc35870ebf3cf680277bc4c8f0b"
+    },
+    {
+      "file": "02_bosses/bosses/disc_destroyer.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "186e6098cbd2a0e92a013ca4fd43e47aae49c9405dadda31b2dc83a2f2aa9765"
+    },
+    {
+      "file": "02_bosses/bosses/drill_behemoth.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "a8a428a927b425417a86f4f140f29e97a4cd0ef0e4c9b5795d2ee6790eddee39"
+    },
+    {
+      "file": "02_bosses/bosses/emerald_siege_engine.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "9844862f9fc9345733832e17f30f9493783cba31b6200f9ab67dd09e8984b486"
+    },
+    {
+      "file": "02_bosses/bosses/golden_artillery.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "e5979fff52976549e18fa440a3763aafa16cd48f8afd4953b63f251c517efd08"
+    },
+    {
+      "file": "02_bosses/bosses/iron_dreadnought.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "f41771ee8feb8d2593efe04a22d7d6e166cd87bd513c509a40e249e8e76bb4a8"
+    },
+    {
+      "file": "02_bosses/bosses/orbital_juggernaut.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "63b73c21b26545c1b53cd06f677952dda8642c178301807ed07304abc440549c"
+    },
+    {
+      "file": "02_bosses/bosses/razor_manta.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "12fe7a0fa3ec19b46f0b8234db4bb6eba844159f717651768cc6f3fa140a9ad5"
+    },
+    {
+      "file": "02_bosses/bosses/serpent_overlord.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "e7f55afd1b3be04f7dc94ce4c04b5584cc8aebe14e2c0b6e174831152de8b9a7"
+    },
+    {
+      "file": "02_bosses/bosses/violet_mantis.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "6d5f8ed9a863106d6a5263a5247ccb8252ffbc7a3d2255a0afb774f92a40c96b"
+    },
+    {
+      "file": "02_bosses/bosses/void_reactor.gif",
+      "width": 288,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "f348b1644b3d71e92a61ab25b4a0faa25100387ff0d2ed36f8d55cfec5a21a25"
+    },
+    {
+      "file": "03_ground_enemies/ground_enemy_showcase.gif",
+      "width": 512,
+      "height": 384,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "f81a4b520a3de086917fae46a5da3e57421963026bf9f87bf7d3cca1e76b9f82"
+    },
+    {
+      "file": "03_ground_enemies/rocket_silo_launch.gif",
+      "width": 768,
+      "height": 384,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "00c7cddb928867e67361cde8c88501bca737fa283d7f264dd561d3713bcbc7df"
+    },
+    {
+      "file": "03_ground_enemies/rockets.gif",
+      "width": 1280,
+      "height": 160,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "c80f484ac5b8e52bc9485cfe66f08a3ed050b0e8ba36bbfb5f7f7e4c9281748e"
+    },
+    {
+      "file": "03_ground_enemies/rotating_turret_layers.gif",
+      "width": 2048,
+      "height": 512,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "196f663ce9836c10d244858cc0d89945073e3a1abc8ce7c882d9b126d72118c9"
+    },
+    {
+      "file": "03_ground_enemies/tank_hulls.gif",
+      "width": 1024,
+      "height": 3584,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "756864eac9b44e1ac2d6c16f73f33773e36bc7d93c87ccb8ad62c560de78ac72"
+    },
+    {
+      "file": "03_ground_enemies/tank_turrets.gif",
+      "width": 2048,
+      "height": 896,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "33c2b53568d142611ae64572b7201db0767c229cb07399efe7049df6a60304f4"
+    },
+    {
+      "file": "03_ground_enemies/tanks_complete.gif",
+      "width": 1024,
+      "height": 3584,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "ea76bb8c6baf461e3c96168494586e4095f281908539a68fdf493124ee3c8d4f"
+    },
+    {
+      "file": "03_ground_enemies/turret_bases.gif",
+      "width": 512,
+      "height": 128,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "e7d234dc48a0ba3d87f71cd38cfd7128b97a88af0e421f45cf46e2988b9b2805"
+    },
+    {
+      "file": "03_ground_enemies/turrets_complete.gif",
+      "width": 2048,
+      "height": 512,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "4cdc47cb4dff4a504e78bb62f50ab4b0e7468f251b498670ba65ae685acb8518"
+    },
+    {
+      "file": "04_alien_structures/alien_ground_atlas.gif",
+      "width": 1536,
+      "height": 1024,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "13ff47ed04f96b79abf6f9d2dd486b424f6e506f5bf3f4293971f51004271321"
+    },
+    {
+      "file": "04_alien_structures/bunkers.gif",
+      "width": 1120,
+      "height": 80,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "f172bad21b0996fa97052ab06961454b240469b9d602148e0c419bddc9704587"
+    },
+    {
+      "file": "04_alien_structures/command_bases.gif",
+      "width": 1024,
+      "height": 128,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "f8000a4ba78f90fede26e2f28d76a284bc905993378a9a5a14a675182a5b01ed"
+    },
+    {
+      "file": "04_alien_structures/communications_towers.gif",
+      "width": 576,
+      "height": 80,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "579e4802e49c3f29f92d440e621c4b9d245f27915fd3dda0ec130ad0e4ebc63c"
+    },
+    {
+      "file": "04_alien_structures/defense_and_reactor_bases.gif",
+      "width": 1024,
+      "height": 128,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "3ac943715902a1e8dc72797b8eb6ff8fe9657716e02dd49d609922b6e5a0a5cb"
+    },
+    {
+      "file": "04_alien_structures/force_fields_green.gif",
+      "width": 672,
+      "height": 80,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "64133d8c69d54b8a98814517099d4aa9add3725019baf47f6c2fdcc8e688d926"
+    },
+    {
+      "file": "04_alien_structures/force_fields_purple.gif",
+      "width": 672,
+      "height": 80,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "34e562b99d371d3344182da9bad1caed933b8ec641d9ec2132f93a88fd95748e"
+    },
+    {
+      "file": "04_alien_structures/industrial_storage.gif",
+      "width": 1152,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "db30ed118c52dd18172f09c69ab11f7ed704c0e3072fa15c6eae51e9eae0ef14"
+    },
+    {
+      "file": "04_alien_structures/landing_pads.gif",
+      "width": 576,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "bff9521d5429058ca95015c357c9703513448c27b4bbc89fa7b9b4c17ae44533"
+    },
+    {
+      "file": "04_alien_structures/power_generators.gif",
+      "width": 1120,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "2cf42db14c226a853daa3d01179bfe2ffb5e08908a6f4a880e6ce861b3e68bc5"
+    },
+    {
+      "file": "04_alien_structures/radar_arrays.gif",
+      "width": 720,
+      "height": 80,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "08f171a0b4402cb7ea0316237498aed474924eca66231dc0d6e82094f5af112d"
+    },
+    {
+      "file": "04_alien_structures/radar_dishes.gif",
+      "width": 512,
+      "height": 80,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "feea201eaf9968fef8872978add9950fdfcd3d52e36ff1aef3988e318710c4fe"
+    },
+    {
+      "file": "04_alien_structures/rocket_silos.gif",
+      "width": 512,
+      "height": 80,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "f91f35fb1cf7eeb2941a774c921a40295bcbe17af6b0fdc6f5a6b8b6bfd18591"
+    },
+    {
+      "file": "04_alien_structures/walls_and_gates.gif",
+      "width": 896,
+      "height": 96,
+      "palette_entries": 16,
+      "transparency_index": 0,
+      "gif_palette_bits": 4,
+      "sha256": "89a2162287fb9226df20c77771bd0bd4aafc2e73517599b72d9c863c3e5241c6"
+    },
+    {
+      "file": "05_terrain/terrain_atlas_64.gif",
+      "width": 512,
+      "height": 512,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "fae651b559ff6091ea6ac6d6f08c3152b8c597f017a81332b2052735a5b947ce"
+    },
+    {
+      "file": "05_terrain/terrain_repeat_test.gif",
+      "width": 512,
+      "height": 512,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "e5d88a3d4869a4dcb611b4d23ea02eb1563924200fc7f1699cca680d01e983c4"
+    },
+    {
+      "file": "05_terrain/tiles/00_rocky_surface.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "2b0af2b9dbb8a991d66a558aeaf0545e3d028e2b9feea43d24ebad96da1f7448"
+    },
+    {
+      "file": "05_terrain/tiles/01_rocky_surface.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "b32ab52a5850e1906c013410beb67dadada62b0fe5f47c794a1ab08cf7c5ab2f"
+    },
+    {
+      "file": "05_terrain/tiles/02_rocky_surface.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "aac4baf150521893d8c7d6775cb6fefb48d74285e7f75168abc05e4a78e3210d"
+    },
+    {
+      "file": "05_terrain/tiles/03_rocky_surface.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "639733dbd998d750b678a1910e3c326d7caf568b548d36e31bbdf5c73fd8351b"
+    },
+    {
+      "file": "05_terrain/tiles/04_rocky_surface.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "6c6d72f296a6f9bfa137c17dcdf0ebc971b0550eb98907f0c7d3e55456db41fe"
+    },
+    {
+      "file": "05_terrain/tiles/05_rocky_surface.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "be89dea670e5933a36a488df0861dde0b4552b2e994f0921ea659384503c2d84"
+    },
+    {
+      "file": "05_terrain/tiles/06_rocky_surface.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "64c143a4edba06767631ba2d1154cf5dcabcb387b30c8064f337921454357936"
+    },
+    {
+      "file": "05_terrain/tiles/07_rocky_surface.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "64bd91bd269db39f5377fde6284b22b396a62560b96aab9f8bf7119bf7158e6f"
+    },
+    {
+      "file": "05_terrain/tiles/08_crater_field.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "53e1ccc3066b6d48f9df7710a893cfe120d1e2d93f4a4e25d657377a7ddeea0a"
+    },
+    {
+      "file": "05_terrain/tiles/09_crater_field.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "0bacb4abdd8a79314d8aea6211e844da3be210c1d8428f45ce025bed16a5226d"
+    },
+    {
+      "file": "05_terrain/tiles/10_crater_field.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "bb2c1c971e120f61660dea974e9fe5fc2550d8b704b8754beb72fba0debf00ee"
+    },
+    {
+      "file": "05_terrain/tiles/11_crater_field.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "344d8bd56c21ef03d67f5b6dc6cd51dca25216d6db1b4a58133d253580aab580"
+    },
+    {
+      "file": "05_terrain/tiles/12_crater_field.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "b22a858c13449a4b7f7aef6e65008af277983d93c447f76c2eedf442d595a852"
+    },
+    {
+      "file": "05_terrain/tiles/13_crater_field.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "52a8ac26f0f5fad6a3c1f0f0f25a20d469f7ec0f174fd7a8190b1e92530873c8"
+    },
+    {
+      "file": "05_terrain/tiles/14_crater_field.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "1697e6bce1e0913a22730d1d0594272a44743c49f829b02c44c72c954b10aa77"
+    },
+    {
+      "file": "05_terrain/tiles/15_crater_field.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "0c36986e74c42b25208890658fbe94f163fe46ae9240d3482d786ca91d692294"
+    },
+    {
+      "file": "05_terrain/tiles/16_volcanic.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "5e3c95e0bafc775f8460bc107a679339b826ac3f069bbf376ea7fbab145dcec3"
+    },
+    {
+      "file": "05_terrain/tiles/17_volcanic.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "481ab84f7da063384ae6676c561af1c8ad2c28eaed00f41d0c8f245fd91022a2"
+    },
+    {
+      "file": "05_terrain/tiles/18_volcanic.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "0b72cd7265bf90fd3f420680f552579950e5d6a5eff1e96cca756dcf4a0cb944"
+    },
+    {
+      "file": "05_terrain/tiles/19_volcanic.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "306a8214cf309605498adb948b720b51041bbcd9f7f333280dcff048c36711b1"
+    },
+    {
+      "file": "05_terrain/tiles/20_volcanic.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "b16abd4e52ee6459af17499d56aa8872077756210ad2eb5065e81c4b1efb5e67"
+    },
+    {
+      "file": "05_terrain/tiles/21_volcanic.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "f165023fd36d46bb8235981d245cd795ba850236ddff82ed7e03f7872cfdf872"
+    },
+    {
+      "file": "05_terrain/tiles/22_volcanic.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "7167a81312a9014116396ce9d1ee7dfd527e0f205a044c516c280331d5044d4f"
+    },
+    {
+      "file": "05_terrain/tiles/23_volcanic.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "284e7c767a57c9c56638c6d20f756e7d6bd67f317a0b0da6876c207625ac806f"
+    },
+    {
+      "file": "05_terrain/tiles/24_alien_biomass.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "41d8164dc7ec666647f05af5b5c89beaa657ee04713a68be203da98abae14e78"
+    },
+    {
+      "file": "05_terrain/tiles/25_alien_biomass.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "1dd9d6220acbe2518e5756a5610dd30f0bc6b35c2b29d7f396ef086f5ff74544"
+    },
+    {
+      "file": "05_terrain/tiles/26_alien_biomass.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "2a5913ede760f38f5528f1c3bd9b371d120d3f79e29dc587f615f116bfac1c91"
+    },
+    {
+      "file": "05_terrain/tiles/27_alien_biomass.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "e5954cba42dbd3440ca23073638bdb720a2bc69e0554f44a8bdddd4c5d227abc"
+    },
+    {
+      "file": "05_terrain/tiles/28_alien_biomass.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "05d0629cba921cef469c1c5b99bb99ea4fb6ca09dda753b8500ece059fb81699"
+    },
+    {
+      "file": "05_terrain/tiles/29_alien_biomass.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "829e7166c639890fdba2f27afcd5f3d5159094b880544429c2f234aa40931de6"
+    },
+    {
+      "file": "05_terrain/tiles/30_alien_biomass.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "60aa30036c303012e3898a5c43cb986f85f7fe63f97a644a238f3b7700f3a9bf"
+    },
+    {
+      "file": "05_terrain/tiles/31_alien_biomass.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "d50cbcaddbf8413ac1d6da2d3d1a5265de8f217609af5af3fdcf49502f981b8b"
+    },
+    {
+      "file": "05_terrain/tiles/32_armor_plating.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "c41a0bdbd0d8b681dfa8639350de2f8e6040aaabed9d5051a9c263c4089f32a2"
+    },
+    {
+      "file": "05_terrain/tiles/33_armor_plating.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "bd9cc9299f2bfcc3ec0163c592ebc34d72006c4c50882ac9900e4b0cead0ab14"
+    },
+    {
+      "file": "05_terrain/tiles/34_armor_plating.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "95a87d730162c505e6e390218289af518b7d730cbe4dcb1f654d992190eeee72"
+    },
+    {
+      "file": "05_terrain/tiles/35_armor_plating.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "afaf4299a909790b3c7662b699d1d95a8edfccf80782cddc469258fa578bd0e0"
+    },
+    {
+      "file": "05_terrain/tiles/36_armor_plating.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "3ca08c75064dac0f87c10668147aa1c828f0a766ff0726418597592d39e674df"
+    },
+    {
+      "file": "05_terrain/tiles/37_armor_plating.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "cdb6b1696c1eb28186bb533d25150f3157761b1992c47acb1707585d78235ad6"
+    },
+    {
+      "file": "05_terrain/tiles/38_armor_plating.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "cbaee963a22ea366131cc117c7d521a6db17515c48b5b32f2a45956b4df193f8"
+    },
+    {
+      "file": "05_terrain/tiles/39_armor_plating.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "ff5d4548e6a163d5fd35ca7fb3159bca01bfee9f602bf539b28e89bfaf6d9054"
+    },
+    {
+      "file": "05_terrain/tiles/40_industrial_grates.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "d9f74dcf7cf580917093e8aeef4f17db6ea3c9d418bf89679b4c4670bd27ba22"
+    },
+    {
+      "file": "05_terrain/tiles/41_industrial_grates.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "9e94a226bf8c53b5c07aa79e4b9fca38a1a0ff0cff9c7ae98eae5c9cdf11337c"
+    },
+    {
+      "file": "05_terrain/tiles/42_industrial_grates.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "ee4586367ec5c42ddac06011d0c23cd4ee8ebacf4ec22c962704d4b605f54bd6"
+    },
+    {
+      "file": "05_terrain/tiles/43_industrial_grates.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "d3e022ef9c28ea62b555b443e135d7fb982c9f60791ba9c9c3ea1f9f12f1f48f"
+    },
+    {
+      "file": "05_terrain/tiles/44_industrial_grates.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "005f9814a1e54804b2ba51130b30af9fc971e8c58dff261254db4f11f4f2ad24"
+    },
+    {
+      "file": "05_terrain/tiles/45_industrial_grates.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "6ec8a11d012042f7db2d6078e7c98bc51bd3084489eabc6091b3e042949355b7"
+    },
+    {
+      "file": "05_terrain/tiles/46_industrial_grates.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "b0995bca65bc79827c45bdbd52b07def1e3e97c034ba516f6db79a1217f8ca2a"
+    },
+    {
+      "file": "05_terrain/tiles/47_industrial_grates.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "0a77c7b6527013590a5725b19ff5e435ba35e63c53529730bce93f24678c43fc"
+    },
+    {
+      "file": "05_terrain/tiles/48_energy_conduits.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "9b195490dc213b4bf671a65cd91e20c3d7a20ff24f1afeec82f306a7c060773f"
+    },
+    {
+      "file": "05_terrain/tiles/49_energy_conduits.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "084926608220874d07268e09e05a8e39b2004e0cb0b5871b49790ac5cfb3c1d7"
+    },
+    {
+      "file": "05_terrain/tiles/50_energy_conduits.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "58ce42200142b25c5c8829408061d496ae08b253921aed746c3498c9176040fc"
+    },
+    {
+      "file": "05_terrain/tiles/51_energy_conduits.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "f0dff5c79005cf53f9ce707ad61e63035b873f9d395afd1a65eb6cd8ab13a6c0"
+    },
+    {
+      "file": "05_terrain/tiles/52_energy_conduits.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "ee907563b8a5c93b9d925669fd2c45550b6cea14c1785e124be36e2adf3ddb04"
+    },
+    {
+      "file": "05_terrain/tiles/53_energy_conduits.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "9fc88a829c415baae2d59cdadd5bb26ad81c646871e37a89945a800965d24e07"
+    },
+    {
+      "file": "05_terrain/tiles/54_energy_conduits.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "ccb4fe55ecf47894d6cf27da8c88ec749615731d4890959a7f0a45ef248f4847"
+    },
+    {
+      "file": "05_terrain/tiles/55_energy_conduits.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "c3ba8eaea97766d3287218cd89fc3f20db8549e5f5e71ad506bb41ad381deaee"
+    },
+    {
+      "file": "05_terrain/tiles/56_landing_deck.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "bf20969c0172b68b9ea4317c4f57bf9ddeb4d79434faab4321afb8af3ffbfd60"
+    },
+    {
+      "file": "05_terrain/tiles/57_landing_deck.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "6b112bb42ab165f3332f2a35591b73f33dc1305390e72301ad3d01528d4b1204"
+    },
+    {
+      "file": "05_terrain/tiles/58_landing_deck.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "b1f359742e3d62a3802c13104c2188dd1c4903e3e768f669fac6c9ba82520706"
+    },
+    {
+      "file": "05_terrain/tiles/59_landing_deck.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "db866c4715b677e319342421c01362372a87a7f4839fde6ee290ca23420091d9"
+    },
+    {
+      "file": "05_terrain/tiles/60_landing_deck.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "7ebe933dce727a012f52ae9288933f721088ebb9715e9a5c9503324e09217140"
+    },
+    {
+      "file": "05_terrain/tiles/61_landing_deck.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "7144779ae7f07243d2abd42e412652848fc65846a0f676d9804652aa23e015c8"
+    },
+    {
+      "file": "05_terrain/tiles/62_landing_deck.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "089658162fa0b431b1fbeeb59ff841b927a6d00d0c4d330c0632eef2e98d7751"
+    },
+    {
+      "file": "05_terrain/tiles/63_landing_deck.gif",
+      "width": 64,
+      "height": 64,
+      "palette_entries": 16,
+      "transparency_index": null,
+      "gif_palette_bits": 4,
+      "sha256": "710c2a2fadfcacacece75f6bf32ca986be49c4aeb436a1c6a28ae9301a7fe555"
+    }
+  ]
+}

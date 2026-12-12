@@ -1,0 +1,915 @@
+{
+  "tile_count": 64,
+  "tile_size": [
+    64,
+    64
+  ],
+  "atlas_size": [
+    512,
+    512
+  ],
+  "layout": "row major, 8 x 8, no gaps",
+  "palette": [
+    {
+      "index": 0,
+      "rgb": [
+        255,
+        0,
+        255
+      ]
+    },
+    {
+      "index": 1,
+      "rgb": [
+        17,
+        14,
+        27
+      ]
+    },
+    {
+      "index": 2,
+      "rgb": [
+        48,
+        43,
+        69
+      ]
+    },
+    {
+      "index": 3,
+      "rgb": [
+        91,
+        84,
+        120
+      ]
+    },
+    {
+      "index": 4,
+      "rgb": [
+        153,
+        146,
+        179
+      ]
+    },
+    {
+      "index": 5,
+      "rgb": [
+        222,
+        221,
+        235
+      ]
+    },
+    {
+      "index": 6,
+      "rgb": [
+        255,
+        255,
+        244
+      ]
+    },
+    {
+      "index": 7,
+      "rgb": [
+        25,
+        42,
+        145
+      ]
+    },
+    {
+      "index": 8,
+      "rgb": [
+        48,
+        102,
+        224
+      ]
+    },
+    {
+      "index": 9,
+      "rgb": [
+        92,
+        198,
+        255
+      ]
+    },
+    {
+      "index": 10,
+      "rgb": [
+        144,
+        24,
+        45
+      ]
+    },
+    {
+      "index": 11,
+      "rgb": [
+        239,
+        65,
+        48
+      ]
+    },
+    {
+      "index": 12,
+      "rgb": [
+        255,
+        154,
+        43
+      ]
+    },
+    {
+      "index": 13,
+      "rgb": [
+        255,
+        226,
+        104
+      ]
+    },
+    {
+      "index": 14,
+      "rgb": [
+        76,
+        147,
+        92
+      ]
+    },
+    {
+      "index": 15,
+      "rgb": [
+        177,
+        60,
+        180
+      ]
+    }
+  ],
+  "transparent_index": null,
+  "reserved_sprite_transparency_index": 0,
+  "edge_compatibility": "All tiles within a named edge family have pixel-identical opposing edge rows and columns. Cross-family transitions not provided. Natural borders use common rocky texture; industrial tiles use common metal flange.",
+  "tiles": [
+    {
+      "id": 0,
+      "row": 0,
+      "column": 0,
+      "x": 0,
+      "y": 0,
+      "width": 64,
+      "height": 64,
+      "category": "rocky_surface",
+      "edge_family": "lunar_rock",
+      "file": "tiles/00_rocky_surface.gif"
+    },
+    {
+      "id": 1,
+      "row": 0,
+      "column": 1,
+      "x": 64,
+      "y": 0,
+      "width": 64,
+      "height": 64,
+      "category": "rocky_surface",
+      "edge_family": "lunar_rock",
+      "file": "tiles/01_rocky_surface.gif"
+    },
+    {
+      "id": 2,
+      "row": 0,
+      "column": 2,
+      "x": 128,
+      "y": 0,
+      "width": 64,
+      "height": 64,
+      "category": "rocky_surface",
+      "edge_family": "lunar_rock",
+      "file": "tiles/02_rocky_surface.gif"
+    },
+    {
+      "id": 3,
+      "row": 0,
+      "column": 3,
+      "x": 192,
+      "y": 0,
+      "width": 64,
+      "height": 64,
+      "category": "rocky_surface",
+      "edge_family": "lunar_rock",
+      "file": "tiles/03_rocky_surface.gif"
+    },
+    {
+      "id": 4,
+      "row": 0,
+      "column": 4,
+      "x": 256,
+      "y": 0,
+      "width": 64,
+      "height": 64,
+      "category": "rocky_surface",
+      "edge_family": "lunar_rock",
+      "file": "tiles/04_rocky_surface.gif"
+    },
+    {
+      "id": 5,
+      "row": 0,
+      "column": 5,
+      "x": 320,
+      "y": 0,
+      "width": 64,
+      "height": 64,
+      "category": "rocky_surface",
+      "edge_family": "lunar_rock",
+      "file": "tiles/05_rocky_surface.gif"
+    },
+    {
+      "id": 6,
+      "row": 0,
+      "column": 6,
+      "x": 384,
+      "y": 0,
+      "width": 64,
+      "height": 64,
+      "category": "rocky_surface",
+      "edge_family": "lunar_rock",
+      "file": "tiles/06_rocky_surface.gif"
+    },
+    {
+      "id": 7,
+      "row": 0,
+      "column": 7,
+      "x": 448,
+      "y": 0,
+      "width": 64,
+      "height": 64,
+      "category": "rocky_surface",
+      "edge_family": "lunar_rock",
+      "file": "tiles/07_rocky_surface.gif"
+    },
+    {
+      "id": 8,
+      "row": 1,
+      "column": 0,
+      "x": 0,
+      "y": 64,
+      "width": 64,
+      "height": 64,
+      "category": "crater_field",
+      "edge_family": "lunar_rock",
+      "file": "tiles/08_crater_field.gif"
+    },
+    {
+      "id": 9,
+      "row": 1,
+      "column": 1,
+      "x": 64,
+      "y": 64,
+      "width": 64,
+      "height": 64,
+      "category": "crater_field",
+      "edge_family": "lunar_rock",
+      "file": "tiles/09_crater_field.gif"
+    },
+    {
+      "id": 10,
+      "row": 1,
+      "column": 2,
+      "x": 128,
+      "y": 64,
+      "width": 64,
+      "height": 64,
+      "category": "crater_field",
+      "edge_family": "lunar_rock",
+      "file": "tiles/10_crater_field.gif"
+    },
+    {
+      "id": 11,
+      "row": 1,
+      "column": 3,
+      "x": 192,
+      "y": 64,
+      "width": 64,
+      "height": 64,
+      "category": "crater_field",
+      "edge_family": "lunar_rock",
+      "file": "tiles/11_crater_field.gif"
+    },
+    {
+      "id": 12,
+      "row": 1,
+      "column": 4,
+      "x": 256,
+      "y": 64,
+      "width": 64,
+      "height": 64,
+      "category": "crater_field",
+      "edge_family": "lunar_rock",
+      "file": "tiles/12_crater_field.gif"
+    },
+    {
+      "id": 13,
+      "row": 1,
+      "column": 5,
+      "x": 320,
+      "y": 64,
+      "width": 64,
+      "height": 64,
+      "category": "crater_field",
+      "edge_family": "lunar_rock",
+      "file": "tiles/13_crater_field.gif"
+    },
+    {
+      "id": 14,
+      "row": 1,
+      "column": 6,
+      "x": 384,
+      "y": 64,
+      "width": 64,
+      "height": 64,
+      "category": "crater_field",
+      "edge_family": "lunar_rock",
+      "file": "tiles/14_crater_field.gif"
+    },
+    {
+      "id": 15,
+      "row": 1,
+      "column": 7,
+      "x": 448,
+      "y": 64,
+      "width": 64,
+      "height": 64,
+      "category": "crater_field",
+      "edge_family": "lunar_rock",
+      "file": "tiles/15_crater_field.gif"
+    },
+    {
+      "id": 16,
+      "row": 2,
+      "column": 0,
+      "x": 0,
+      "y": 128,
+      "width": 64,
+      "height": 64,
+      "category": "volcanic",
+      "edge_family": "volcanic_rock",
+      "file": "tiles/16_volcanic.gif"
+    },
+    {
+      "id": 17,
+      "row": 2,
+      "column": 1,
+      "x": 64,
+      "y": 128,
+      "width": 64,
+      "height": 64,
+      "category": "volcanic",
+      "edge_family": "volcanic_rock",
+      "file": "tiles/17_volcanic.gif"
+    },
+    {
+      "id": 18,
+      "row": 2,
+      "column": 2,
+      "x": 128,
+      "y": 128,
+      "width": 64,
+      "height": 64,
+      "category": "volcanic",
+      "edge_family": "volcanic_rock",
+      "file": "tiles/18_volcanic.gif"
+    },
+    {
+      "id": 19,
+      "row": 2,
+      "column": 3,
+      "x": 192,
+      "y": 128,
+      "width": 64,
+      "height": 64,
+      "category": "volcanic",
+      "edge_family": "volcanic_rock",
+      "file": "tiles/19_volcanic.gif"
+    },
+    {
+      "id": 20,
+      "row": 2,
+      "column": 4,
+      "x": 256,
+      "y": 128,
+      "width": 64,
+      "height": 64,
+      "category": "volcanic",
+      "edge_family": "volcanic_rock",
+      "file": "tiles/20_volcanic.gif"
+    },
+    {
+      "id": 21,
+      "row": 2,
+      "column": 5,
+      "x": 320,
+      "y": 128,
+      "width": 64,
+      "height": 64,
+      "category": "volcanic",
+      "edge_family": "volcanic_rock",
+      "file": "tiles/21_volcanic.gif"
+    },
+    {
+      "id": 22,
+      "row": 2,
+      "column": 6,
+      "x": 384,
+      "y": 128,
+      "width": 64,
+      "height": 64,
+      "category": "volcanic",
+      "edge_family": "volcanic_rock",
+      "file": "tiles/22_volcanic.gif"
+    },
+    {
+      "id": 23,
+      "row": 2,
+      "column": 7,
+      "x": 448,
+      "y": 128,
+      "width": 64,
+      "height": 64,
+      "category": "volcanic",
+      "edge_family": "volcanic_rock",
+      "file": "tiles/23_volcanic.gif"
+    },
+    {
+      "id": 24,
+      "row": 3,
+      "column": 0,
+      "x": 0,
+      "y": 192,
+      "width": 64,
+      "height": 64,
+      "category": "alien_biomass",
+      "edge_family": "alien_biomass",
+      "file": "tiles/24_alien_biomass.gif"
+    },
+    {
+      "id": 25,
+      "row": 3,
+      "column": 1,
+      "x": 64,
+      "y": 192,
+      "width": 64,
+      "height": 64,
+      "category": "alien_biomass",
+      "edge_family": "alien_biomass",
+      "file": "tiles/25_alien_biomass.gif"
+    },
+    {
+      "id": 26,
+      "row": 3,
+      "column": 2,
+      "x": 128,
+      "y": 192,
+      "width": 64,
+      "height": 64,
+      "category": "alien_biomass",
+      "edge_family": "alien_biomass",
+      "file": "tiles/26_alien_biomass.gif"
+    },
+    {
+      "id": 27,
+      "row": 3,
+      "column": 3,
+      "x": 192,
+      "y": 192,
+      "width": 64,
+      "height": 64,
+      "category": "alien_biomass",
+      "edge_family": "alien_biomass",
+      "file": "tiles/27_alien_biomass.gif"
+    },
+    {
+      "id": 28,
+      "row": 3,
+      "column": 4,
+      "x": 256,
+      "y": 192,
+      "width": 64,
+      "height": 64,
+      "category": "alien_biomass",
+      "edge_family": "alien_biomass",
+      "file": "tiles/28_alien_biomass.gif"
+    },
+    {
+      "id": 29,
+      "row": 3,
+      "column": 5,
+      "x": 320,
+      "y": 192,
+      "width": 64,
+      "height": 64,
+      "category": "alien_biomass",
+      "edge_family": "alien_biomass",
+      "file": "tiles/29_alien_biomass.gif"
+    },
+    {
+      "id": 30,
+      "row": 3,
+      "column": 6,
+      "x": 384,
+      "y": 192,
+      "width": 64,
+      "height": 64,
+      "category": "alien_biomass",
+      "edge_family": "alien_biomass",
+      "file": "tiles/30_alien_biomass.gif"
+    },
+    {
+      "id": 31,
+      "row": 3,
+      "column": 7,
+      "x": 448,
+      "y": 192,
+      "width": 64,
+      "height": 64,
+      "category": "alien_biomass",
+      "edge_family": "alien_biomass",
+      "file": "tiles/31_alien_biomass.gif"
+    },
+    {
+      "id": 32,
+      "row": 4,
+      "column": 0,
+      "x": 0,
+      "y": 256,
+      "width": 64,
+      "height": 64,
+      "category": "armor_plating",
+      "edge_family": "industrial_deck",
+      "file": "tiles/32_armor_plating.gif"
+    },
+    {
+      "id": 33,
+      "row": 4,
+      "column": 1,
+      "x": 64,
+      "y": 256,
+      "width": 64,
+      "height": 64,
+      "category": "armor_plating",
+      "edge_family": "industrial_deck",
+      "file": "tiles/33_armor_plating.gif"
+    },
+    {
+      "id": 34,
+      "row": 4,
+      "column": 2,
+      "x": 128,
+      "y": 256,
+      "width": 64,
+      "height": 64,
+      "category": "armor_plating",
+      "edge_family": "industrial_deck",
+      "file": "tiles/34_armor_plating.gif"
+    },
+    {
+      "id": 35,
+      "row": 4,
+      "column": 3,
+      "x": 192,
+      "y": 256,
+      "width": 64,
+      "height": 64,
+      "category": "armor_plating",
+      "edge_family": "industrial_deck",
+      "file": "tiles/35_armor_plating.gif"
+    },
+    {
+      "id": 36,
+      "row": 4,
+      "column": 4,
+      "x": 256,
+      "y": 256,
+      "width": 64,
+      "height": 64,
+      "category": "armor_plating",
+      "edge_family": "industrial_deck",
+      "file": "tiles/36_armor_plating.gif"
+    },
+    {
+      "id": 37,
+      "row": 4,
+      "column": 5,
+      "x": 320,
+      "y": 256,
+      "width": 64,
+      "height": 64,
+      "category": "armor_plating",
+      "edge_family": "industrial_deck",
+      "file": "tiles/37_armor_plating.gif"
+    },
+    {
+      "id": 38,
+      "row": 4,
+      "column": 6,
+      "x": 384,
+      "y": 256,
+      "width": 64,
+      "height": 64,
+      "category": "armor_plating",
+      "edge_family": "industrial_deck",
+      "file": "tiles/38_armor_plating.gif"
+    },
+    {
+      "id": 39,
+      "row": 4,
+      "column": 7,
+      "x": 448,
+      "y": 256,
+      "width": 64,
+      "height": 64,
+      "category": "armor_plating",
+      "edge_family": "industrial_deck",
+      "file": "tiles/39_armor_plating.gif"
+    },
+    {
+      "id": 40,
+      "row": 5,
+      "column": 0,
+      "x": 0,
+      "y": 320,
+      "width": 64,
+      "height": 64,
+      "category": "industrial_grates",
+      "edge_family": "industrial_deck",
+      "file": "tiles/40_industrial_grates.gif"
+    },
+    {
+      "id": 41,
+      "row": 5,
+      "column": 1,
+      "x": 64,
+      "y": 320,
+      "width": 64,
+      "height": 64,
+      "category": "industrial_grates",
+      "edge_family": "industrial_deck",
+      "file": "tiles/41_industrial_grates.gif"
+    },
+    {
+      "id": 42,
+      "row": 5,
+      "column": 2,
+      "x": 128,
+      "y": 320,
+      "width": 64,
+      "height": 64,
+      "category": "industrial_grates",
+      "edge_family": "industrial_deck",
+      "file": "tiles/42_industrial_grates.gif"
+    },
+    {
+      "id": 43,
+      "row": 5,
+      "column": 3,
+      "x": 192,
+      "y": 320,
+      "width": 64,
+      "height": 64,
+      "category": "industrial_grates",
+      "edge_family": "industrial_deck",
+      "file": "tiles/43_industrial_grates.gif"
+    },
+    {
+      "id": 44,
+      "row": 5,
+      "column": 4,
+      "x": 256,
+      "y": 320,
+      "width": 64,
+      "height": 64,
+      "category": "industrial_grates",
+      "edge_family": "industrial_deck",
+      "file": "tiles/44_industrial_grates.gif"
+    },
+    {
+      "id": 45,
+      "row": 5,
+      "column": 5,
+      "x": 320,
+      "y": 320,
+      "width": 64,
+      "height": 64,
+      "category": "industrial_grates",
+      "edge_family": "industrial_deck",
+      "file": "tiles/45_industrial_grates.gif"
+    },
+    {
+      "id": 46,
+      "row": 5,
+      "column": 6,
+      "x": 384,
+      "y": 320,
+      "width": 64,
+      "height": 64,
+      "category": "industrial_grates",
+      "edge_family": "industrial_deck",
+      "file": "tiles/46_industrial_grates.gif"
+    },
+    {
+      "id": 47,
+      "row": 5,
+      "column": 7,
+      "x": 448,
+      "y": 320,
+      "width": 64,
+      "height": 64,
+      "category": "industrial_grates",
+      "edge_family": "industrial_deck",
+      "file": "tiles/47_industrial_grates.gif"
+    },
+    {
+      "id": 48,
+      "row": 6,
+      "column": 0,
+      "x": 0,
+      "y": 384,
+      "width": 64,
+      "height": 64,
+      "category": "energy_conduits",
+      "edge_family": "industrial_deck",
+      "file": "tiles/48_energy_conduits.gif"
+    },
+    {
+      "id": 49,
+      "row": 6,
+      "column": 1,
+      "x": 64,
+      "y": 384,
+      "width": 64,
+      "height": 64,
+      "category": "energy_conduits",
+      "edge_family": "industrial_deck",
+      "file": "tiles/49_energy_conduits.gif"
+    },
+    {
+      "id": 50,
+      "row": 6,
+      "column": 2,
+      "x": 128,
+      "y": 384,
+      "width": 64,
+      "height": 64,
+      "category": "energy_conduits",
+      "edge_family": "industrial_deck",
+      "file": "tiles/50_energy_conduits.gif"
+    },
+    {
+      "id": 51,
+      "row": 6,
+      "column": 3,
+      "x": 192,
+      "y": 384,
+      "width": 64,
+      "height": 64,
+      "category": "energy_conduits",
+      "edge_family": "industrial_deck",
+      "file": "tiles/51_energy_conduits.gif"
+    },
+    {
+      "id": 52,
+      "row": 6,
+      "column": 4,
+      "x": 256,
+      "y": 384,
+      "width": 64,
+      "height": 64,
+      "category": "energy_conduits",
+      "edge_family": "industrial_deck",
+      "file": "tiles/52_energy_conduits.gif"
+    },
+    {
+      "id": 53,
+      "row": 6,
+      "column": 5,
+      "x": 320,
+      "y": 384,
+      "width": 64,
+      "height": 64,
+      "category": "energy_conduits",
+      "edge_family": "industrial_deck",
+      "file": "tiles/53_energy_conduits.gif"
+    },
+    {
+      "id": 54,
+      "row": 6,
+      "column": 6,
+      "x": 384,
+      "y": 384,
+      "width": 64,
+      "height": 64,
+      "category": "energy_conduits",
+      "edge_family": "industrial_deck",
+      "file": "tiles/54_energy_conduits.gif"
+    },
+    {
+      "id": 55,
+      "row": 6,
+      "column": 7,
+      "x": 448,
+      "y": 384,
+      "width": 64,
+      "height": 64,
+      "category": "energy_conduits",
+      "edge_family": "industrial_deck",
+      "file": "tiles/55_energy_conduits.gif"
+    },
+    {
+      "id": 56,
+      "row": 7,
+      "column": 0,
+      "x": 0,
+      "y": 448,
+      "width": 64,
+      "height": 64,
+      "category": "landing_deck",
+      "edge_family": "industrial_deck",
+      "file": "tiles/56_landing_deck.gif"
+    },
+    {
+      "id": 57,
+      "row": 7,
+      "column": 1,
+      "x": 64,
+      "y": 448,
+      "width": 64,
+      "height": 64,
+      "category": "landing_deck",
+      "edge_family": "industrial_deck",
+      "file": "tiles/57_landing_deck.gif"
+    },
+    {
+      "id": 58,
+      "row": 7,
+      "column": 2,
+      "x": 128,
+      "y": 448,
+      "width": 64,
+      "height": 64,
+      "category": "landing_deck",
+      "edge_family": "industrial_deck",
+      "file": "tiles/58_landing_deck.gif"
+    },
+    {
+      "id": 59,
+      "row": 7,
+      "column": 3,
+      "x": 192,
+      "y": 448,
+      "width": 64,
+      "height": 64,
+      "category": "landing_deck",
+      "edge_family": "industrial_deck",
+      "file": "tiles/59_landing_deck.gif"
+    },
+    {
+      "id": 60,
+      "row": 7,
+      "column": 4,
+      "x": 256,
+      "y": 448,
+      "width": 64,
+      "height": 64,
+      "category": "landing_deck",
+      "edge_family": "industrial_deck",
+      "file": "tiles/60_landing_deck.gif"
+    },
+    {
+      "id": 61,
+      "row": 7,
+      "column": 5,
+      "x": 320,
+      "y": 448,
+      "width": 64,
+      "height": 64,
+      "category": "landing_deck",
+      "edge_family": "industrial_deck",
+      "file": "tiles/61_landing_deck.gif"
+    },
+    {
+      "id": 62,
+      "row": 7,
+      "column": 6,
+      "x": 384,
+      "y": 448,
+      "width": 64,
+      "height": 64,
+      "category": "landing_deck",
+      "edge_family": "industrial_deck",
+      "file": "tiles/62_landing_deck.gif"
+    },
+    {
+      "id": 63,
+      "row": 7,
+      "column": 7,
+      "x": 448,
+      "y": 448,
+      "width": 64,
+      "height": 64,
+      "category": "landing_deck",
+      "edge_family": "industrial_deck",
+      "file": "tiles/63_landing_deck.gif"
+    }
+  ]
+}

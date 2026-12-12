@@ -1,0 +1,1825 @@
+{
+  "palette": [
+    "#FF00FF",
+    "#110E1B",
+    "#302B45",
+    "#5B5478",
+    "#9992B3",
+    "#DEDDEB",
+    "#FFFFF4",
+    "#192A91",
+    "#3066E0",
+    "#5CC6FF",
+    "#90182D",
+    "#EF4130",
+    "#FF9A2B",
+    "#FFE268",
+    "#4C935C",
+    "#B13CB4"
+  ],
+  "transparent_index": 0,
+  "frame_order": [
+    "bank_left",
+    "straight",
+    "bank_right"
+  ],
+  "sheets": {
+    "ships": {
+      "width": 432,
+      "height": 336,
+      "assets": [
+        {
+          "id": "player_crimson",
+          "frame": "bank_left",
+          "rect": [
+            0,
+            0,
+            48,
+            56
+          ],
+          "heading": "north"
+        },
+        {
+          "id": "player_crimson",
+          "frame": "straight",
+          "rect": [
+            48,
+            0,
+            48,
+            56
+          ],
+          "heading": "north"
+        },
+        {
+          "id": "player_crimson",
+          "frame": "bank_right",
+          "rect": [
+            96,
+            0,
+            48,
+            56
+          ],
+          "heading": "north"
+        },
+        {
+          "id": "player_cobalt",
+          "frame": "bank_left",
+          "rect": [
+            144,
+            0,
+            48,
+            56
+          ],
+          "heading": "north"
+        },
+        {
+          "id": "player_cobalt",
+          "frame": "straight",
+          "rect": [
+            192,
+            0,
+            48,
+            56
+          ],
+          "heading": "north"
+        },
+        {
+          "id": "player_cobalt",
+          "frame": "bank_right",
+          "rect": [
+            240,
+            0,
+            48,
+            56
+          ],
+          "heading": "north"
+        },
+        {
+          "id": "enemy_mantis",
+          "frame": "bank_left",
+          "rect": [
+            288,
+            0,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_mantis",
+          "frame": "straight",
+          "rect": [
+            336,
+            0,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_mantis",
+          "frame": "bank_right",
+          "rect": [
+            384,
+            0,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_starfighter",
+          "frame": "bank_left",
+          "rect": [
+            0,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_starfighter",
+          "frame": "straight",
+          "rect": [
+            48,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_starfighter",
+          "frame": "bank_right",
+          "rect": [
+            96,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_talon",
+          "frame": "bank_left",
+          "rect": [
+            144,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_talon",
+          "frame": "straight",
+          "rect": [
+            192,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_talon",
+          "frame": "bank_right",
+          "rect": [
+            240,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_wraith",
+          "frame": "bank_left",
+          "rect": [
+            288,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_wraith",
+          "frame": "straight",
+          "rect": [
+            336,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_wraith",
+          "frame": "bank_right",
+          "rect": [
+            384,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_engine_pod",
+          "frame": "bank_left",
+          "rect": [
+            0,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_engine_pod",
+          "frame": "straight",
+          "rect": [
+            48,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_engine_pod",
+          "frame": "bank_right",
+          "rect": [
+            96,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_interceptor",
+          "frame": "bank_left",
+          "rect": [
+            144,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_interceptor",
+          "frame": "straight",
+          "rect": [
+            192,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_interceptor",
+          "frame": "bank_right",
+          "rect": [
+            240,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_armored_tank",
+          "frame": "bank_left",
+          "rect": [
+            288,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_armored_tank",
+          "frame": "straight",
+          "rect": [
+            336,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_armored_tank",
+          "frame": "bank_right",
+          "rect": [
+            384,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_saucer",
+          "frame": "bank_left",
+          "rect": [
+            0,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_saucer",
+          "frame": "straight",
+          "rect": [
+            48,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_saucer",
+          "frame": "bank_right",
+          "rect": [
+            96,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_spider",
+          "frame": "bank_left",
+          "rect": [
+            144,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_spider",
+          "frame": "straight",
+          "rect": [
+            192,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_spider",
+          "frame": "bank_right",
+          "rect": [
+            240,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_twin_pod",
+          "frame": "bank_left",
+          "rect": [
+            288,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_twin_pod",
+          "frame": "straight",
+          "rect": [
+            336,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_twin_pod",
+          "frame": "bank_right",
+          "rect": [
+            384,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_hornet",
+          "frame": "bank_left",
+          "rect": [
+            0,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_hornet",
+          "frame": "straight",
+          "rect": [
+            48,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_hornet",
+          "frame": "bank_right",
+          "rect": [
+            96,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_scarlet",
+          "frame": "bank_left",
+          "rect": [
+            144,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_scarlet",
+          "frame": "straight",
+          "rect": [
+            192,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_scarlet",
+          "frame": "bank_right",
+          "rect": [
+            240,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_spike_mine",
+          "frame": "bank_left",
+          "rect": [
+            288,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_spike_mine",
+          "frame": "straight",
+          "rect": [
+            336,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_spike_mine",
+          "frame": "bank_right",
+          "rect": [
+            384,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_rotor",
+          "frame": "bank_left",
+          "rect": [
+            0,
+            280,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_rotor",
+          "frame": "straight",
+          "rect": [
+            48,
+            280,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_rotor",
+          "frame": "bank_right",
+          "rect": [
+            96,
+            280,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_blade",
+          "frame": "bank_left",
+          "rect": [
+            144,
+            280,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_blade",
+          "frame": "straight",
+          "rect": [
+            192,
+            280,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_blade",
+          "frame": "bank_right",
+          "rect": [
+            240,
+            280,
+            48,
+            56
+          ],
+          "heading": "south"
+        }
+      ]
+    },
+    "boss": {
+      "width": 288,
+      "height": 64,
+      "assets": [
+        {
+          "id": "enemy_heavy_battlecruiser",
+          "frame": "bank_left",
+          "rect": [
+            0,
+            0,
+            96,
+            64
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_heavy_battlecruiser",
+          "frame": "straight",
+          "rect": [
+            96,
+            0,
+            96,
+            64
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_heavy_battlecruiser",
+          "frame": "bank_right",
+          "rect": [
+            192,
+            0,
+            96,
+            64
+          ],
+          "heading": "south"
+        }
+      ]
+    },
+    "powerups": {
+      "width": 256,
+      "height": 64,
+      "assets": [
+        {
+          "id": "power",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "speed",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "laser",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "force",
+          "rect": [
+            96,
+            0,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "bomb",
+          "rect": [
+            128,
+            0,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "homing",
+          "rect": [
+            160,
+            0,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "missile",
+          "rect": [
+            192,
+            0,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "triple_shot",
+          "rect": [
+            224,
+            0,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "spread",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "twin_shot",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "option_ring",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "support",
+          "rect": [
+            96,
+            32,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "shield",
+          "rect": [
+            128,
+            32,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "extra_life",
+          "rect": [
+            160,
+            32,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "energy",
+          "rect": [
+            192,
+            32,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "mega_bomb",
+          "rect": [
+            224,
+            32,
+            32,
+            32
+          ]
+        }
+      ]
+    },
+    "projectiles_explosions": {
+      "width": 480,
+      "height": 112,
+      "assets": [
+        {
+          "id": "needle",
+          "rect": [
+            0,
+            0,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "bolt",
+          "rect": [
+            48,
+            0,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "small_wave",
+          "rect": [
+            96,
+            0,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "large_wave",
+          "rect": [
+            144,
+            0,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "laser",
+          "rect": [
+            192,
+            0,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "fireball_small",
+          "rect": [
+            240,
+            0,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "fireball_large",
+          "rect": [
+            288,
+            0,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "green_orb",
+          "rect": [
+            336,
+            0,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "purple_orb",
+          "rect": [
+            384,
+            0,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "lightning",
+          "rect": [
+            432,
+            0,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "explosion_1",
+          "rect": [
+            0,
+            56,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "explosion_2",
+          "rect": [
+            48,
+            56,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "explosion_3",
+          "rect": [
+            96,
+            56,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "explosion_4",
+          "rect": [
+            144,
+            56,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "explosion_5",
+          "rect": [
+            192,
+            56,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "explosion_6",
+          "rect": [
+            240,
+            56,
+            48,
+            56
+          ]
+        }
+      ]
+    },
+    "arcade_sprite_sheet_v4": {
+      "width": 480,
+      "height": 576,
+      "assets": [
+        {
+          "id": "player_crimson",
+          "frame": "bank_left",
+          "rect": [
+            0,
+            0,
+            48,
+            56
+          ],
+          "heading": "north"
+        },
+        {
+          "id": "player_crimson",
+          "frame": "straight",
+          "rect": [
+            48,
+            0,
+            48,
+            56
+          ],
+          "heading": "north"
+        },
+        {
+          "id": "player_crimson",
+          "frame": "bank_right",
+          "rect": [
+            96,
+            0,
+            48,
+            56
+          ],
+          "heading": "north"
+        },
+        {
+          "id": "player_cobalt",
+          "frame": "bank_left",
+          "rect": [
+            144,
+            0,
+            48,
+            56
+          ],
+          "heading": "north"
+        },
+        {
+          "id": "player_cobalt",
+          "frame": "straight",
+          "rect": [
+            192,
+            0,
+            48,
+            56
+          ],
+          "heading": "north"
+        },
+        {
+          "id": "player_cobalt",
+          "frame": "bank_right",
+          "rect": [
+            240,
+            0,
+            48,
+            56
+          ],
+          "heading": "north"
+        },
+        {
+          "id": "enemy_mantis",
+          "frame": "bank_left",
+          "rect": [
+            288,
+            0,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_mantis",
+          "frame": "straight",
+          "rect": [
+            336,
+            0,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_mantis",
+          "frame": "bank_right",
+          "rect": [
+            384,
+            0,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_starfighter",
+          "frame": "bank_left",
+          "rect": [
+            0,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_starfighter",
+          "frame": "straight",
+          "rect": [
+            48,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_starfighter",
+          "frame": "bank_right",
+          "rect": [
+            96,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_talon",
+          "frame": "bank_left",
+          "rect": [
+            144,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_talon",
+          "frame": "straight",
+          "rect": [
+            192,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_talon",
+          "frame": "bank_right",
+          "rect": [
+            240,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_wraith",
+          "frame": "bank_left",
+          "rect": [
+            288,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_wraith",
+          "frame": "straight",
+          "rect": [
+            336,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_wraith",
+          "frame": "bank_right",
+          "rect": [
+            384,
+            56,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_engine_pod",
+          "frame": "bank_left",
+          "rect": [
+            0,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_engine_pod",
+          "frame": "straight",
+          "rect": [
+            48,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_engine_pod",
+          "frame": "bank_right",
+          "rect": [
+            96,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_interceptor",
+          "frame": "bank_left",
+          "rect": [
+            144,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_interceptor",
+          "frame": "straight",
+          "rect": [
+            192,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_interceptor",
+          "frame": "bank_right",
+          "rect": [
+            240,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_armored_tank",
+          "frame": "bank_left",
+          "rect": [
+            288,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_armored_tank",
+          "frame": "straight",
+          "rect": [
+            336,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_armored_tank",
+          "frame": "bank_right",
+          "rect": [
+            384,
+            112,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_saucer",
+          "frame": "bank_left",
+          "rect": [
+            0,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_saucer",
+          "frame": "straight",
+          "rect": [
+            48,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_saucer",
+          "frame": "bank_right",
+          "rect": [
+            96,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_spider",
+          "frame": "bank_left",
+          "rect": [
+            144,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_spider",
+          "frame": "straight",
+          "rect": [
+            192,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_spider",
+          "frame": "bank_right",
+          "rect": [
+            240,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_twin_pod",
+          "frame": "bank_left",
+          "rect": [
+            288,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_twin_pod",
+          "frame": "straight",
+          "rect": [
+            336,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_twin_pod",
+          "frame": "bank_right",
+          "rect": [
+            384,
+            168,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_hornet",
+          "frame": "bank_left",
+          "rect": [
+            0,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_hornet",
+          "frame": "straight",
+          "rect": [
+            48,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_hornet",
+          "frame": "bank_right",
+          "rect": [
+            96,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_scarlet",
+          "frame": "bank_left",
+          "rect": [
+            144,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_scarlet",
+          "frame": "straight",
+          "rect": [
+            192,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_scarlet",
+          "frame": "bank_right",
+          "rect": [
+            240,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_spike_mine",
+          "frame": "bank_left",
+          "rect": [
+            288,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_spike_mine",
+          "frame": "straight",
+          "rect": [
+            336,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_spike_mine",
+          "frame": "bank_right",
+          "rect": [
+            384,
+            224,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_rotor",
+          "frame": "bank_left",
+          "rect": [
+            0,
+            280,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_rotor",
+          "frame": "straight",
+          "rect": [
+            48,
+            280,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_rotor",
+          "frame": "bank_right",
+          "rect": [
+            96,
+            280,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_blade",
+          "frame": "bank_left",
+          "rect": [
+            144,
+            280,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_blade",
+          "frame": "straight",
+          "rect": [
+            192,
+            280,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_blade",
+          "frame": "bank_right",
+          "rect": [
+            240,
+            280,
+            48,
+            56
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_heavy_battlecruiser",
+          "frame": "bank_left",
+          "rect": [
+            0,
+            336,
+            96,
+            64
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_heavy_battlecruiser",
+          "frame": "straight",
+          "rect": [
+            96,
+            336,
+            96,
+            64
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "enemy_heavy_battlecruiser",
+          "frame": "bank_right",
+          "rect": [
+            192,
+            336,
+            96,
+            64
+          ],
+          "heading": "south"
+        },
+        {
+          "id": "power",
+          "rect": [
+            0,
+            400,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "speed",
+          "rect": [
+            32,
+            400,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "laser",
+          "rect": [
+            64,
+            400,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "force",
+          "rect": [
+            96,
+            400,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "bomb",
+          "rect": [
+            128,
+            400,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "homing",
+          "rect": [
+            160,
+            400,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "missile",
+          "rect": [
+            192,
+            400,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "triple_shot",
+          "rect": [
+            224,
+            400,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "spread",
+          "rect": [
+            0,
+            432,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "twin_shot",
+          "rect": [
+            32,
+            432,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "option_ring",
+          "rect": [
+            64,
+            432,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "support",
+          "rect": [
+            96,
+            432,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "shield",
+          "rect": [
+            128,
+            432,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "extra_life",
+          "rect": [
+            160,
+            432,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "energy",
+          "rect": [
+            192,
+            432,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "mega_bomb",
+          "rect": [
+            224,
+            432,
+            32,
+            32
+          ]
+        },
+        {
+          "id": "needle",
+          "rect": [
+            0,
+            464,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "bolt",
+          "rect": [
+            48,
+            464,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "small_wave",
+          "rect": [
+            96,
+            464,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "large_wave",
+          "rect": [
+            144,
+            464,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "laser",
+          "rect": [
+            192,
+            464,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "fireball_small",
+          "rect": [
+            240,
+            464,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "fireball_large",
+          "rect": [
+            288,
+            464,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "green_orb",
+          "rect": [
+            336,
+            464,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "purple_orb",
+          "rect": [
+            384,
+            464,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "lightning",
+          "rect": [
+            432,
+            464,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "explosion_1",
+          "rect": [
+            0,
+            520,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "explosion_2",
+          "rect": [
+            48,
+            520,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "explosion_3",
+          "rect": [
+            96,
+            520,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "explosion_4",
+          "rect": [
+            144,
+            520,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "explosion_5",
+          "rect": [
+            192,
+            520,
+            48,
+            56
+          ]
+        },
+        {
+          "id": "explosion_6",
+          "rect": [
+            240,
+            520,
+            48,
+            56
+          ]
+        }
+      ]
+    }
+  },
+  "banking": "Roll-only 2D projection; player headings north, enemy headings south. Enemy frames rotated exactly 180 degrees, without interpolation. Frame names refer to craft-local left/right, not screen-relative left/right.",
+  "frame_reference": "craft_local",
+  "version": 4
+}

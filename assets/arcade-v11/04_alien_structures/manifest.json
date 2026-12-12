@@ -1,0 +1,1038 @@
+{
+  "palette": [
+    [
+      255,
+      0,
+      255
+    ],
+    [
+      17,
+      14,
+      27
+    ],
+    [
+      48,
+      43,
+      69
+    ],
+    [
+      91,
+      84,
+      120
+    ],
+    [
+      153,
+      146,
+      179
+    ],
+    [
+      222,
+      221,
+      235
+    ],
+    [
+      255,
+      255,
+      244
+    ],
+    [
+      25,
+      42,
+      145
+    ],
+    [
+      48,
+      102,
+      224
+    ],
+    [
+      92,
+      198,
+      255
+    ],
+    [
+      144,
+      24,
+      45
+    ],
+    [
+      239,
+      65,
+      48
+    ],
+    [
+      255,
+      154,
+      43
+    ],
+    [
+      255,
+      226,
+      104
+    ],
+    [
+      76,
+      147,
+      92
+    ],
+    [
+      177,
+      60,
+      180
+    ]
+  ],
+  "transparent_index": 0,
+  "format": "4-bit indexed GIF and PNG",
+  "camera": "overhead arcade-style artwork with some visible vertical surfaces",
+  "sheets": {
+    "command_bases": {
+      "cell_size": [
+        128,
+        128
+      ],
+      "frames": [
+        {
+          "index": 0,
+          "name": "command_bases_00",
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        },
+        {
+          "index": 1,
+          "name": "command_bases_01",
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        },
+        {
+          "index": 2,
+          "name": "command_bases_02",
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        },
+        {
+          "index": 3,
+          "name": "command_bases_03",
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        },
+        {
+          "index": 4,
+          "name": "command_bases_04",
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        },
+        {
+          "index": 5,
+          "name": "command_bases_05",
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        },
+        {
+          "index": 6,
+          "name": "command_bases_06",
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        },
+        {
+          "index": 7,
+          "name": "command_bases_07",
+          "x": 896,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        }
+      ]
+    },
+    "defense_and_reactor_bases": {
+      "cell_size": [
+        128,
+        128
+      ],
+      "frames": [
+        {
+          "index": 0,
+          "name": "defense_and_reactor_bases_00",
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        },
+        {
+          "index": 1,
+          "name": "defense_and_reactor_bases_01",
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        },
+        {
+          "index": 2,
+          "name": "defense_and_reactor_bases_02",
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        },
+        {
+          "index": 3,
+          "name": "defense_and_reactor_bases_03",
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        },
+        {
+          "index": 4,
+          "name": "defense_and_reactor_bases_04",
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        },
+        {
+          "index": 5,
+          "name": "defense_and_reactor_bases_05",
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        },
+        {
+          "index": 6,
+          "name": "defense_and_reactor_bases_06",
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        },
+        {
+          "index": 7,
+          "name": "defense_and_reactor_bases_07",
+          "x": 896,
+          "y": 0,
+          "w": 128,
+          "h": 128
+        }
+      ]
+    },
+    "radar_dishes": {
+      "cell_size": [
+        64,
+        80
+      ],
+      "frames": [
+        {
+          "index": 0,
+          "name": "radar_dishes_00",
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 1,
+          "name": "radar_dishes_01",
+          "x": 64,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 2,
+          "name": "radar_dishes_02",
+          "x": 128,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 3,
+          "name": "radar_dishes_03",
+          "x": 192,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 4,
+          "name": "radar_dishes_04",
+          "x": 256,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 5,
+          "name": "radar_dishes_05",
+          "x": 320,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 6,
+          "name": "radar_dishes_06",
+          "x": 384,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 7,
+          "name": "radar_dishes_07",
+          "x": 448,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        }
+      ]
+    },
+    "radar_arrays": {
+      "cell_size": [
+        80,
+        80
+      ],
+      "frames": [
+        {
+          "index": 0,
+          "name": "radar_arrays_00",
+          "x": 0,
+          "y": 0,
+          "w": 80,
+          "h": 80
+        },
+        {
+          "index": 1,
+          "name": "radar_arrays_01",
+          "x": 80,
+          "y": 0,
+          "w": 80,
+          "h": 80
+        },
+        {
+          "index": 2,
+          "name": "radar_arrays_02",
+          "x": 160,
+          "y": 0,
+          "w": 80,
+          "h": 80
+        },
+        {
+          "index": 3,
+          "name": "radar_arrays_03",
+          "x": 240,
+          "y": 0,
+          "w": 80,
+          "h": 80
+        },
+        {
+          "index": 4,
+          "name": "radar_arrays_04",
+          "x": 320,
+          "y": 0,
+          "w": 80,
+          "h": 80
+        },
+        {
+          "index": 5,
+          "name": "radar_arrays_05",
+          "x": 400,
+          "y": 0,
+          "w": 80,
+          "h": 80
+        },
+        {
+          "index": 6,
+          "name": "radar_arrays_06",
+          "x": 480,
+          "y": 0,
+          "w": 80,
+          "h": 80
+        },
+        {
+          "index": 7,
+          "name": "radar_arrays_07",
+          "x": 560,
+          "y": 0,
+          "w": 80,
+          "h": 80
+        },
+        {
+          "index": 8,
+          "name": "radar_arrays_08",
+          "x": 640,
+          "y": 0,
+          "w": 80,
+          "h": 80
+        }
+      ]
+    },
+    "rocket_silos": {
+      "cell_size": [
+        64,
+        80
+      ],
+      "frames": [
+        {
+          "index": 0,
+          "name": "rocket_silos_00",
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 1,
+          "name": "rocket_silos_01",
+          "x": 64,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 2,
+          "name": "rocket_silos_02",
+          "x": 128,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 3,
+          "name": "rocket_silos_03",
+          "x": 192,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 4,
+          "name": "rocket_silos_04",
+          "x": 256,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 5,
+          "name": "rocket_silos_05",
+          "x": 320,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 6,
+          "name": "rocket_silos_06",
+          "x": 384,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 7,
+          "name": "rocket_silos_07",
+          "x": 448,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        }
+      ]
+    },
+    "communications_towers": {
+      "cell_size": [
+        64,
+        80
+      ],
+      "frames": [
+        {
+          "index": 0,
+          "name": "communications_towers_00",
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 1,
+          "name": "communications_towers_01",
+          "x": 64,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 2,
+          "name": "communications_towers_02",
+          "x": 128,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 3,
+          "name": "communications_towers_03",
+          "x": 192,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 4,
+          "name": "communications_towers_04",
+          "x": 256,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 5,
+          "name": "communications_towers_05",
+          "x": 320,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 6,
+          "name": "communications_towers_06",
+          "x": 384,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 7,
+          "name": "communications_towers_07",
+          "x": 448,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        },
+        {
+          "index": 8,
+          "name": "communications_towers_08",
+          "x": 512,
+          "y": 0,
+          "w": 64,
+          "h": 80
+        }
+      ]
+    },
+    "industrial_storage": {
+      "cell_size": [
+        128,
+        96
+      ],
+      "frames": [
+        {
+          "index": 0,
+          "name": "industrial_storage_00",
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 96
+        },
+        {
+          "index": 1,
+          "name": "industrial_storage_01",
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 96
+        },
+        {
+          "index": 2,
+          "name": "industrial_storage_02",
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 96
+        },
+        {
+          "index": 3,
+          "name": "industrial_storage_03",
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 96
+        },
+        {
+          "index": 4,
+          "name": "industrial_storage_04",
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 96
+        },
+        {
+          "index": 5,
+          "name": "industrial_storage_05",
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 96
+        },
+        {
+          "index": 6,
+          "name": "industrial_storage_06",
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 96
+        },
+        {
+          "index": 7,
+          "name": "industrial_storage_07",
+          "x": 896,
+          "y": 0,
+          "w": 128,
+          "h": 96
+        },
+        {
+          "index": 8,
+          "name": "industrial_storage_08",
+          "x": 1024,
+          "y": 0,
+          "w": 128,
+          "h": 96
+        }
+      ]
+    },
+    "bunkers": {
+      "cell_size": [
+        112,
+        80
+      ],
+      "frames": [
+        {
+          "index": 0,
+          "name": "bunkers_00",
+          "x": 0,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 1,
+          "name": "bunkers_01",
+          "x": 112,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 2,
+          "name": "bunkers_02",
+          "x": 224,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 3,
+          "name": "bunkers_03",
+          "x": 336,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 4,
+          "name": "bunkers_04",
+          "x": 448,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 5,
+          "name": "bunkers_05",
+          "x": 560,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 6,
+          "name": "bunkers_06",
+          "x": 672,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 7,
+          "name": "bunkers_07",
+          "x": 784,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 8,
+          "name": "bunkers_08",
+          "x": 896,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 9,
+          "name": "bunkers_09",
+          "x": 1008,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        }
+      ]
+    },
+    "power_generators": {
+      "cell_size": [
+        112,
+        96
+      ],
+      "frames": [
+        {
+          "index": 0,
+          "name": "power_generators_00",
+          "x": 0,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 1,
+          "name": "power_generators_01",
+          "x": 112,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 2,
+          "name": "power_generators_02",
+          "x": 224,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 3,
+          "name": "power_generators_03",
+          "x": 336,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 4,
+          "name": "power_generators_04",
+          "x": 448,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 5,
+          "name": "power_generators_05",
+          "x": 560,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 6,
+          "name": "power_generators_06",
+          "x": 672,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 7,
+          "name": "power_generators_07",
+          "x": 784,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 8,
+          "name": "power_generators_08",
+          "x": 896,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 9,
+          "name": "power_generators_09",
+          "x": 1008,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        }
+      ]
+    },
+    "force_fields_green": {
+      "cell_size": [
+        112,
+        80
+      ],
+      "frames": [
+        {
+          "index": 0,
+          "name": "force_fields_green_00",
+          "x": 0,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 1,
+          "name": "force_fields_green_01",
+          "x": 112,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 2,
+          "name": "force_fields_green_02",
+          "x": 224,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 3,
+          "name": "force_fields_green_03",
+          "x": 336,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 4,
+          "name": "force_fields_green_04",
+          "x": 448,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 5,
+          "name": "force_fields_green_05",
+          "x": 560,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        }
+      ]
+    },
+    "force_fields_purple": {
+      "cell_size": [
+        112,
+        80
+      ],
+      "frames": [
+        {
+          "index": 0,
+          "name": "force_fields_purple_00",
+          "x": 0,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 1,
+          "name": "force_fields_purple_01",
+          "x": 112,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 2,
+          "name": "force_fields_purple_02",
+          "x": 224,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 3,
+          "name": "force_fields_purple_03",
+          "x": 336,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 4,
+          "name": "force_fields_purple_04",
+          "x": 448,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        },
+        {
+          "index": 5,
+          "name": "force_fields_purple_05",
+          "x": 560,
+          "y": 0,
+          "w": 112,
+          "h": 80
+        }
+      ]
+    },
+    "landing_pads": {
+      "cell_size": [
+        96,
+        96
+      ],
+      "frames": [
+        {
+          "index": 0,
+          "name": "landing_pads_00",
+          "x": 0,
+          "y": 0,
+          "w": 96,
+          "h": 96
+        },
+        {
+          "index": 1,
+          "name": "landing_pads_01",
+          "x": 96,
+          "y": 0,
+          "w": 96,
+          "h": 96
+        },
+        {
+          "index": 2,
+          "name": "landing_pads_02",
+          "x": 192,
+          "y": 0,
+          "w": 96,
+          "h": 96
+        },
+        {
+          "index": 3,
+          "name": "landing_pads_03",
+          "x": 288,
+          "y": 0,
+          "w": 96,
+          "h": 96
+        },
+        {
+          "index": 4,
+          "name": "landing_pads_04",
+          "x": 384,
+          "y": 0,
+          "w": 96,
+          "h": 96
+        },
+        {
+          "index": 5,
+          "name": "landing_pads_05",
+          "x": 480,
+          "y": 0,
+          "w": 96,
+          "h": 96
+        }
+      ]
+    },
+    "walls_and_gates": {
+      "cell_size": [
+        112,
+        96
+      ],
+      "frames": [
+        {
+          "index": 0,
+          "name": "walls_and_gates_00",
+          "x": 0,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 1,
+          "name": "walls_and_gates_01",
+          "x": 112,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 2,
+          "name": "walls_and_gates_02",
+          "x": 224,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 3,
+          "name": "walls_and_gates_03",
+          "x": 336,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 4,
+          "name": "walls_and_gates_04",
+          "x": 448,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 5,
+          "name": "walls_and_gates_05",
+          "x": 560,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 6,
+          "name": "walls_and_gates_06",
+          "x": 672,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        },
+        {
+          "index": 7,
+          "name": "walls_and_gates_07",
+          "x": 784,
+          "y": 0,
+          "w": 112,
+          "h": 96
+        }
+      ]
+    }
+  },
+  "notes": [
+    "Rows are ordered left to right as in generated artwork. Radar poses and shield stages are visual variants, not verified equal-angle rotation frames.",
+    "Sizes chosen to preserve detail and keep uniform cells per strip. Nearest-neighbor resize; no dithering; palette mapping and binary transparency.",
+    "The full atlas retains original generated layout; separate sheets use uniform cells."
+  ]
+}
