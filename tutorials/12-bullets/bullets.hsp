@@ -1,0 +1,35 @@
+#int16
+; Tutorial 12: a field of bullets with objsync.
+;
+; Moving many small objects one at a time costs a lot of bookkeeping. objsync does the whole
+; group in one call: it puts back the background under every object (last first), then draws
+; objects 0..n-1 at the positions found in two arrays. Keep the positions in dim16 arrays
+; (16-bit) or in a #int16 program's dim arrays; objsync reads either.
+screen 0,256,200,248
+cls 4
+sprload 1,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",258,22,10,10,1
+objdef 0,1,48        ; 48 bullet objects, all drawn with sprite 1
+
+dim16 bx,48
+dim16 by,48
+dim16 vy,48
+repeat 48
+  bx(cnt)=8+((cnt*37)\236)
+  by(cnt)=(cnt*53)\180
+  vy(cnt)=2+(cnt\6)
+loop
+
+; a striped background shows that every bullet puts back exactly what was under it
+repeat 12
+  palcolor 1+(cnt\3)
+  boxf 0,cnt*16,255,cnt*16+7
+loop
+
+repeat 40
+  repeat 48                      ; move every bullet down; wrap to the top at the bottom
+    by(cnt)+=vy(cnt)
+    if by(cnt)>188 : by(cnt)-=188
+  loop
+  objsync 0,bx,by,48
+loop
+stop

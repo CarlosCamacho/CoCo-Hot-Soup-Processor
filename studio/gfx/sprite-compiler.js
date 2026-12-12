@@ -102,16 +102,39 @@ export function compileSprite(sprite, { stride, odd = false }) {
 export function compileSaveRestore({ name, height, footprint, stride, exit = 'PULS    Y,U,PC' }) {
   const pairs = footprint >> 1;
   const single = footprint & 1;
-  const make = (suffix, from, to) => {
+  // Small rectangles are copied by straight-line code (no loop counter, offsets instead of auto-increment);
+  // large ones by a loop that keeps the code small.
+  const unroll = height * footprint <= 48;
+  const buffer = height * footprint;
+  const make = (suffix, save) => {
     const label = `${name}_${suffix}`;
-    const lines = [label, `        LDY     #${height}`, `${label}_row`];
+    const lines = [label];
+    if (unroll) {
+      for (let r = 0; r < height; r++) {
+        let k = 0;                                              // byte within the row
+        const move = (reg, width) => {
+          const screen = `${k},X`;
+          const store = buffer <= 127 ? `${r * footprint + k},U` : (width === 2 ? ',U++' : ',U+');
+          lines.push(save ? `        LD${reg}     ${screen}` : `        LD${reg}     ${store}`, save ? `        ST${reg}     ${store}` : `        ST${reg}     ${screen}`);
+          k += width;
+        };
+        for (let n = 0; n < pairs; n++) move('D', 2);
+        if (single) move('A', 1);
+        if (r < height - 1) lines.push(`        LEAX    ${stride},X`);
+      }
+      lines.push(`        ${exit}`, '');
+      return { label, text: lines.join('\n') };
+    }
+    const from = save ? n => (n === 2 ? ',X++' : ',X+') : n => (n === 2 ? ',U++' : ',U+');
+    const to = save ? n => (n === 2 ? ',U++' : ',U+') : n => (n === 2 ? ',X++' : ',X+');
+    lines.push(`        LDY     #${height}`, `${label}_row`);
     for (let k = 0; k < pairs; k++) lines.push(`        LDD     ${from(2)}`, `        STD     ${to(2)}`);
     if (single) lines.push(`        LDA     ${from(1)}`, `        STA     ${to(1)}`);
     lines.push(`        LEAX    ${stride - footprint},X`, '        LEAY    -1,Y', `        BNE     ${label}_row`, `        ${exit}`, '');
     return { label, text: lines.join('\n') };
   };
-  const save = make('sv', n => (n === 2 ? ',X++' : ',X+'), n => (n === 2 ? ',U++' : ',U+'));
-  const restore = make('rs', n => (n === 2 ? ',U++' : ',U+'), n => (n === 2 ? ',X++' : ',X+'));
+  const save = make('sv', true);
+  const restore = make('rs', false);
   const row = pairs * 16 + single * 12 + 5 + 5 + 3;
-  return { save: save.text, restore: restore.text, saveLabel: save.label, restoreLabel: restore.label, cycles: height * row + 3 };
+  return { save: save.text, restore: restore.text, saveLabel: save.label, restoreLabel: restore.label, cycles: height * row + 3, unrolled: unroll };
 }

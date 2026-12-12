@@ -299,7 +299,8 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       const origin = ir.block;
       const block = main.createBlock('fatal');
       ir.setBlock(block);
-      out.text(message + '\r');
+      if (graphics) ir.call(IRType.VOID, graphics.hsp_fatal, []);     // the ROM is paged out: no printing
+      else out.text(message + '\r');
       ir.ret();
       ir.setBlock(origin);
       fatals.set(message, block);
@@ -553,6 +554,26 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         const tile = graphicsAdded.tiles.get(args[0].value);
         if (!tile) bad(`Tile ${args[0].value} has not been defined with 'tileload'.`, args[0]);
         return ir.call(IRType.VOID, tile.ref, args.slice(1).map(arg => narrow(expression(arg))));
+      }
+      case 'objsync': {
+        // objsync group,xs,ys,n: erase the whole group (last first), then draw objects 0..n-1 at (xs(i), ys(i)).
+        if (args.length !== 4) bad("'objsync' takes a group, two array names and a count.", node);
+        if (args[0].type !== 'int') bad("'objsync' needs a constant object group number.", args[0]);
+        const group = graphicsAdded.groups.get(args[0].value);
+        if (!group) bad(`Object group ${args[0].value} has not been defined with 'objdef'.`, args[0]);
+        const [xs, ys] = [args[1], args[2]].map(arg => {
+          const array = arg.type === 'var' ? arrays.get(arg.name) : null;
+          if (!array || array.sizes.length !== 1) bad("'objsync' needs the names of two one-dimensional arrays (dim or dim16).", arg);
+          return array;
+        });
+        if (xs.bits !== ys.bits) bad("'objsync' needs both arrays to have the same element size.", node);
+        if (typeOf(args[3]) !== 'int') bad('Graphics arguments must be integers.', args[3]);
+        const count = narrow(expression(args[3]));
+        const room = Math.min(group.count, xs.sizes[0], ys.sizes[0]);
+        const ok = main.createBlock('sync_ok');
+        ir.condbr(ir.icmp('ule', count, k16(room)), ok, fatal(room === group.count ? 'BAD OBJECT' : 'ARRAY OVERFLOW'));
+        ir.setBlock(ok);
+        return ir.call(IRType.VOID, group.sync, [xs.global, ys.global, count, k16(xs.bits / 8)]);
       }
       case 'objput': case 'objerase': {
         need(node.name === 'objput' ? 4 : 2, node.name === 'objput' ? 4 : 2);

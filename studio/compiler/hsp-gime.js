@@ -316,6 +316,17 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
     ir.ret();
   }
 
+  // hsp_fatal(): a run-time error in a graphics program (array overflow, bad object, division by zero). The ROM is paged
+  // out, so nothing can be printed: the background color and border turn red. In a real build it then stops
+  // (the user presses reset); in a test build (exit 'return') it returns so the screen can be inspected.
+  {
+    const { ir } = declare('hsp_fatal', []);
+    write(ir, 0xffb0, 0x24);
+    write(ir, 0xff9a, 0x24);
+    if (exit === 'reset') ir.asm('\tBRA\t*');
+    ir.ret();
+  }
+
   // hsp_exit(): leave the program. 'reset' hands the machine back through the reset vector
   // (the stock ROM comes back and BASIC restarts); 'return' just returns, for tests.
   {
@@ -486,69 +497,87 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
     const g = group;
     const sp = `hsp_spr_${id}`;
     const L = [];
-    const out = (...lines) => L.push(...lines);
+    const out_ = (...lines) => L.push(...lines);
     let labels = 0;
     const next = () => `hsp_o${g}_L${labels++}`;
     // Map the three window blocks starting at the block in B (if not already).
     const selectBlock = () => {
       const same = next();
-      out('        CMPB    >hsp_gfx_bank', `        BEQ     ${same}`, '        STB     >$FFA4', '        INCB', '        STB     >$FFA5', '        INCB',
+      out_('        CMPB    >hsp_gfx_bank', `        BEQ     ${same}`, '        STB     >$FFA4', '        INCB', '        STB     >$FFA5', '        INCB',
         '        STB     >$FFA6', '        DECB', '        DECB', '        STB     >hsp_gfx_bank', same);
     };
-    out('        SECTION .text', `        EXPORT  hsp_objput_${g}`, `        EXPORT  hsp_objerase_${g}`,
+    out_('        SECTION .text', `        EXPORT  hsp_objput_${g}`, `        EXPORT  hsp_objerase_${g}`, `        EXPORT  hsp_objsync_${g}`,
       '        IMPORT  hsp_gfx_bank', `        IMPORT  ${sp}_even`);
-    if (!evenOnly) out(`        IMPORT  ${sp}_odd`);
-    if (virtual) out('        IMPORT  hsp_gfx_scroll');
+    if (!evenOnly) out_(`        IMPORT  ${sp}_odd`);
+    if (virtual) out_('        IMPORT  hsp_gfx_scroll');
     // hsp_rec_g: A = object index -> U = its record. Clobbers D.
-    out(`hsp_rec_${g}`, '        PSHS    A', `        LDB     #${record & 255}`, '        MUL');
+    out_(`hsp_rec_${g}`, '        PSHS    A', `        LDB     #${record & 255}`, '        MUL');
     if (record > 255) {
-      out('        PSHS    D', '        LDA     2,S', `        LDB     #${record >> 8}`, '        MUL', '        TFR     B,A', '        CLRB', '        ADDD    ,S++');
+      out_('        PSHS    D', '        LDA     2,S', `        LDB     #${record >> 8}`, '        MUL', '        TFR     B,A', '        CLRB', '        ADDD    ,S++');
     }
-    out('        LEAS    1,S', `        LDU     #hsp_obj_${g}`, '        LEAU    D,U', '        RTS');
+    out_('        LEAS    1,S', `        LDU     #hsp_obj_${g}`, '        LEAU    D,U', '        RTS');
     // hsp_oe_g: U = record. Puts back the saved background if the object is drawn.
-    out(`hsp_oe_${g}`, '        TST     ,U', `        BEQ     hsp_oe_${g}_done`, '        CLR     ,U', '        LDD     2,U', '        TFR     A,B',
+    out_(`hsp_oe_${g}`, '        TST     ,U', `        BEQ     hsp_oe_${g}_done`, '        CLR     ,U', '        LDD     2,U', '        TFR     A,B',
       '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        ADDB    #$30');
     selectBlock();
-    out('        LDD     2,U', '        ANDA    #$1F', '        ADDA    #$80', '        TFR     D,X', '        TST     1,U', '        LEAU    4,U');
-    if (evenOnly) out(`        LBRA    hsp_obj${g}_e_rs`);
-    else out(`        LBNE    hsp_obj${g}_o_rs`, `        LBRA    hsp_obj${g}_e_rs`);
-    out(`hsp_oe_${g}_done`, '        RTS');
+    out_('        LDD     2,U', '        ANDA    #$1F', '        ADDA    #$80', '        TFR     D,X', '        TST     1,U', '        LEAU    4,U');
+    if (evenOnly) out_(`        LBRA    hsp_obj${g}_e_rs`);
+    else out_(`        LBNE    hsp_obj${g}_o_rs`, `        LBRA    hsp_obj${g}_e_rs`);
+    out_(`hsp_oe_${g}_done`, '        RTS');
     // hsp_objerase_g(i)
-    out(`hsp_objerase_${g}`, '        PSHS    U,Y', '        LDA     7,S', `        LBSR    hsp_rec_${g}`, `        LBSR    hsp_oe_${g}`, '        PULS    Y,U,PC');
-    // hsp_objput_g(i, x, y)
-    const skip = `hsp_objput_${g}_skip`;
-    out(`hsp_objput_${g}`, '        PSHS    U,Y', '        LDA     7,S', `        LBSR    hsp_rec_${g}`, '        PSHS    U', `        LBSR    hsp_oe_${g}`, '        LDU     ,S',
-      '        LDD     10,S', `        CMPD    #${width - sw}`, `        LBHI    ${skip}`,        // unsigned: a negative x is large
-      '        LDD     12,S', `        CMPD    #${height - sh}`, `        LBHI    ${skip}`);
-    out('        LDD     12,S');
-    if (virtual) out('        ADDD    >hsp_gfx_scroll');
+    out_(`hsp_objerase_${g}`, '        PSHS    U,Y', '        LDA     7,S', `        LBSR    hsp_rec_${g}`, `        LBSR    hsp_oe_${g}`, '        PULS    Y,U,PC');
+    // hsp_pc_g: draw the object whose (already erased) record is U at x = X, y = D. Skips quietly if the sprite does
+    // not fit on the screen. Clobbers everything.
+    const exitLabel = `hsp_pc_${g}_out`;
+    out_(`hsp_pc_${g}`, `        CMPX    #${width - sw}`, `        LBHI    ${exitLabel}`, `        CMPD    #${height - sh}`, `        LBHI    ${exitLabel}`);
+    if (virtual) out_('        ADDD    >hsp_gfx_scroll');
     const rowLow = next();
-    out('        PSHS    A', '        TFR     B,A', `        LDB     #${pitch}`, '        MUL', '        TST     ,S', `        BEQ     ${rowLow}`, `        ADDA    #${pitch}`, rowLow,
-      '        LEAS    1,S', '        PSHS    D', '        LDD     12,S', '        LSRA', '        RORB', '        ADDD    ,S++',
+    out_('        PSHS    X', '        PSHS    A', '        TFR     B,A', `        LDB     #${pitch}`, '        MUL', '        TST     ,S', `        BEQ     ${rowLow}`, `        ADDA    #${pitch}`, rowLow,
+      '        LEAS    1,S', '        PSHS    D', '        LDD     2,S', '        LSRA', '        RORB', '        ADDD    ,S++',
       '        STD     2,U', '        TFR     A,B', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        ADDB    #$30');
     selectBlock();
-    out('        LDD     2,U', '        ANDA    #$1F', '        ADDA    #$80', '        TFR     D,X');
-    if (evenOnly) out('        CLR     1,U');
-    else out('        LDA     11,S', '        ANDA    #1', '        STA     1,U');
-    out('        PSHS    X', '        LEAU    4,U');
+    out_('        LDD     2,U', '        ANDA    #$1F', '        ADDA    #$80', '        TFR     D,X');
+    if (evenOnly) out_('        CLR     1,U');
+    else out_('        LDA     1,S', '        ANDA    #1', '        STA     1,U');
+    out_('        LDA     #1', '        STA     ,U', '        LEAS    2,S', '        PSHS    X', '        LEAU    4,U');
     if (evenOnly) {
-      out(`        JSR     hsp_obj${g}_e_sv`, '        PULS    X', `        JSR     ${sp}_even`);
+      out_(`        JSR     hsp_obj${g}_e_sv`, '        PULS    X', `        JSR     ${sp}_even`);
     } else {
       const odd = next(), done = next();
-      out('        TST     -3,U', `        BNE     ${odd}`, `        JSR     hsp_obj${g}_e_sv`, '        PULS    X', `        JSR     ${sp}_even`, `        BRA     ${done}`,
+      out_('        TST     -3,U', `        BNE     ${odd}`, `        JSR     hsp_obj${g}_e_sv`, '        PULS    X', `        JSR     ${sp}_even`, `        BRA     ${done}`,
         odd, `        JSR     hsp_obj${g}_o_sv`, '        PULS    X', `        JSR     ${sp}_odd`, done);
     }
-    out('        LDU     ,S', '        LDA     #1', '        STA     ,U', skip, '        LEAS    2,S', '        PULS    Y,U,PC');
+    out_(exitLabel, '        RTS');
+    // hsp_objput_g(i, x, y)
+    out_(`hsp_objput_${g}`, '        PSHS    U,Y', '        LDA     7,S', `        LBSR    hsp_rec_${g}`, '        PSHS    U', `        LBSR    hsp_oe_${g}`,
+      '        LDU     ,S', '        LDX     10,S', '        LDD     12,S', `        LBSR    hsp_pc_${g}`, '        LEAS    2,S', '        PULS    Y,U,PC');
+    // hsp_objsync_g(xs, ys, n, step): erase every object (last first), then draw objects 0..n-1 at (xs[i], ys[i]).
+    // xs and ys point at arrays of 16-bit (step 2) or 32-bit (step 4, big-endian: the low word is at +2) elements.
+    const loopE = `hsp_objsync_${g}_erase`, loopD = `hsp_objsync_${g}_draw`, done = `hsp_objsync_${g}_done`;
+    out_(`hsp_objsync_${g}`, '        PSHS    U,Y', '        LEAS    -4,S',
+      `        LDU     #hsp_obj_${g}+${(count - 1) * record}`, '        STU     ,S', `        LDD     #${count}`, '        STD     2,S',
+      loopE, '        LDU     ,S', `        LBSR    hsp_oe_${g}`, '        LDD     ,S', `        SUBD    #${record}`, '        STD     ,S',
+      '        LDD     2,S', '        SUBD    #1', '        STD     2,S', `        BNE     ${loopE}`,
+      '        LDD     16,S', '        SUBD    #2', '        PSHS    D', '        ADDD    12,S', '        STD     12,S', '        LDD     ,S++', '        ADDD    12,S', '        STD     12,S',
+      `        LDD     #hsp_obj_${g}`, '        STD     ,S', '        LDD     14,S', '        STD     2,S',
+      loopD, '        LDD     2,S', `        LBEQ    ${done}`,
+      '        LDX     12,S', '        LDD     ,X', '        PSHS    D', '        LDX     12,S', '        LDX     ,X', '        PULS    D',
+      '        LDU     ,S', `        LBSR    hsp_pc_${g}`,
+      '        LDD     ,S', `        ADDD    #${record}`, '        STD     ,S',
+      '        LDD     10,S', '        ADDD    16,S', '        STD     10,S', '        LDD     12,S', '        ADDD    16,S', '        STD     12,S',
+      '        LDD     2,S', '        SUBD    #1', '        STD     2,S', `        BRA     ${loopD}`,
+      done, '        LEAS    4,S', '        PULS    Y,U,PC');
     for (const [kind, foot] of [['e', evenFoot], ['o', oddFoot]]) {
       if (kind === 'o' && evenOnly) continue;
       const c = compileSaveRestore({ name: `hsp_obj${g}_${kind}`, height: sh, footprint: foot, stride: pitch, exit: 'RTS' });
-      out(c.save, c.restore);
+      out_(c.save, c.restore);
     }
-    out('        SECTION .bss', `hsp_obj_${g}`, `        RMB     ${count * record}`);
+    out_('        SECTION .bss', `hsp_obj_${g}`, `        RMB     ${count * record}`);
     objects.push({ name: `hsp_obj_${g}.asm`, text: L.join('\n') + '\n' });
     refs[`hsp_objput_${g}`] = module.addGlobal(new GlobalValue(`hsp_objput_${g}`, { isFunction: true }));
     refs[`hsp_objerase_${g}`] = module.addGlobal(new GlobalValue(`hsp_objerase_${g}`, { isFunction: true }));
-    groups.set(g, { count, record, put: refs[`hsp_objput_${g}`], erase: refs[`hsp_objerase_${g}`] });
+    refs[`hsp_objsync_${g}`] = module.addGlobal(new GlobalValue(`hsp_objsync_${g}`, { isFunction: true }));
+    groups.set(g, { count, record, put: refs[`hsp_objput_${g}`], erase: refs[`hsp_objerase_${g}`], sync: refs[`hsp_objsync_${g}`] });
     return groups.get(g);
   }
 
