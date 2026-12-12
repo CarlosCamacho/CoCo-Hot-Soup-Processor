@@ -1,0 +1,33 @@
+#int16
+; Tutorial 9: hardware scrolling and a moving sprite.
+;
+; The 5th number of 'screen' turns the bitmap into a circular buffer taller than the screen:
+; screen 0,320,200,208 keeps 208+200 rows. Rows 208.. are a mirror of rows 0.., so any 200
+; consecutive rows starting at the "scroll row" make a complete picture. 'scroll n' picks the
+; first row. It only changes the video start address, so it costs almost nothing.
+screen 0,320,200,208
+cls 4
+
+sprload 1,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56
+
+; objdef group,sprite,count makes movable objects. Each remembers the background under it,
+; so objput can erase it from the old place and draw it in the new one. One group here, one ship.
+objdef 0,1,1
+
+; Terrain: bands of 16 rows in four colors. The row number decides the color, so a row looks the
+; same whenever it is drawn. boxf and pset write the mirror copy for you.
+repeat 200
+  palcolor 2+((cnt/16)\4)
+  boxf 0,cnt,319,cnt
+loop
+
+; Each frame: scroll up two rows, draw the two rows that just came into view at the bottom,
+; then move the ship. Rows drawn at the bottom of the screen are the new ones.
+repeat 20
+  f=cnt+1
+  scroll f*2
+  palcolor 2+(((198+f*2)/16)\4)
+  boxf 0,198,319,199
+  objput 0,0,136,140-f*3
+loop
+stop

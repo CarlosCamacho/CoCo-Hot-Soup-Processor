@@ -100,28 +100,36 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   // The first 'screen' fixes the bitmap size for the whole program; graphics code is
   // generated for exactly that size. Programs that use a screen cannot also use mes yet.
   let graphics = null;
+  let graphicsAdded = null;
   let sprites = () => new Map();
   let assemblyObjects = [];
   let screenNode = null;
   let usesMes = null;
   const spriteNodes = [];
+  const objectNodes = [];
   const findScreen = value => {
     if (Array.isArray(value)) value.forEach(findScreen);
     else if (value && typeof value === 'object') {
       if (value.type === 'gfx' && value.name === 'screen') {
-        const [id, w, h] = value.args;
+        const [id, w, h, v] = value.args;
         const constant = arg => arg && arg.type === 'int';
-        if (!constant(w) || !constant(h) || (id && !constant(id))) throw new CompileError("'screen' needs constant id, width and height.", value.token);
+        if (value.args.length > 4) throw new CompileError("'screen' takes id, width, height and an optional buffer height.", value.token);
+        if (!constant(w) || !constant(h) || (id && !constant(id)) || (v && !constant(v))) throw new CompileError("'screen' needs constant id, width, height and buffer height.", value.token);
         if (id.value !== 0) throw new CompileError("Only screen 0 is supported.", value.token);
         if (!screenSizes.some(([sw, sh]) => sw === w.value && sh === h.value)) {
           throw new CompileError(`Screen size ${w.value}x${h.value} is not supported; use 256 or 320 wide by 200 or 225 high.`, value.token);
         }
-        if (screenNode && (screenNode.args[1].value !== w.value || screenNode.args[2].value !== h.value)) {
+        if (v && (v.value < h.value || (v.value + h.value) * (w.value / 2) > 65536)) {
+          const room = Math.floor(65536 / (w.value / 2)) - h.value;
+          throw new CompileError(`The scrolling buffer must be at least ${h.value} rows and fit in 64K with the ${h.value}-row screen mirrored: ${w.value}x${h.value} allows ${h.value} to ${room} rows${room < h.value ? ' (none: use a shorter or narrower screen)' : ''}.`, value.token);
+        }
+        if (screenNode && (screenNode.args[1].value !== w.value || screenNode.args[2].value !== h.value || (screenNode.args[3]?.value ?? 0) !== (v?.value ?? 0))) {
           throw new CompileError('A program can use one screen size only.', value.token);
         }
         screenNode ??= value;
       }
       if (value.type === 'gfx' && value.name === 'sprload') spriteNodes.push(value);
+      if (value.type === 'gfx' && value.name === 'objdef') objectNodes.push(value);
       if (value.type === 'mes') usesMes ??= value;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') findScreen(child);
     }
@@ -129,11 +137,13 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   findScreen(program);
   if (screenNode && usesMes) throw new CompileError("'mes' cannot be used together with 'screen' yet (no graphics text).", usesMes.token);
   if (screenNode) {
-    const added = addGraphics(module, { width: screenNode.args[1].value, height: screenNode.args[2].value, exit });
+    const added = addGraphics(module, { width: screenNode.args[1].value, height: screenNode.args[2].value, virtual: screenNode.args[3]?.value ?? 0, exit });
     graphics = added.refs;
+    graphicsAdded = added;
     sprites = () => added.sprites;
     assemblyObjects = added.objects;
     for (const node of spriteNodes) loadSprite(node, added);
+    for (const node of objectNodes) defineObjects(node, added);
   }
   let inSubroutine = false;
   let nesting = 0;
@@ -451,6 +461,14 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     } catch (error) { throw new CompileError(error.message, node.token); }
   }
 
+  // objdef group,sprite,count: `count` save-under objects that draw `sprite` (see hsp-gime.js defineObjects).
+  function defineObjects(node, added) {
+    if (node.args.length !== 3 || node.args.some(arg => arg.type !== 'int')) throw new CompileError("'objdef' takes three constant numbers: group, sprite and count.", node.token);
+    const [group, id, count] = node.args.map(arg => arg.value);
+    if (group < 0 || group > 15) throw new CompileError('Object groups are numbered 0 to 15.', node.token);
+    try { added.defineObjects({ group, id, count }); } catch (error) { throw new CompileError(error.message, node.token); }
+  }
+
   // Graphics commands. Arguments that become pixel coordinates are narrowed to 16 bits.
   function graphic(node) {
     if (!graphics) bad(`'${node.name}' needs a 'screen' command first.`, node);
@@ -463,7 +481,24 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     };
     const call = (name, values) => ir.call(IRType.VOID, graphics[name], values);
     switch (node.name) {
-      case 'screen': need(3, 3); return call('hsp_screen', []);
+      case 'screen': need(3, 4); return call('hsp_screen', []);
+      case 'scroll': {
+        need(1, 1);
+        if (!graphics.hsp_scroll) bad("'scroll' needs a scrolling screen: give 'screen' a buffer height, e.g. screen 0,320,200,208.", node);
+        return call('hsp_scroll', [narrow(expression(args[0]))]);
+      }
+      case 'objdef': return;                                    // built up front
+      case 'objput': case 'objerase': {
+        need(node.name === 'objput' ? 4 : 2, node.name === 'objput' ? 4 : 2);
+        if (args[0].type !== 'int') bad(`'${node.name}' needs a constant object group number.`, args[0]);
+        const group = graphicsAdded.groups.get(args[0].value);
+        if (!group) bad(`Object group ${args[0].value} has not been defined with 'objdef'.`, args[0]);
+        const index = narrow(expression(args[1]));
+        const ok = main.createBlock('obj_ok');
+        ir.condbr(ir.icmp('ult', index, k16(group.count)), ok, fatal('BAD OBJECT'));
+        ir.setBlock(ok);
+        return ir.call(IRType.VOID, node.name === 'objput' ? group.put : group.erase, [index, ...args.slice(2).map(arg => narrow(expression(arg)))]);
+      }
       case 'sprload': return;                                   // compiled up front
       case 'sprput': {
         need(3, 3);

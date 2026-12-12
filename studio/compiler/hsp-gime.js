@@ -10,7 +10,7 @@
 // hardware, and it does not use Core's runtime or its #118 graphics guard because
 // it never calls BASIC or Core's BASIC-hosted graphics runtime. See
 // docs/architecture/GRAPHICS.md for the contract and the open risks.
-import { compileSprite } from '../gfx/sprite-compiler.js';
+import { compileSprite, compileSaveRestore } from '../gfx/sprite-compiler.js';
 import { Argument, GlobalValue, IRBuilder, IRFunction, IRType, Op, constInt } from '../../shared/core/sdk.js';
 
 const I8 = IRType.I8;
@@ -55,9 +55,13 @@ export function nearestColor(r, g, b) {
   return best;
 }
 
-export function addGraphics(module, { width, height, exit = 'reset' }) {
+// `virtual` (V, 0 = none) makes the bitmap a circular scrolling buffer: V+height rows, where rows
+// V..V+height-1 mirror rows 0..height-1, so any `height` consecutive rows starting at the scroll row s (0 <= s < V)
+// are a complete picture and the hardware scroll (just the video start address) is free.
+export function addGraphics(module, { width, height, virtual = 0, exit = 'reset' }) {
   const pitch = width / 2;
-  const total = pitch * height;
+  const rows = virtual ? virtual + height : height;
+  const total = pitch * rows;
   const hres = width === 320 ? 0b111 : 0b110;
   const lines = height === 225 ? 0b11 : 0b01;
   const ff99 = (lines << 5) | (hres << 2) | 0b10;       // 16 colors
@@ -66,6 +70,7 @@ export function addGraphics(module, { width, height, exit = 'reset' }) {
   const global = (name, size) => module.addGlobal(new GlobalValue(name, { size }));   // external: the fill routine imports them
   const cur = global('hsp_gfx_color', 1);               // the drawing color, as a byte of two equal nibbles
   const bank = global('hsp_gfx_bank', 1);               // the block now in the drawing window
+  const scrollRow = module.addGlobal(new GlobalValue('hsp_gfx_scroll', { size: 2 }));   // the buffer row shown at the top of the screen
 
   const declare = (name, types) => {
     const params = types.map((type, index) => new Argument(type, `p${index}`, index));
@@ -100,6 +105,7 @@ export function addGraphics(module, { width, height, exit = 'reset' }) {
     write(ir, 0xffa6, firstBlock + 2);
     ir.store(k8(firstBlock), bank);
     ir.store(k8(0), cur);
+    ir.store(k16(0), scrollRow);
     ir.ret();
   }
 
@@ -118,6 +124,35 @@ export function addGraphics(module, { width, height, exit = 'reset' }) {
     ir.br(done);
     ir.setBlock(done);
   };
+
+  // The buffer row of screen row y, and (with a scrolling buffer) the row that mirrors a buffer row, if it has one:
+  // rows below `height` have a copy `virtual` rows down, rows from `virtual` up have one `virtual` rows up.
+  const bufferRow = (ir, y) => (virtual ? ir.binary(Op.ADD, I16, y, ir.load(I16, scrollRow)) : y);
+  const withMirror = (fn, ir, row, emit) => {
+    if (!virtual) return;
+    const below = fn.createBlock('mirror_down');
+    const check = fn.createBlock('mirror_check');
+    const above = fn.createBlock('mirror_up');
+    const done = fn.createBlock('mirror_done');
+    ir.condbr(ir.icmp('ult', row, k16(height)), below, check);
+    ir.setBlock(below); emit(ir.binary(Op.ADD, I16, row, k16(virtual))); ir.br(done);
+    ir.setBlock(check); ir.condbr(ir.icmp('uge', row, k16(virtual)), above, done);
+    ir.setBlock(above); emit(ir.binary(Op.SUB, I16, row, k16(virtual))); ir.br(done);
+    ir.setBlock(done);
+  };
+
+  // hsp_scroll(n): show buffer rows n.. at the top of the screen (n wraps at the buffer height `virtual`).
+  // The scroll is only the video start address, so it costs two register writes.
+  if (virtual) {
+    const { ir, params: [n] } = declare('hsp_scroll', [I16]);
+    const rem = ir.binary(Op.SREM, I16, n, k16(virtual));       // C-style remainder: negative for negative n
+    const s = ir.binary(Op.ADD, I16, rem, ir.binary(Op.AND, I16, ir.binary(Op.ASHR, I16, rem, k16(15)), k16(virtual)));
+    ir.store(s, scrollRow);
+    const start = ir.binary(Op.ADD, I16, k16(base), ir.binary(Op.MUL, I16, s, k16(pitch / 8)));
+    ir.store(ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, start, k16(8))), at(0xff9d), { volatile: true });
+    ir.store(ir.convert(Op.TRUNC, I8, start), at(0xff9e), { volatile: true });
+    ir.ret();
+  }
 
   // hsp_color(index): choose the drawing color (0-15).
   {
@@ -138,18 +173,11 @@ export function addGraphics(module, { width, height, exit = 'reset' }) {
     ir.ret();
   }
 
-  // hsp_pset(x, y): set one pixel to the drawing color; off-screen points are ignored.
+  // hsp_pset_raw(x, row): set one pixel of buffer row `row` (x already checked); hsp_pset(x, y) is the public
+  // command: it clips to the screen, adds the scroll row and, in a scrolling buffer, writes the mirror row too.
   {
-    const { fn, ir, params: [x, y] } = declare('hsp_pset', [I16, I16]);
-    const draw = fn.createBlock('draw');
-    const skip = fn.createBlock('skip');
-    const inX = ir.icmp('ult', x, k16(width));
-    const checkY = fn.createBlock('check_y');
-    ir.condbr(inX, checkY, skip);
-    ir.setBlock(checkY);
-    ir.condbr(ir.icmp('ult', y, k16(height)), draw, skip);
-    ir.setBlock(draw);
-    const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, y, k16(pitch)), ir.binary(Op.LSHR, I16, x, k16(1)));
+    const { fn, ir, params: [x, row] } = declare('hsp_pset_raw', [I16, I16]);
+    const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, row, k16(pitch)), ir.binary(Op.LSHR, I16, x, k16(1)));
     const block = ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock));
     select(fn, ir, block);
     const address = ir.binary(Op.ADD, PTR, at(windowBase), ir.binary(Op.AND, I16, offset, k16(0x1fff)));
@@ -164,15 +192,29 @@ export function addGraphics(module, { width, height, exit = 'reset' }) {
     ir.setBlock(even);
     ir.store(ir.binary(Op.OR, I8, ir.binary(Op.AND, I8, old, k8(0x0f)), ir.binary(Op.AND, I8, color, k8(0xf0))), address);
     ir.ret();
+  }
+  {
+    const { fn, ir, params: [x, y] } = declare('hsp_pset', [I16, I16]);
+    const draw = fn.createBlock('draw');
+    const skip = fn.createBlock('skip');
+    const checkY = fn.createBlock('check_y');
+    ir.condbr(ir.icmp('ult', x, k16(width)), checkY, skip);
+    ir.setBlock(checkY);
+    ir.condbr(ir.icmp('ult', y, k16(height)), draw, skip);
+    ir.setBlock(draw);
+    const row = bufferRow(ir, y);
+    ir.call(IRType.VOID, refs.hsp_pset_raw, [x, row]);
+    withMirror(fn, ir, row, other => ir.call(IRType.VOID, refs.hsp_pset_raw, [x, other]));
+    ir.ret();
     ir.setBlock(skip);
     ir.ret();
   }
 
-  // hsp_hspan(x1, x2, y): fill pixels x1..x2 (x1 <= x2, already clipped) of row y with the drawing
+  // hsp_hspan_raw(x1, x2, row): fill pixels x1..x2 (x1 <= x2, already clipped) of buffer row `row` with the drawing
   // color. The row's bytes are contiguous and the two-block window covers them, so there is one bank
   // check per span, a nibble read-modify-write at an odd start or an even end, and whole bytes between.
   {
-    const { fn, ir, params: [x1, x2, y] } = declare('hsp_hspan', [I16, I16, I16]);
+    const { fn, ir, params: [x1, x2, y] } = declare('hsp_hspan_raw', [I16, I16, I16]);
     const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, y, k16(pitch)), ir.binary(Op.LSHR, I16, x1, k16(1)));
     select(fn, ir, ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock)));
     const p = ir.alloca(2, 'p');
@@ -212,6 +254,15 @@ export function addGraphics(module, { width, height, exit = 'reset' }) {
     ir.store(ir.binary(Op.OR, I8, ir.binary(Op.AND, I8, ir.load(I8, ptr()), k8(0x0f)), ir.binary(Op.AND, I8, color, k8(0xf0))), ptr());
     ir.br(end);
     ir.setBlock(end);
+    ir.ret();
+  }
+
+  // hsp_hspan(x1, x2, y): the same for screen row y: adds the scroll row and writes the mirror row too.
+  {
+    const { fn, ir, params: [x1, x2, y] } = declare('hsp_hspan', [I16, I16, I16]);
+    const row = bufferRow(ir, y);
+    ir.call(IRType.VOID, refs.hsp_hspan_raw, [x1, x2, row]);
+    withMirror(fn, ir, row, other => ir.call(IRType.VOID, refs.hsp_hspan_raw, [x1, x2, other]));
     ir.ret();
   }
 
@@ -342,17 +393,109 @@ export function addGraphics(module, { width, height, exit = 'reset' }) {
     chain(ir.icmp('sge', y, k16(0)), fn.createBlock('y_ok'));
     ir.condbr(ir.icmp('sle', ir.binary(Op.ADD, I16, y, k16(sh)), k16(height)), draws, skip);
     ir.setBlock(draws);
-    const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, y, k16(pitch)), ir.binary(Op.LSHR, I16, x, k16(1)));
+    const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, bufferRow(ir, y), k16(pitch)), ir.binary(Op.LSHR, I16, x, k16(1)));
     select(fn, ir, ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock)));
     const address = ir.binary(Op.ADD, PTR, at(windowBase), ir.binary(Op.AND, I16, offset, k16(0x1fff)));
     ir.call(IRType.VOID, draw, [address, evenOnly ? k16(0) : ir.binary(Op.AND, I16, x, k16(1))]);
     ir.ret();
     ir.setBlock(skip);
     ir.ret();
-    sprites.set(id, { ref, width: sw, height: sh, even, odd });
+    sprites.set(id, { ref, draw, width: sw, height: sh, even, odd, evenOnly });
     return sprites.get(id);
   }
 
+
+  // Save-under objects. defineObjects({ group, id, count }) makes `count` movable objects that all draw sprite `id`.
+  // Each has a record in RAM: valid (1), odd (1), buffer offset (2) and the background bytes it covers.
+  // put(i, x, y) restores the old background, saves what is under the new position, then draws the sprite;
+  // erase(i) restores the background. Objects must be erased in the reverse of the order they were drawn if
+  // they overlap, and the scroll must not change between a draw and its erase except through objput.
+  const groups = new Map();
+  function defineObjects({ group, id, count }) {
+    const sprite = sprites.get(id);
+    if (!sprite) throw new Error(`Sprite ${id} has not been defined with 'sprload'.`);
+    if (groups.has(group)) throw new Error(`Object group ${group} is already defined.`);
+    if (count < 1 || count > 255) throw new Error('An object group holds 1 to 255 objects.');
+    const sw = sprite.width, sh = sprite.height;
+    const evenFoot = (sw + 1) >> 1;
+    const oddFoot = sprite.evenOnly ? evenFoot : (sw + 2) >> 1;
+    const record = 4 + Math.max(evenFoot, oddFoot) * sh;
+    if (count * record > 0x1800) throw new Error(`Object group ${group} would take ${count * record} bytes of RAM (limit 6144).`);
+    const name = `hsp_obj_${group}`;
+    const store = module.addGlobal(new GlobalValue(name, { size: count * record }));
+    const parts = [];
+    for (const [kind, foot] of [['e', evenFoot], ['o', oddFoot]]) {
+      if (kind === 'o' && sprite.evenOnly) continue;
+      const c = compileSaveRestore({ name: `hsp_obj${group}_${kind}`, height: sh, footprint: foot, stride: pitch });
+      parts.push(c.save, c.restore);
+    }
+    const entry = (label, pick) => [
+      '        SECTION .text', `        EXPORT  ${label}`, label,
+      '        PSHS    U,Y', '        LDX     6,S', '        LDU     8,S',
+      ...(sprite.evenOnly ? [`        LBRA    ${pick('e')}`]
+        : ['        TST     11,S', `        LBEQ    ${pick('e')}`, `        LBRA    ${pick('o')}`]),
+    ];
+    const savePick = k => `hsp_obj${group}_${k}_sv`;
+    const restorePick = k => `hsp_obj${group}_${k}_rs`;
+    const text = [
+      ...entry(`hsp_objsv_${group}`, savePick), '',
+      ...entry(`hsp_objrs_${group}`, restorePick), '', ...parts,
+    ].join('\n');
+    objects.push({ name: `hsp_obj_${group}.asm`, text });
+    const saveFn = module.addGlobal(new GlobalValue(`hsp_objsv_${group}`, { isFunction: true }));
+    const restoreFn = module.addGlobal(new GlobalValue(`hsp_objrs_${group}`, { isFunction: true }));
+    const field = (ir, rec, n) => ir.binary(Op.ADD, PTR, rec, k16(n));
+    const recordOf = (ir, i) => ir.binary(Op.ADD, PTR, store, ir.binary(Op.MUL, I16, i, k16(record)));
+
+    // hsp_objerase_<group>(i)
+    const erase = declare(`hsp_objerase_${group}`, [I16]);
+    {
+      const { fn, ir, params: [i] } = erase;
+      const rec = recordOf(ir, i);
+      const live = fn.createBlock('live');
+      const none = fn.createBlock('none');
+      ir.condbr(ir.icmp('ne', ir.load(I8, rec), k8(0)), live, none);
+      ir.setBlock(live);
+      const offset = ir.load(I16, field(ir, rec, 2));
+      select(fn, ir, ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock)));
+      const address = ir.binary(Op.ADD, PTR, at(windowBase), ir.binary(Op.AND, I16, offset, k16(0x1fff)));
+      ir.call(IRType.VOID, restoreFn, [address, field(ir, rec, 4), ir.convert(Op.ZEXT, I16, ir.load(I8, field(ir, rec, 1)))]);
+      ir.store(k8(0), rec);
+      ir.ret();
+      ir.setBlock(none);
+      ir.ret();
+    }
+    // hsp_objput_<group>(i, x, y)
+    const put = declare(`hsp_objput_${group}`, [I16, I16, I16]);
+    {
+      const { fn, ir, params: [i, x, y] } = put;
+      ir.call(IRType.VOID, refs[`hsp_objerase_${group}`], [i]);
+      const skip = fn.createBlock('skip');
+      const draws = fn.createBlock('draws');
+      const chain = (cond, next) => { ir.condbr(cond, next, skip); ir.setBlock(next); };
+      chain(ir.icmp('sge', x, k16(0)), fn.createBlock('x_ok'));
+      chain(ir.icmp('sle', ir.binary(Op.ADD, I16, x, k16(sw)), k16(width)), fn.createBlock('x_fits'));
+      chain(ir.icmp('sge', y, k16(0)), fn.createBlock('y_ok'));
+      ir.condbr(ir.icmp('sle', ir.binary(Op.ADD, I16, y, k16(sh)), k16(height)), draws, skip);
+      ir.setBlock(draws);
+      const rec = recordOf(ir, i);
+      const odd = sprite.evenOnly ? k16(0) : ir.binary(Op.AND, I16, x, k16(1));
+      const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, bufferRow(ir, y), k16(pitch)), ir.binary(Op.LSHR, I16, x, k16(1)));
+      select(fn, ir, ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock)));
+      const address = ir.binary(Op.ADD, PTR, at(windowBase), ir.binary(Op.AND, I16, offset, k16(0x1fff)));
+      ir.call(IRType.VOID, saveFn, [address, field(ir, rec, 4), odd]);
+      ir.call(IRType.VOID, sprite.draw, [address, odd]);
+      ir.store(k8(1), rec);
+      ir.store(ir.convert(Op.TRUNC, I8, odd), field(ir, rec, 1));
+      ir.store(offset, field(ir, rec, 2));
+      ir.ret();
+      ir.setBlock(skip);
+      ir.ret();
+    }
+    groups.set(group, { count, record, put: refs[`hsp_objput_${group}`], erase: refs[`hsp_objerase_${group}`] });
+    return groups.get(group);
+  }
+
   objects.push({ name: 'hsp_cls_blast.asm', text: blast.join('\n') + '\n' });   // sprites defined later append to the same list
-  return { refs, sprites, defineSprite, geometry: { width, height, pitch, total }, objects };
+  return { refs, sprites, groups, defineSprite, defineObjects, geometry: { width, height, pitch, total }, objects };
 }

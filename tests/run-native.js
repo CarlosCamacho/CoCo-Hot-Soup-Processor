@@ -79,6 +79,21 @@ export function readScreen(machine) {
   return { width: w, height, pixels, palette, colors: (ff99 & 3) === 2 ? 16 : null };
 }
 
+// The whole bitmap buffer (not just the visible part): `rows` rows of `width` pixels from physical $60000,
+// where the compiler keeps it. For scrolling buffers, whose rows below the screen height are the mirror copy.
+export function readBuffer(machine, width, rows) {
+  const pitch = width / 2;
+  const pixels = new Uint8Array(width * rows);
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < width; x += 2) {
+      const byte = machine.mmu.readPhys(0x30 * 0x2000 + y * pitch + (x >> 1));
+      pixels[y * width + x] = byte >> 4;
+      pixels[y * width + x + 1] = byte & 15;
+    }
+  }
+  return pixels;
+}
+
 // A PNG of the screen, for looking at (no dependencies).
 export async function screenPng(screen, scale = 1) {
   const { deflateSync } = await import('node:zlib');

@@ -44,6 +44,17 @@ Core has a stronger generator (`src/gfx/spritec.js`, from DynoSprite) with a reg
 
 **Not built yet:** erase/save-under or any way to move sprites without a full redraw; sprite clipping at the screen edge; sprite code in banked memory; double buffering (see Memory); hardware scrolling; vertical-blank timing. The first four decide whether a dense scrolling shooter fits in 128K, and need a design decision before more code.
 
+## Scrolling buffer and save-under objects
+
+`screen 0,W,H,V` allocates V+H rows (V >= H, (V+H) x pitch <= 65,536). Screen row y is buffer row s+y, where s is the scroll
+row (0 <= s < V); `scroll n` stores n mod V and writes the video start address ($FF9D/$FF9E = $C000 + s x pitch/8). Rows V..V+H-1
+mirror rows 0..H-1, so any H rows from s are a full picture. `pset`, `boxf` and `cls` write both copies of a row (rows H..V-1 have
+no partner); `sprput` and objects write one copy. Objects (`objdef`, `objput`, `objerase`) keep a record per object (valid, odd,
+buffer offset, saved bytes of the sprite's byte footprint) and restore by stored offset, so they survive scroll changes.
+Terrain must be written to rows that no object covers (rows scrolling in). Not modeled: when the new start address takes
+effect on hardware (assumed next frame), and tearing/flicker while the beam passes an object being erased and redrawn.
+Costs are in tutorial 09. A 320-wide screen cannot scroll at 225 lines (V+H would exceed 64K); use 320x200 or 256 wide.
+
 ## Tests
 
 `tests/gime.test.js` (and `tests/sprites.test.js` for sprites and the GIF reader) decodes the screen from physical RAM and the GIME registers (`tests/run-native.js: readScreen`), independently of the compiler's address arithmetic, and compares it with a separate reference rasterizer for random `cls`/`palcolor`/`pset`/`boxf` programs at all four sizes, including off-screen clipping and boxes straddling bank boundaries.

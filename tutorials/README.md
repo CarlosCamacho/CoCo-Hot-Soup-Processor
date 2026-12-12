@@ -24,5 +24,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 06 | `06-fast-numbers` | `#int16`, 16-bit wrap-around |
 | 07 | `07-first-pixels` | `screen`, `cls`, `palcolor`, `pset`, `boxf` (320x225 16-color) |
 | 08 | `08-sprites` | `sprload`, `sprput`, transparency, even-only sprites |
+| 09 | `09-scrolling` | `screen` buffer height, `scroll`, `objdef`/`objput`/`objerase` |
 
-Planned next (each waits on a compiler feature): page flip, scrolling terrain, reading the joystick, bullets, enemy waves, bosses, sound, and finally the whole game, built up one piece at a time.
+Planned next (each waits on a compiler feature): terrain tiles, reading the joystick, bullets, enemy waves, bosses, sound, and finally the whole game, built up one piece at a time.

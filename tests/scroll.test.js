@@ -1,0 +1,172 @@
+// Hardware vertical scroll and save-under objects on a scrolling buffer (screen 0,W,H,V). The reference model
+// below is written from the documented behavior, not from the compiler's address arithmetic: a V+H row buffer whose
+// rows V.. mirror rows 0.. for pset/boxf, screen row y at buffer row s+y, objects that save and restore the bytes
+// under their footprint. UNQUALIFIED against hardware: the scroll takes effect at the next frame there.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildHsp } from '../studio/compiler/hsp-build.js';
+import { loadMachine, runGraphics, readBuffer } from './run-native.js';
+import { writeGif } from './gif-writer.js';
+
+const emu = await loadMachine();
+const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a checkout at the pinned commit';
+const random = seed => { let s = seed; return n => { s = (s * 1103515245 + 12345) & 0x7fffffff; return (s >> 8) % n; }; };
+const n = v => (v < 0 ? `0-${-v}` : String(v));
+const shades = [6, 5, 4, 2, 0];
+
+class Model {
+  constructor(W, H, V, sprites) {
+    Object.assign(this, { W, H, V, sprites });
+    this.pitch = W / 2;
+    this.buf = new Uint8Array(W * (V + H));
+    this.s = 0; this.color = 0; this.objects = new Map();
+  }
+  partner(row) { return row < this.H ? row + this.V : row >= this.V ? row - this.V : null; }
+  put(x, row, v) { this.buf[row * this.W + x] = v; }
+  cls(mode) { this.buf.fill(shades[mode]); this.color = 0; }
+  pset(x, y) {
+    if (x < 0 || x >= this.W || y < 0 || y >= this.H) return;
+    const row = y + this.s;
+    this.put(x, row, this.color);
+    const other = this.partner(row);
+    if (other !== null) this.put(x, other, this.color);
+  }
+  boxf(x1, y1, x2, y2) {
+    const [a, b] = [Math.max(0, Math.min(x1, x2)), Math.min(this.W - 1, Math.max(x1, x2))];
+    const [c, d] = [Math.max(0, Math.min(y1, y2)), Math.min(this.H - 1, Math.max(y1, y2))];
+    for (let y = c; y <= d; y++) {
+      for (let x = a; x <= b; x++) {
+        const row = y + this.s;
+        this.put(x, row, this.color);
+        const other = this.partner(row);
+        if (other !== null) this.put(x, other, this.color);
+      }
+    }
+  }
+  scroll(v) { this.s = ((v % this.V) + this.V) % this.V; }
+  fits(sp, x, y) { return x >= 0 && y >= 0 && x + sp.w <= this.W && y + sp.h <= this.H; }
+  draw(sp, x, row) {
+    for (let r = 0; r < sp.h; r++) for (let c = 0; c < sp.w; c++) if (sp.pixels[r * sp.w + c]) this.put(x + c, row + r, sp.pixels[r * sp.w + c]);
+  }
+  sprput(id, x, y) { const sp = this.sprites[id]; if (this.fits(sp, x, y)) this.draw(sp, x, y + this.s); }
+  objerase(g, i) {
+    const o = this.objects.get(`${g}.${i}`);
+    if (!o) return;
+    this.objects.delete(`${g}.${i}`);
+    for (let r = 0; r < o.sp.h; r++) for (let k = 0; k < o.foot * 2; k++) this.put(o.x0 + k, o.row + r, o.saved[r * o.foot * 2 + k]);
+  }
+  objput(g, i, x, y, id) {
+    this.objerase(g, i);
+    const sp = this.sprites[id];
+    if (!this.fits(sp, x, y)) return;
+    const row = y + this.s;
+    const foot = (x & 1) ? (sp.w + 2) >> 1 : (sp.w + 1) >> 1;
+    const x0 = 2 * (x >> 1);
+    const saved = new Uint8Array(sp.h * foot * 2);
+    for (let r = 0; r < sp.h; r++) for (let k = 0; k < foot * 2; k++) saved[r * foot * 2 + k] = this.buf[(row + r) * this.W + x0 + k];
+    this.draw(sp, x, row);
+    this.objects.set(`${g}.${i}`, { sp, foot, x0, row, saved });
+  }
+}
+
+const configs = [[320, 200, 208], [320, 200, 200], [256, 200, 250], [256, 225, 260]];
+for (const [W, H, V] of configs) {
+  test(`random scrolling, drawing and objects on ${W}x${H} with a ${V}-row buffer match the reference`, { skip }, () => {
+    const rand = random(777 + W + H + V);
+    const assets = new Map();
+    const sprites = {};
+    const lines = ['#int16', `screen 0,${W},${H},${V}`, 'cls 4'];
+    for (let id = 1; id <= 2; id++) {
+      const w = 5 + rand(26), h = 4 + rand(26);
+      const pixels = Uint8Array.from({ length: w * h }, () => (rand(100) < 30 ? 0 : 1 + rand(15)));
+      assets.set(`s${id}.gif`, writeGif(w, h, pixels, [[255, 0, 255]]));
+      sprites[id] = { w, h, pixels };
+      lines.push(`sprload ${id},"s${id}.gif",0,0,${w},${h}`);
+    }
+    lines.push('objdef 0,1,3', 'objdef 1,2,4');
+    const model = new Model(W, H, V, sprites);
+    model.cls(4);
+    let objs = 0, scrolls = 0;
+    for (let step = 0; step < 90; step++) {
+      const pick = rand(100);
+      if (pick < 22) {
+        const color = 1 + rand(15), x = rand(W + 20) - 10, y = rand(H + 20) - 10, w = rand(70), h = rand(40);
+        lines.push(`palcolor ${color}`, `boxf ${n(x)},${n(y)},${n(x + w)},${n(y + h)}`);
+        model.color = color; model.boxf(x, y, x + w, y + h);
+      } else if (pick < 28) {
+        const color = 1 + rand(15), x = rand(W + 10) - 5, y = rand(H + 10) - 5;
+        lines.push(`palcolor ${color}`, `pset ${n(x)},${n(y)}`);
+        model.color = color; model.pset(x, y);
+      } else if (pick < 48) {
+        const v = rand(3 * V) - V;
+        lines.push(`scroll ${n(v)}`); model.scroll(v); scrolls++;
+      } else if (pick < 78) {
+        const g = rand(2), i = rand(g ? 4 : 3), id = g + 1;
+        const x = rand(W - sprites[id].w + 8) - 4, y = rand(H - sprites[id].h + 8) - 4;
+        lines.push(`objput ${g},${i},${n(x)},${n(y)}`); model.objput(g, i, x, y, id); objs++;
+      } else if (pick < 90) {
+        const g = rand(2), i = rand(g ? 4 : 3);
+        lines.push(`objerase ${g},${i}`); model.objerase(g, i);
+      } else {
+        const id = 1 + rand(2), x = rand(W - sprites[id].w + 8) - 4, y = rand(H - sprites[id].h + 8) - 4;
+        lines.push(`sprput ${id},${n(x)},${n(y)}`); model.sprput(id, x, y);
+      }
+    }
+    const r = buildHsp(lines.join('\n') + '\n', { exit: 'return', readAsset: name => assets.get(name) });
+    assert.ok(r.ok, JSON.stringify(r.diagnostics));
+    const g = runGraphics(emu, r.linked);
+    const buffer = readBuffer(g.machine, W, V + H);
+    let wrong = 0;
+    for (let i = 0; i < buffer.length; i++) if (buffer[i] !== model.buf[i]) wrong++;
+    assert.equal(wrong, 0, `${wrong} buffer pixels differ`);
+    // The visible screen is rows s..s+H-1 of the buffer.
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (g.screen.pixels[y * W + x] !== model.buf[(model.s + y) * W + x]) assert.fail(`screen differs at ${x},${y}`);
+    }
+    assert.ok(objs > 10 && scrolls > 5, `${objs} objects, ${scrolls} scrolls`);
+  });
+}
+
+test('scroll writes the video start address and wraps at the buffer height', { skip }, () => {
+  const check = (v, row) => {
+    const r = buildHsp(`#int16\nscreen 0,320,200,208\nscroll ${n(v)}\n`, { exit: 'return' });
+    assert.ok(r.ok, JSON.stringify(r.diagnostics));
+    const g = runGraphics(emu, r.linked);
+    const address = (g.machine.read8(0xff9d) << 8) | g.machine.read8(0xff9e);
+    assert.equal(address, 0xc000 + row * 20, `scroll ${v}`);
+  };
+  check(0, 0); check(1, 1); check(207, 207); check(208, 0); check(209, 1); check(-1, 207); check(-208, 0); check(-209, 207);
+});
+
+test('an object restores exactly what was under it, and moving it leaves no trail', { skip }, () => {
+  const assets = new Map([['a.gif', writeGif(8, 8, new Uint8Array(64).fill(9), [[255, 0, 255]])]]);
+  const src = '#int16\nscreen 0,320,200,208\nsprload 1,"a.gif",0,0,8,8\nobjdef 0,1,1\ncls 4\npalcolor 5\nboxf 0,0,319,199\n' +
+    'objput 0,0,20,20\nobjput 0,0,30,21\nobjput 0,0,41,22\n';
+  const r = buildHsp(src, { exit: 'return', readAsset: name => assets.get(name) });
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  const g = runGraphics(emu, r.linked);
+  const count = v => g.screen.pixels.filter(p => p === v).length;
+  assert.equal(count(9), 64, 'one object on screen, none left behind');
+  assert.equal(g.screen.pixels[22 * 320 + 41], 9);
+  assert.equal(g.screen.pixels[20 * 320 + 20], 5, 'the old positions show the background again');
+});
+
+test('scrolling diagnostics', () => {
+  const assets = new Map([['a.gif', writeGif(8, 8, new Uint8Array(64).fill(1), [[255, 0, 255]])]]);
+  const rejects = (source, pattern) => {
+    const r = buildHsp(source, { exit: 'return', readAsset: name => assets.get(name) });
+    assert.equal(r.ok, false, source);
+    assert.match(r.diagnostics[0].message, pattern);
+  };
+  rejects('screen 0,320,200\nscroll 1\n', /needs a scrolling screen/);
+  rejects('screen 0,320,200,150\n', /at least 200 rows/);
+  rejects('screen 0,320,200,300\n', /allows 200 to 209 rows/);
+  rejects('screen 0,320,225,300\n', /none: use a shorter or narrower screen/);
+  rejects('screen 0,320,200,208\nscreen 0,320,200,200\n', /one screen size only/);
+  rejects('screen 0,320,200,208\nobjput 0,0,1,1\n', /has not been defined with 'objdef'/);
+  rejects('screen 0,320,200,208\nobjdef 0,1,2\n', /Sprite 1 has not been defined/);
+  rejects('screen 0,320,200,208\nsprload 1,"a.gif",0,0,8,8\nobjdef 0,1,2\nobjdef 0,1,2\n', /already defined/);
+  rejects('screen 0,320,200,208\nsprload 1,"a.gif",0,0,8,8\nobjdef 0,1,300\n', /1 to 255 objects/);
+  rejects('screen 0,320,200,208\nsprload 1,"a.gif",0,0,8,8\nobjdef 16,1,2\n', /numbered 0 to 15/);
+  rejects('screen 0,320,200,208\nsprload 1,"a.gif",0,0,8,8\nobjdef 0,1,2\ng=0\nobjput g,0,1,1\n', /constant object group/);
+});
