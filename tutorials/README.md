@@ -26,5 +26,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 08 | `08-sprites` | `sprload`, `sprput`, transparency, even-only sprites |
 | 09 | `09-scrolling` | `screen` buffer height, `scroll`, `objdef`/`objput`/`objerase` |
 | 10 | `10-keyboard` | `stick`, `getkey`, `cocojoy`, trigger and continuous keys |
+| 11 | `11-terrain` | `tileload`, `tilerow`, scrolling terrain under a ship (256x200) |
 
 Planned next (each waits on a compiler feature): terrain tiles, reading the joystick, bullets, enemy waves, bosses, sound, and finally the whole game, built up one piece at a time.

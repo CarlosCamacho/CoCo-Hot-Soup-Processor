@@ -109,6 +109,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   let usesMes = null;
   const spriteNodes = [];
   const objectNodes = [];
+  const tileNodes = [];
   const findScreen = value => {
     if (Array.isArray(value)) value.forEach(findScreen);
     else if (value && typeof value === 'object') {
@@ -132,6 +133,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       }
       if (value.type === 'gfx' && value.name === 'sprload') spriteNodes.push(value);
       if (value.type === 'gfx' && value.name === 'objdef') objectNodes.push(value);
+      if (value.type === 'gfx' && value.name === 'tileload') tileNodes.push(value);
       if (value.type === 'mes') usesMes ??= value;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') findScreen(child);
     }
@@ -145,6 +147,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     sprites = () => added.sprites;
     assemblyObjects = added.objects;
     for (const node of spriteNodes) loadSprite(node, added);
+    for (const node of tileNodes) loadTile(node, added);
     for (const node of objectNodes) defineObjects(node, added);
   }
   let inSubroutine = false;
@@ -496,6 +499,26 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     ir.store(widen(result), bindTarget(node.target, 'int', node.token).global);
   }
 
+  // tileload id,"file.gif",sx,sy,w,h: crop an opaque tile (even width) out of a GIF at compile time.
+  function loadTile(node, added) {
+    const [id, file, sx, sy, w, h] = node.args;
+    if (node.args.length !== 6) throw new CompileError("'tileload' takes id, \"file.gif\", x, y, width and height.", node.token);
+    if (file.type !== 'str') throw new CompileError("'tileload' needs the GIF file name as a string in quotes.", file.token);
+    for (const arg of [id, sx, sy, w, h]) if (arg.type !== 'int') throw new CompileError("'tileload' needs constant numbers.", arg.token);
+    if (added.tiles.has(id.value)) throw new CompileError(`Tile ${id.value} is already defined.`, node.token);
+    if (!readAsset) throw new CompileError("'tileload' needs a way to read files (build through tools/hsp.js).", node.token);
+    let gif;
+    try { gif = readGif(readAsset(file.value)); } catch (error) { throw new CompileError(`Cannot read '${file.value}': ${error.message}`, file.token); }
+    if (sx.value < 0 || sy.value < 0 || sx.value + w.value > gif.width || sy.value + h.value > gif.height) {
+      throw new CompileError(`The rectangle is outside the ${gif.width}x${gif.height} image.`, node.token);
+    }
+    const pixels = new Uint8Array(w.value * h.value);
+    for (let row = 0; row < h.value; row++) {
+      for (let column = 0; column < w.value; column++) pixels[row * w.value + column] = gif.pixels[(sy.value + row) * gif.width + sx.value + column];
+    }
+    try { added.defineTile({ id: id.value, width: w.value, height: h.value, pixels }); } catch (error) { throw new CompileError(error.message, node.token); }
+  }
+
   // objdef group,sprite,count: `count` save-under objects that draw `sprite` (see hsp-gime.js defineObjects).
   function defineObjects(node, added) {
     if (node.args.length !== 3 || node.args.some(arg => arg.type !== 'int')) throw new CompileError("'objdef' takes three constant numbers: group, sprite and count.", node.token);
@@ -523,6 +546,14 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         return call('hsp_scroll', [narrow(expression(args[0]))]);
       }
       case 'objdef': return;                                    // built up front
+      case 'tileload': return;
+      case 'tilerow': {
+        need(4, 4);
+        if (args[0].type !== 'int') bad("'tilerow' needs a constant tile number.", args[0]);
+        const tile = graphicsAdded.tiles.get(args[0].value);
+        if (!tile) bad(`Tile ${args[0].value} has not been defined with 'tileload'.`, args[0]);
+        return ir.call(IRType.VOID, tile.ref, args.slice(1).map(arg => narrow(expression(arg))));
+      }
       case 'objput': case 'objerase': {
         need(node.name === 'objput' ? 4 : 2, node.name === 'objput' ? 4 : 2);
         if (args[0].type !== 'int') bad(`'${node.name}' needs a constant object group number.`, args[0]);

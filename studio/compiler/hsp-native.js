@@ -9,10 +9,10 @@ import {
 
 // The image loads at $3600 (above PCLEAR 1 and the DOS buffers). CoCo BASIC
 // Studio stops at $4000; HSP strings are fixed buffers and need more room, so
-// this stops at $7000. Run with CLEAR 200,&H35FF so BASIC leaves the image alone.
+// this stops at $7F00 (the drawing window starts at $8000). Run with CLEAR 200,&H35FF so BASIC leaves the image alone.
 // Not yet qualified on hardware; graphics pages will have to move this again.
 export const imageOrigin = 0x3600;
-export const imageLimit = 0x7000;
+export const imageLimit = 0x7f00;
 export const imageBudget = imageLimit - imageOrigin;
 
 export function createConsole(module, ir) {

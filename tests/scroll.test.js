@@ -15,8 +15,8 @@ const n = v => (v < 0 ? `0-${-v}` : String(v));
 const shades = [6, 5, 4, 2, 0];
 
 class Model {
-  constructor(W, H, V, sprites) {
-    Object.assign(this, { W, H, V, sprites });
+  constructor(W, H, V, sprites, tiles = {}) {
+    Object.assign(this, { W, H, V, sprites, tiles });
     this.pitch = W / 2;
     this.buf = new Uint8Array(W * (V + H));
     this.s = 0; this.color = 0; this.objects = new Map();
@@ -47,6 +47,17 @@ class Model {
   fits(sp, x, y) { return x >= 0 && y >= 0 && x + sp.w <= this.W && y + sp.h <= this.H; }
   draw(sp, x, row) {
     for (let r = 0; r < sp.h; r++) for (let c = 0; c < sp.w; c++) if (sp.pixels[r * sp.w + c]) this.put(x + c, row + r, sp.pixels[r * sp.w + c]);
+  }
+  tilerow(id, x, y, r) {
+    const t = this.tiles[id];
+    const xx = x & ~1;
+    if (x < 0 || xx > this.W - t.w || y < 0 || y >= this.H) return;
+    const row = y + this.s;
+    const src = (((r % t.h) + t.h) % t.h) * t.w;
+    const targets = [row];
+    const other = this.partner(row);
+    if (other !== null) targets.push(other);
+    for (const target of targets) for (let c = 0; c < t.w; c++) this.put(xx + c, target, t.pixels[src + c]);
   }
   sprput(id, x, y) { const sp = this.sprites[id]; if (this.fits(sp, x, y)) this.draw(sp, x, y + this.s); }
   objerase(g, i) {
@@ -83,8 +94,15 @@ for (const [W, H, V] of configs) {
       sprites[id] = { w, h, pixels };
       lines.push(`sprload ${id},"s${id}.gif",0,0,${w},${h}`);
     }
+    const tiles = {};
+    for (const [id, w, h] of [[1, 12, 7], [2, 34, 5]]) {
+      const pixels = Uint8Array.from({ length: w * h }, () => rand(16));
+      assets.set(`t${id}.gif`, writeGif(w, h, pixels, [[255, 0, 255]]));
+      tiles[id] = { w, h, pixels };
+      lines.push(`tileload ${id},"t${id}.gif",0,0,${w},${h}`);
+    }
     lines.push('objdef 0,1,3', 'objdef 1,2,4');
-    const model = new Model(W, H, V, sprites);
+    const model = new Model(W, H, V, sprites, tiles);
     model.cls(4);
     let objs = 0, scrolls = 0;
     for (let step = 0; step < 90; step++) {
@@ -100,11 +118,14 @@ for (const [W, H, V] of configs) {
       } else if (pick < 48) {
         const v = rand(3 * V) - V;
         lines.push(`scroll ${n(v)}`); model.scroll(v); scrolls++;
-      } else if (pick < 78) {
+      } else if (pick < 74) {
         const g = rand(2), i = rand(g ? 4 : 3), id = g + 1;
         const x = rand(W - sprites[id].w + 8) - 4, y = rand(H - sprites[id].h + 8) - 4;
         lines.push(`objput ${g},${i},${n(x)},${n(y)}`); model.objput(g, i, x, y, id); objs++;
-      } else if (pick < 90) {
+      } else if (pick < 84) {
+        const id = 1 + rand(2), x = rand(W + 20) - 10, y = rand(H + 20) - 10, r = rand(40) - 12;
+        lines.push(`tilerow ${id},${n(x)},${n(y)},${n(r)}`); model.tilerow(id, x, y, r);
+      } else if (pick < 88) {
         const g = rand(2), i = rand(g ? 4 : 3);
         lines.push(`objerase ${g},${i}`); model.objerase(g, i);
       } else {

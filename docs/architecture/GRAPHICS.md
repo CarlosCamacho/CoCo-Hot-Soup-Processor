@@ -55,6 +55,12 @@ Terrain must be written to rows that no object covers (rows scrolling in). Not m
 effect on hardware (assumed next frame), and tearing/flicker while the beam passes an object being erased and redrawn.
 Costs are in tutorial 09. A 320-wide screen cannot scroll at 225 lines (V+H would exceed 64K); use 320x200 or 256 wide.
 
+## Tiles
+
+`tileload`/`tilerow` (see tutorial 11): a tile is packed opaque rows in the image (width/2 bytes per row). `tilerow id,x,y,r` copies row
+`r mod height` to buffer row `y+s` at even column `x`, and to the mirror row. One IR wrapper and one generated assembly copy
+routine per tile; about 1.24K cycles per 64-wide mirrored row. Planned target screen: 256x200 with V=248 (7 blocks).
+
 ## Tests
 
 `tests/gime.test.js` (and `tests/sprites.test.js` for sprites and the GIF reader) decodes the screen from physical RAM and the GIME registers (`tests/run-native.js: readScreen`), independently of the compiler's address arithmetic, and compares it with a separate reference rasterizer for random `cls`/`palcolor`/`pset`/`boxf` programs at all four sizes, including off-screen clipping and boxes straddling bank boundaries.

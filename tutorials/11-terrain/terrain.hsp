@@ -1,0 +1,43 @@
+#int16
+; Tutorial 11: a scrolling terrain field with a ship over it.
+;
+; screen 0,256,200,248 is the shape this game targets: 256 pixels wide, 200 high, a 248-row
+; scrolling buffer. (256 wide keeps every screen row inside one 8K memory block, and
+; 448 rows of 128 bytes is exactly 7 blocks, leaving the eighth free.)
+screen 0,256,200,248
+cls 4
+
+; tileload id,"file",x,y,w,h cuts an opaque picture out of a GIF. Tiles live in the program, so
+; each 64x64 tile costs 2K of the memory the program has. Width must be even.
+tileload 1,"../../assets/arcade-v11/05_terrain/tiles/00_rocky_surface.gif",0,0,64,64
+tileload 2,"../../assets/arcade-v11/05_terrain/tiles/01_rocky_surface.gif",0,0,64,64
+sprload 1,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56
+objdef 0,1,1
+
+; tilerow id,x,y,r copies row r of the tile to screen row y at column x. r wraps at the tile's
+; height, so any number works and a 64-row tile repeats forever. Each call draws both copies of
+; the row for the scrolling buffer. Here: fill the first screen, one pixel row at a time.
+repeat 200
+  tilerow 1,0,cnt,cnt
+  tilerow 2,64,cnt,cnt
+  tilerow 1,128,cnt,cnt
+  tilerow 2,192,cnt,cnt
+loop
+
+x=104 : y=140
+repeat 40
+  f=cnt+1
+  scroll 0-f                ; the picture moves down one row
+  r=0-f                     ; the row that just appeared at the top is world row -f
+  tilerow 1,0,0,r
+  tilerow 2,64,0,r
+  tilerow 1,128,0,r
+  tilerow 2,192,0,r
+  stick k,15
+  if k&1 : x-=3
+  if k&4 : x+=3
+  if k&2 : y-=3
+  if k&8 : y+=3
+  objput 0,0,x,y
+loop
+stop

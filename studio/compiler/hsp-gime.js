@@ -405,6 +405,67 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
   }
 
 
+  // Tiles: opaque pictures (terrain) that are copied one pixel row at a time. defineTile({ id, width, height, pixels })
+  // keeps the packed rows in the image (width/2 bytes per row) and makes hsp_tilerow_<id>(x, y, r): copy row r of
+  // the tile (r wraps at the tile height) to screen row y at column x (rounded down to even), into both copies of
+  // the row in a scrolling buffer. A strip that does not fit between column 0 and the right edge, or a y off the
+  // screen, is ignored. Transparent pixels are copied like any other (a tile has no see-through color).
+  const tiles = new Map();
+  function defineTile({ id, width: tw, height: th, pixels }) {
+    if (tw < 2 || tw > 128 || tw % 2) throw new Error(`Tile ${id} must be an even width from 2 to 128.`);
+    if (th < 1 || th > 255) throw new Error(`Tile ${id} must be 1 to 255 rows high.`);
+    const bytes = tw / 2;
+    const lines = [];
+    for (let y = 0; y < th; y++) {
+      const row = [];
+      for (let k = 0; k < bytes; k++) row.push(((pixels[y * tw + 2 * k] & 15) << 4) | (pixels[y * tw + 2 * k + 1] & 15));
+      for (let k = 0; k < row.length; k += 16) lines.push(`        FCB     ${row.slice(k, k + 16).map(v => '$' + v.toString(16).padStart(2, '0')).join(',')}`);
+    }
+    const pairs = bytes >> 1;
+    const copy = [];
+    for (let k = 0; k < pairs; k++) copy.push('        LDD     ,X++', '        STD     ,U++');
+    if (bytes & 1) copy.push('        LDA     ,X+', '        STA     ,U+');
+    objects.push({
+      name: `hsp_tile_${id}.asm`,
+      text: ['        SECTION .text', `        EXPORT  hsp_tcopy_${id}`,
+        `hsp_tcopy_${id}`, '        PSHS    U', '        LDU     4,S', '        LDB     7,S', `        LDA     #${bytes}`, '        MUL',
+        `        LDX     #hsp_tile_${id}`, '        LEAX    D,X', ...copy, '        PULS    U,PC',
+        `hsp_tile_${id}`, ...lines, ''].join('\n'),
+    });
+    const copyRef = module.addGlobal(new GlobalValue(`hsp_tcopy_${id}`, { isFunction: true }));
+    const raw = declare(`hsp_tilerow_raw_${id}`, [I16, I16, I16]);
+    {
+      const { fn, ir, params: [x, row, r] } = raw;
+      const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, row, k16(pitch)), ir.binary(Op.LSHR, I16, x, k16(1)));
+      select(fn, ir, ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock)));
+      const address = ir.binary(Op.ADD, PTR, at(windowBase), ir.binary(Op.AND, I16, offset, k16(0x1fff)));
+      ir.call(IRType.VOID, copyRef, [address, r]);
+      ir.ret();
+    }
+    const strip = declare(`hsp_tilerow_${id}`, [I16, I16, I16]);
+    {
+      const { fn, ir, params: [x0, y, r0] } = strip;
+      const skip = fn.createBlock('skip');
+      const go = fn.createBlock('go');
+      const x = ir.binary(Op.AND, I16, x0, k16(0xfffe));
+      const checkY = fn.createBlock('check_y');
+      ir.condbr(ir.icmp('ule', x, k16(width - tw)), checkY, skip);
+      ir.setBlock(checkY);
+      ir.condbr(ir.icmp('ult', y, k16(height)), go, skip);
+      ir.setBlock(go);
+      const rem = ir.binary(Op.SREM, I16, r0, k16(th));
+      const r = ir.binary(Op.ADD, I16, rem, ir.binary(Op.AND, I16, ir.binary(Op.ASHR, I16, rem, k16(15)), k16(th)));
+      const row = bufferRow(ir, y);
+      ir.call(IRType.VOID, refs[`hsp_tilerow_raw_${id}`], [x, row, r]);
+      withMirror(fn, ir, row, other => ir.call(IRType.VOID, refs[`hsp_tilerow_raw_${id}`], [x, other, r]));
+      ir.ret();
+      ir.setBlock(skip);
+      ir.ret();
+    }
+    tiles.set(id, { ref: refs[`hsp_tilerow_${id}`], width: tw, height: th });
+    return tiles.get(id);
+  }
+
   // Save-under objects. defineObjects({ group, id, count }) makes `count` movable objects that all draw sprite `id`.
   // Each has a record in RAM: valid (1), odd (1), buffer offset (2) and the background bytes it covers.
   // put(i, x, y) restores the old background, saves what is under the new position, then draws the sprite;
@@ -492,5 +553,5 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
   }
 
   objects.push({ name: 'hsp_cls_blast.asm', text: blast.join('\n') + '\n' });   // sprites defined later append to the same list
-  return { refs, sprites, groups, defineSprite, defineObjects, geometry: { width, height, pitch, total }, objects };
+  return { refs, sprites, tiles, groups, defineSprite, defineTile, defineObjects, geometry: { width, height, pitch, total }, objects };
 }
