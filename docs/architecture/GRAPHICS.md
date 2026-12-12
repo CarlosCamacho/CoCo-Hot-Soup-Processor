@@ -12,11 +12,11 @@
 4. Palette `$FFB0-$FFBF` from the asset collection's 16 colors (entry 0 black).
 5. `$FF9A-$FF9C` = 0, video start `$FF9D/$FF9E` = `$C000/$00` (physical `$60000`, 8K blocks `$30..`), `$FF9F` = 0.
 6. `$FF99` = `lines<<5 | hres<<2 | 2`: `$7E` 320x225, `$3E` 320x200, `$7A` 256x225, `$3A` 256x200; then `$FF98` = `$80` (graphics).
-7. `$FFA5` = `$30`: the drawing window.
+7. `$FFA4-$FFA6` = `$30-$32`: the drawing window (see Memory).
 
 ## Memory
 
-The screen lives in physical blocks `$30..$34` (320x225 needs 36,000 bytes = 5 blocks). On a 128K CoCo 3 those blocks are the lower half of RAM, which the stock map never shows the CPU, so the program image at `$3600..$7000` and the BASIC stack are not touched. The CPU draws through logical `$A000` (slot 5), moved one block at a time. At 160 bytes per row a row can straddle two blocks; the drawing routines handle that and the tests cross every boundary.
+The screen lives in physical blocks `$30..$34` (320x225 needs 36,000 bytes = 5 blocks). On a 128K CoCo 3 those blocks are the lower half of RAM, which the stock map never shows the CPU, so the program image at `$3600..$7000` and the BASIC stack are not touched. The CPU draws through a 24K window at logical `$8000-$DFFF` (slots 4, 5, 6 show blocks b, b+1, b+2), moved only when the block changes. At 160 bytes per row a row can straddle two blocks, but any 24K stretch is addressable at once, so a row or a whole sprite (up to 96 rows) never needs a bank change in the middle. The window sits above the program image (`$3600-$7000`), so the image must stay below `$8000`. The tests cross every boundary.
 
 **One screen only.** A second page for flipping does not fit alongside the stock CPU map (72,000 bytes against 64K of free blocks). Page flipping needs the CPU's own windows remapped, which means relocating the image. That is the next graphics step.
 
@@ -26,17 +26,27 @@ The screen lives in physical blocks `$30..$34` (320x225 needs 36,000 bytes = 5 b
 
 ## Speed (Core model cycle counts, 320x225)
 
-| Operation | Cycles | At 60 fps |
+| Operation | First version | Now |
 |---|---|---|
-| `cls` | 1,674,184 | 56 frames |
-| `pset` | 278 | |
-| 16x16 `boxf` | 46,547 | 1.5 frames |
+| `cls` | 1,674,184 (56 frames) | 66,174 (2.2 frames): stack-blasting, `hsp_cls_blast` assembly |
+| 16x16 `boxf` | 46,547 | 11,804: one span per row, byte fills |
+| `pset` | 278 | 231 |
+| `sprput` 16x16, 88% opaque | | about 1,200 including about 250 of IR wrapper overhead |
+| `sprput` 48x56 ship, 24% opaque | | about 3,600 |
 
-This path prioritizes being right: it changes banks per access and plots every pixel through `pset`. Fast paths (byte fills, compiled sprites from Core's `src/gfx/spritec.js`, hardware scroll) must reproduce its pixels; the tests here are their regression suite.
+The fast paths reproduce the slow path's pixels exactly; the random reference tests in `tests/gime.test.js` and `tests/sprites.test.js` are the regression suite. A 60 fps frame is about 30,000 cycles.
+
+## Sprites
+
+`sprload id,"file.gif",x,y,w,h[,1]` crops a rectangle from an indexed GIF at build time and `studio/gfx/sprite-compiler.js` turns it into a draw routine: opaque pixels become stores at fixed offsets from X, whole bytes go through D, half-transparent bytes use read-modify-write, and the sprite is compiled for even and odd x (or even only, with the trailing `1`). `sprput id,x,y` clips the whole sprite to the screen (a partly off-screen sprite is skipped), picks the window block and calls the routine through a small assembly wrapper. Sprites are code, so they cost image bytes: about 600 bytes per copy for a 16x16 sprite, 1.5-2.5 KB for a 48x56 ship.
+
+Core has a stronger generator (`src/gfx/spritec.js`, from DynoSprite) with a register search and erase routines, but it is hard-wired to a 256-byte row stride, and it is not part of the pinned SDK projection. This simple generator is the incubator; swapping Core's in later must keep the same pixels, and wants a stride parameter upstream.
+
+**Not built yet:** erase/save-under or any way to move sprites without a full redraw; sprite clipping at the screen edge; sprite code in banked memory; double buffering (see Memory); hardware scrolling; vertical-blank timing. The first four decide whether a dense scrolling shooter fits in 128K, and need a design decision before more code.
 
 ## Tests
 
-`tests/gime.test.js` decodes the screen from physical RAM and the GIME registers (`tests/run-native.js: readScreen`), independently of the compiler's address arithmetic, and compares it with a separate reference rasterizer for random `cls`/`palcolor`/`pset`/`boxf` programs at all four sizes, including off-screen clipping and boxes straddling bank boundaries.
+`tests/gime.test.js` (and `tests/sprites.test.js` for sprites and the GIF reader) decodes the screen from physical RAM and the GIME registers (`tests/run-native.js: readScreen`), independently of the compiler's address arithmetic, and compares it with a separate reference rasterizer for random `cls`/`palcolor`/`pset`/`boxf` programs at all four sizes, including off-screen clipping and boxes straddling bank boundaries.
 
 ## Not verified / open
 

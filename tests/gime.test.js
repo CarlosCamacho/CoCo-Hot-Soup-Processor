@@ -2,6 +2,7 @@
 // screen is decoded from physical RAM and the GIME registers by code that does not share the compiler's
 // address arithmetic. UNQUALIFIED against hardware and XRoar (see docs/architecture/GRAPHICS.md).
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -153,7 +154,7 @@ for (const folder of readdirSync(tutorialRoot).filter(n => /^\d\d-/.test(n)).sor
   if (!existsSync(new URL('expected-screen.txt', dir))) continue;
   const file = readdirSync(dir).find(n => n.endsWith('.hsp'));
   test(`graphics tutorial ${folder}/${file}`, { skip }, async () => {
-    const g = draw(readFileSync(new URL(file, dir), 'utf8'));
+    const g = draw(readFileSync(new URL(file, dir), 'utf8'), { baseDir: fileURLToPath(dir) });
     if (process.env.UPDATE_SCREENS) {
       writeFileSync(new URL('expected-screen.txt', dir), thumbnail(g.screen));
       writeFileSync(new URL('screen.png', dir), await screenPng(g.screen, 2));

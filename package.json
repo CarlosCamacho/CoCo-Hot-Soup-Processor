@@ -6,7 +6,7 @@
   "scripts": {
     "sync-core": "node tools/sync-core.mjs",
     "check-core": "node tools/sync-core.mjs --check",
-    "test": "node --test tests/hsp.test.js tests/gime.test.js",
+    "test": "node --test tests/hsp.test.js tests/gime.test.js tests/sprites.test.js",
     "build": "node tools/hsp.js"
   }
 }

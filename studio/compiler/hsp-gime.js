@@ -10,6 +10,7 @@
 // hardware, and it does not use Core's runtime or its #118 graphics guard because
 // it never calls BASIC or Core's BASIC-hosted graphics runtime. See
 // docs/architecture/GRAPHICS.md for the contract and the open risks.
+import { compileSprite } from '../gfx/sprite-compiler.js';
 import { Argument, GlobalValue, IRBuilder, IRFunction, IRType, Op, constInt } from '../../shared/core/sdk.js';
 
 const I8 = IRType.I8;
@@ -17,11 +18,13 @@ const I16 = IRType.I16;
 const PTR = IRType.PTR;
 const k8 = v => constInt(I8, v);
 const k16 = v => constInt(I16, v);
+const hex = v => `$${v.toString(16).toUpperCase()}`;
 const at = address => constInt(PTR, address);
 
 export const screenSizes = [[256, 200], [256, 225], [320, 200], [320, 225]];
 export const firstBlock = 0x30;          // physical 8K block of the first screen byte ($60000)
-export const window5 = 0xa000;           // logical window used for drawing (slot 5)
+export const windowBase = 0x8000;        // logical window used for drawing: slots 4-6 ($8000-$DFFF), three blocks
+const blastWindow = 0xa000;              // the fill routine uses slot 5 alone
 
 // The asset collection's 16 colors (assets/arcade-v11/inventory.json). Entry 0 is the
 // sprites' transparent key (magenta); on screen it is black.
@@ -60,7 +63,7 @@ export function addGraphics(module, { width, height, exit = 'reset' }) {
   const ff99 = (lines << 5) | (hres << 2) | 0b10;       // 16 colors
   const base = (0x30 * 0x2000) >> 3;                    // $FF9D/$FF9E: physical address / 8
   const refs = {};
-  const global = (name, size) => module.addGlobal(new GlobalValue(name, { size, linkage: 'internal' }));
+  const global = (name, size) => module.addGlobal(new GlobalValue(name, { size }));   // external: the fill routine imports them
   const cur = global('hsp_gfx_color', 1);               // the drawing color, as a byte of two equal nibbles
   const bank = global('hsp_gfx_bank', 1);               // the block now in the drawing window
 
@@ -92,19 +95,25 @@ export function addGraphics(module, { width, height, exit = 'reset' }) {
     write(ir, 0xff9f, 0);
     write(ir, 0xff99, ff99);
     write(ir, 0xff98, 0x80);                          // graphics on
-    write(ir, 0xffa5, firstBlock);
+    write(ir, 0xffa4, firstBlock);
+    write(ir, 0xffa5, firstBlock + 1);
+    write(ir, 0xffa6, firstBlock + 2);
     ir.store(k8(firstBlock), bank);
     ir.store(k8(0), cur);
     ir.ret();
   }
 
-  // Move the drawing window to a physical block (only when it changes).
+  // Point the drawing window at physical block b: logical $8000 shows block b, $A000 block b+1 and
+  // $C000 block b+2, so any 24K stretch of the screen can be addressed without a bank change in the
+  // middle of a row or a sprite. Only written when it changes.
   const select = (fn, ir, block) => {
     const change = fn.createBlock('bank');
     const done = fn.createBlock('banked');
     ir.condbr(ir.icmp('ne', ir.load(I8, bank), block), change, done);
     ir.setBlock(change);
-    ir.store(block, at(0xffa5), { volatile: true });
+    ir.store(block, at(0xffa4), { volatile: true });
+    ir.store(ir.binary(Op.ADD, I8, block, k8(1)), at(0xffa5), { volatile: true });
+    ir.store(ir.binary(Op.ADD, I8, block, k8(2)), at(0xffa6), { volatile: true });
     ir.store(block, bank);
     ir.br(done);
     ir.setBlock(done);
@@ -118,25 +127,13 @@ export function addGraphics(module, { width, height, exit = 'reset' }) {
     ir.ret();
   }
 
-  // hsp_cls(): fill the screen with the drawing color, a word at a time.
+  // hsp_cls(shade): fill the screen with a palette entry. The fill itself is hsp_cls_blast
+  // (assembly, below): stack-blasting, 8 bytes per PSHS.
   {
-    const { fn, ir, params: [shade] } = declare('hsp_cls', [I16]);
-    const offset = ir.alloca(2, 'offset');
+    const { ir, params: [shade] } = declare('hsp_cls', [I16]);
     ir.store(ir.convert(Op.TRUNC, I8, ir.binary(Op.MUL, I16, ir.binary(Op.AND, I16, shade, k16(15)), k16(17))), cur);
-    ir.store(k16(0), offset);
-    const loop = fn.createBlock('fill');
-    const done = fn.createBlock('done');
-    ir.br(loop);
-    ir.setBlock(loop);
-    const here = ir.load(I16, offset);
-    select(fn, ir, ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, here, k16(13))), k8(firstBlock)));
-    const byte = ir.convert(Op.ZEXT, I16, ir.load(I8, cur));
-    const word = ir.binary(Op.OR, I16, ir.binary(Op.SHL, I16, byte, k16(8)), byte);
-    ir.store(word, ir.binary(Op.ADD, PTR, at(window5), ir.binary(Op.AND, I16, here, k16(0x1fff))));
-    const advanced = ir.binary(Op.ADD, I16, here, k16(2));
-    ir.store(advanced, offset);
-    ir.condbr(ir.icmp('ult', advanced, k16(total)), loop, done);
-    ir.setBlock(done);
+    refs.hsp_cls_blast = module.addGlobal(new GlobalValue('hsp_cls_blast', { isFunction: true }));
+    ir.call(IRType.VOID, refs.hsp_cls_blast, []);
     ir.store(k8(0), cur);                             // HSP: cls leaves the drawing color black
     ir.ret();
   }
@@ -155,7 +152,7 @@ export function addGraphics(module, { width, height, exit = 'reset' }) {
     const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, y, k16(pitch)), ir.binary(Op.LSHR, I16, x, k16(1)));
     const block = ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock));
     select(fn, ir, block);
-    const address = ir.binary(Op.ADD, PTR, at(window5), ir.binary(Op.AND, I16, offset, k16(0x1fff)));
+    const address = ir.binary(Op.ADD, PTR, at(windowBase), ir.binary(Op.AND, I16, offset, k16(0x1fff)));
     const old = ir.load(I8, address);
     const color = ir.load(I8, cur);
     const odd = fn.createBlock('odd');
@@ -171,12 +168,56 @@ export function addGraphics(module, { width, height, exit = 'reset' }) {
     ir.ret();
   }
 
-  // hsp_boxf(x1, y1, x2, y2): filled rectangle, both corners inclusive, clipped.
+  // hsp_hspan(x1, x2, y): fill pixels x1..x2 (x1 <= x2, already clipped) of row y with the drawing
+  // color. The row's bytes are contiguous and the two-block window covers them, so there is one bank
+  // check per span, a nibble read-modify-write at an odd start or an even end, and whole bytes between.
+  {
+    const { fn, ir, params: [x1, x2, y] } = declare('hsp_hspan', [I16, I16, I16]);
+    const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, y, k16(pitch)), ir.binary(Op.LSHR, I16, x1, k16(1)));
+    select(fn, ir, ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock)));
+    const p = ir.alloca(2, 'p');
+    const left = ir.alloca(2, 'left');
+    ir.store(ir.binary(Op.ADD, I16, k16(windowBase), ir.binary(Op.AND, I16, offset, k16(0x1fff))), p);
+    ir.store(ir.binary(Op.SUB, I16, ir.binary(Op.ADD, I16, x2, k16(1)), x1), left);   // pixels still to draw
+    const color = ir.load(I8, cur);
+    const ptr = () => ir.convert(Op.INTTOPTR, PTR, ir.load(I16, p));
+    const advance = () => ir.store(ir.binary(Op.ADD, I16, ir.load(I16, p), k16(1)), p);
+    // An odd first pixel is the right nibble of its byte.
+    const oddStart = fn.createBlock('odd_start');
+    const body = fn.createBlock('body');
+    ir.condbr(ir.icmp('ne', ir.binary(Op.AND, I16, x1, k16(1)), k16(0)), oddStart, body);
+    ir.setBlock(oddStart);
+    ir.store(ir.binary(Op.OR, I8, ir.binary(Op.AND, I8, ir.load(I8, ptr()), k8(0xf0)), ir.binary(Op.AND, I8, color, k8(0x0f))), ptr());
+    advance();
+    ir.store(ir.binary(Op.SUB, I16, ir.load(I16, left), k16(1)), left);
+    ir.br(body);
+    ir.setBlock(body);
+    // Whole bytes: two pixels each.
+    const bytes = ir.alloca(2, 'bytes');
+    ir.store(ir.binary(Op.LSHR, I16, ir.load(I16, left), k16(1)), bytes);
+    const fill = fn.createBlock('fill');
+    const filled = fn.createBlock('filled');
+    ir.condbr(ir.icmp('ne', ir.load(I16, bytes), k16(0)), fill, filled);
+    ir.setBlock(fill);
+    ir.store(color, ptr());
+    advance();
+    ir.store(ir.binary(Op.SUB, I16, ir.load(I16, bytes), k16(1)), bytes);
+    ir.condbr(ir.icmp('ne', ir.load(I16, bytes), k16(0)), fill, filled);
+    ir.setBlock(filled);
+    // A leftover pixel is the left nibble of the next byte.
+    const tail = fn.createBlock('tail');
+    const end = fn.createBlock('end');
+    ir.condbr(ir.icmp('ne', ir.binary(Op.AND, I16, ir.load(I16, left), k16(1)), k16(0)), tail, end);
+    ir.setBlock(tail);
+    ir.store(ir.binary(Op.OR, I8, ir.binary(Op.AND, I8, ir.load(I8, ptr()), k8(0x0f)), ir.binary(Op.AND, I8, color, k8(0xf0))), ptr());
+    ir.br(end);
+    ir.setBlock(end);
+    ir.ret();
+  }
+
+  // hsp_boxf(x1, y1, x2, y2): filled rectangle, both corners inclusive, clipped, one span per row.
   {
     const { fn, ir, params: [x1, y1, x2, y2] } = declare('hsp_boxf', [I16, I16, I16, I16]);
-    const px = ir.alloca(2, 'x');
-    const py = ir.alloca(2, 'y');
-    // Order the corners, then clip to the screen with signed compares.
     const lowX = ir.alloca(2, 'lx'); const highX = ir.alloca(2, 'hx');
     const lowY = ir.alloca(2, 'ly'); const highY = ir.alloca(2, 'hy');
     const order = (a, b, lo, hi) => {
@@ -204,37 +245,22 @@ export function addGraphics(module, { width, height, exit = 'reset' }) {
     };
     clip(lowX, highX, width);
     clip(lowY, highY, height);
-    const rows = fn.createBlock('rows');
-    const cols = fn.createBlock('cols');
-    const plot = fn.createBlock('plot');
-    const nextRow = fn.createBlock('next_row');
+    const rowY = ir.alloca(2, 'y');
+    const checkY = fn.createBlock('check_y');
+    const start = fn.createBlock('start');
+    const row = fn.createBlock('row');
     const done = fn.createBlock('done');
-    ir.condbr(ir.icmp('sgt', ir.load(I16, lowX), ir.load(I16, highX)), done, rows);
-    ir.setBlock(rows);
-    const emptyY = fn.createBlock('start_y');
-    ir.condbr(ir.icmp('sgt', ir.load(I16, lowY), ir.load(I16, highY)), done, emptyY);
-    ir.setBlock(emptyY);
-    ir.store(ir.load(I16, lowY), py);
-    ir.br(nextRow);
-    ir.setBlock(nextRow);
-    ir.store(ir.load(I16, lowX), px);
-    ir.br(cols);
-    ir.setBlock(cols);
-    ir.br(plot);
-    ir.setBlock(plot);
-    ir.call(IRType.VOID, refs.hsp_pset, [ir.load(I16, px), ir.load(I16, py)]);
-    ir.store(ir.binary(Op.ADD, I16, ir.load(I16, px), k16(1)), px);
-    const moreX = fn.createBlock('more_x');
-    const endRow = fn.createBlock('end_row');
-    ir.condbr(ir.icmp('sgt', ir.load(I16, px), ir.load(I16, highX)), endRow, moreX);
-    ir.setBlock(moreX);
-    ir.br(plot);
-    ir.setBlock(endRow);
-    ir.store(ir.binary(Op.ADD, I16, ir.load(I16, py), k16(1)), py);
-    const moreY = fn.createBlock('more_y');
-    ir.condbr(ir.icmp('sgt', ir.load(I16, py), ir.load(I16, highY)), done, moreY);
-    ir.setBlock(moreY);
-    ir.br(nextRow);
+    // Empty after clipping (a box wholly off-screen): nothing to draw.
+    ir.condbr(ir.icmp('sgt', ir.load(I16, lowX), ir.load(I16, highX)), done, checkY);
+    ir.setBlock(checkY);
+    ir.condbr(ir.icmp('sgt', ir.load(I16, lowY), ir.load(I16, highY)), done, start);
+    ir.setBlock(start);
+    ir.store(ir.load(I16, lowY), rowY);
+    ir.br(row);
+    ir.setBlock(row);
+    ir.call(IRType.VOID, refs.hsp_hspan, [ir.load(I16, lowX), ir.load(I16, highX), ir.load(I16, rowY)]);
+    ir.store(ir.binary(Op.ADD, I16, ir.load(I16, rowY), k16(1)), rowY);
+    ir.condbr(ir.icmp('sgt', ir.load(I16, rowY), ir.load(I16, highY)), done, row);
     ir.setBlock(done);
     ir.ret();
   }
@@ -248,5 +274,85 @@ export function addGraphics(module, { width, height, exit = 'reset' }) {
     }
     ir.ret();
   }
-  return { refs, geometry: { width, height, pitch, total } };
+  // hsp_cls_blast: fill the whole bitmap with the drawing color by stack-blasting. For each physical block
+  // it maps the block at $A000, points S at the end of the part to fill and pushes 8 bytes at a time
+  // (PSHS U,Y,X,D). Interrupts are off for the whole program (see hsp_screen), so using S as a data
+  // pointer is safe; S is saved and restored around it. The bank cache is invalidated on exit.
+  const blast = [];
+  blast.push('        SECTION .text');
+  blast.push('        EXPORT  hsp_cls_blast');
+  blast.push('        IMPORT  hsp_gfx_color');
+  blast.push('        IMPORT  hsp_gfx_bank');
+  blast.push('hsp_cls_blast');
+  blast.push('        PSHS    U,Y,X,D');
+  blast.push('        STS     hsp_blast_s');
+  for (let block = 0, left = total; left > 0; block++, left -= 0x2000) {
+    const length = Math.min(0x2000, left);
+    blast.push(`        LDB     #${hex(firstBlock + block)}`);
+    blast.push('        STB     >$FFA5');
+    blast.push('        LDA     >hsp_gfx_color');
+    blast.push('        TFR     A,B');
+    blast.push('        TFR     D,X');
+    blast.push('        TFR     D,Y');
+    blast.push('        TFR     D,U');
+    blast.push(`        LDS     #${hex(blastWindow + length)}`);
+    blast.push(`hsp_blast_${block}`);
+    if (length % 64 === 0) {
+      for (let k = 0; k < 8; k++) blast.push('        PSHS    U,Y,X,D');
+    } else {
+      blast.push('        PSHS    U,Y,X,D');
+    }
+    blast.push(`        CMPS    #${hex(blastWindow)}`);
+    blast.push(`        BNE     hsp_blast_${block}`);
+  }
+  blast.push('        LDS     hsp_blast_s');
+  blast.push('        LDA     #$FF');
+  blast.push('        STA     >hsp_gfx_bank');
+  blast.push('        PULS    D,X,Y,U');
+  blast.push('        RTS');
+  blast.push('hsp_blast_s FDB   0');
+  // Compiled sprites. defineSprite({ id, width, height, pixels, transparent, evenOnly }) generates the draw
+  // routines (assembly) and the IR function hsp_sprput_<id>(x, y), which clips the whole sprite to the screen
+  // (a sprite not entirely on screen is not drawn), maps the window and calls the routine.
+  const objects = [];
+  const sprites = new Map();
+  function defineSprite({ id, width: sw, height: sh, pixels, transparent = 0, evenOnly = false }) {
+    if (sw < 1 || sh < 1 || sw > 128 || sh > 96) throw new Error(`Sprite ${id} must be 1-128 wide and 1-96 high.`);
+    const name = `hsp_spr_${id}`;
+    const even = compileSprite({ name, width: sw, height: sh, pixels, transparent }, { stride: pitch, odd: false });
+    const odd = evenOnly ? null : compileSprite({ name, width: sw, height: sh, pixels, transparent }, { stride: pitch, odd: true });
+    const text = [
+      '        SECTION .text', `        EXPORT  ${name}`,
+      `${name}`, '        LDX     2,S', ...(evenOnly ? [] : ['        TST     5,S', `        BEQ     ${even.label}`, `        JMP     ${odd.label}`]),
+      even.text.trimEnd(), ...(odd ? [odd.text.trimEnd()] : []), '',
+    ].join('\n');
+    objects.push({ name: `${name}.asm`, text });
+    const draw = module.addGlobal(new GlobalValue(name, { isFunction: true }));
+    const params = [new Argument(I16, 'p0', 0), new Argument(I16, 'p1', 1)];
+    const fn = module.addFunction(new IRFunction(`hsp_sprput_${id}`, { returnType: IRType.VOID, params, linkage: 'internal' }));
+    const ref = module.addGlobal(new GlobalValue(`hsp_sprput_${id}`, { isFunction: true, linkage: 'internal' }));
+    const ir = new IRBuilder(fn);
+    ir.setBlock(fn.createBlock('entry'));
+    const [x, y] = params;
+    const skip = fn.createBlock('skip');
+    const draws = fn.createBlock('draws');
+    const chain = (cond, next) => { ir.condbr(cond, next, skip); ir.setBlock(next); };
+    chain(ir.icmp('sge', x, k16(0)), fn.createBlock('x_ok'));
+    chain(ir.icmp('sle', ir.binary(Op.ADD, I16, x, k16(sw)), k16(width)), fn.createBlock('x_fits'));
+    chain(ir.icmp('sge', y, k16(0)), fn.createBlock('y_ok'));
+    ir.condbr(ir.icmp('sle', ir.binary(Op.ADD, I16, y, k16(sh)), k16(height)), draws, skip);
+    ir.setBlock(draws);
+    const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, y, k16(pitch)), ir.binary(Op.LSHR, I16, x, k16(1)));
+    select(fn, ir, ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock)));
+    const address = ir.binary(Op.ADD, PTR, at(windowBase), ir.binary(Op.AND, I16, offset, k16(0x1fff)));
+    ir.call(IRType.VOID, draw, [address, evenOnly ? k16(0) : ir.binary(Op.AND, I16, x, k16(1))]);
+    ir.ret();
+    ir.setBlock(skip);
+    ir.ret();
+    sprites.set(id, { ref, width: sw, height: sh, even, odd });
+    return sprites.get(id);
+  }
+
+  objects.push({ name: 'hsp_cls_blast.asm', text: blast.join('\n') + '\n' });   // sprites defined later append to the same list
+  return { refs, sprites, defineSprite, geometry: { width, height, pitch, total }, objects };
 }

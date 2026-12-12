@@ -3,7 +3,7 @@
 // target and the memory budget.
 import { CompileError } from './hsp-lexer.js';
 import {
-  Cpu, GlobalValue, HostOS, IRType, Machine, SectionKind, Target,
+  Assembler, DiagnosticEngine, Cpu, GlobalValue, HostOS, IRType, Machine, SectionKind, Target,
   buildRuntimeObject, compileIRToObject, link, toDECB, toDSK,
 } from '../../shared/core/sdk.js';
 
@@ -47,13 +47,21 @@ export function createConsole(module, ir) {
   };
 }
 
-export function compileNativeImage(module, helpers, { optLevel = 2 } = {}) {
+export function compileNativeImage(module, helpers, { optLevel = 2, objects: assembly = [] } = {}) {
   const target = new Target({ machine: Machine.COCO3, cpu: Cpu.M6809, os: HostOS.RSDOS, ramKB: 128 });
   const program = compileIRToObject(module, target, { optLevel, verifyEachPass: true });
   if (!program.assembled?.ok || program.diags.hasErrors) {
     throw new CompileError('Core rejected the program: ' + program.diags.format());
   }
   const objects = [program.object];
+  // Hand-written assembly (the stack-blasting screen fill) assembles with Core's assembler and links like the rest.
+  for (const unit of assembly) {
+    const diags = new DiagnosticEngine({ errorLimit: 50 });
+    const assembled = new Assembler(diags, target, { relocatable: true }).assemble(unit.text, unit.name);
+    if (!assembled.ok || !assembled.object) throw new CompileError(`Assembly ${unit.name} failed: ` + diags.format());
+    assembled.object.name = unit.name;
+    objects.push(assembled.object);
+  }
   const wanted = [...helpers.keys()].filter(name => program.object.symbols.has(name));
   const runtime = buildRuntimeObject(target, [...wanted, ...program.object.helpers]);
   if (runtime) {

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { CompileError } from './hsp-lexer.js';
 import { parse } from './hsp-parser.js';
 import { lower } from './hsp-lower.js';
@@ -14,8 +16,8 @@ export function buildHsp(source, options = {}) {
       intBits = 16;
       source = source.replace(int16Line, '');
     }
-    const { module, helpers } = lower(parse(source), { intBits, exit: options.exit });
-    return compileNativeImage(module, helpers, options);
+    const { module, helpers, objects } = lower(parse(source), { intBits, exit: options.exit, readAsset: options.readAsset ?? (path => readFileSync(resolve(options.baseDir ?? '.', path))) });
+    return compileNativeImage(module, helpers, { ...options, objects });
   } catch (error) {
     if (!(error instanceof CompileError)) throw error;
     return {

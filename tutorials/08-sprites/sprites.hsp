@@ -1,0 +1,28 @@
+#int16
+; Tutorial 8: sprites. A sprite is a small picture drawn over the background; its
+; pixels of palette color 0 are see-through. The compiler cuts each sprite out of a
+; GIF and turns it into a fast, custom drawing routine at build time.
+screen 0,320,225
+cls 4
+
+; sprload id,"file",x,y,width,height  cuts a rectangle out of the GIF.
+; The sheet below holds 48x56 ships; each one is a cell in a grid.
+; (The file name is relative to this program's folder.)
+sprload 1,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56
+sprload 2,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",192,0,48,56
+sprload 3,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",336,0,48,56,1
+
+; a backdrop, so you can see that the transparent parts leave it alone
+palcolor 2
+boxf 0,60,319,110
+palcolor 3
+boxf 0,120,319,130
+
+; sprput id,x,y draws the sprite with its top-left corner at x,y.
+sprput 1,40,20
+sprput 2,120,20
+sprput 3,200,20
+repeat 5
+  sprput 1,20+cnt*55,150+cnt*4
+loop
+end

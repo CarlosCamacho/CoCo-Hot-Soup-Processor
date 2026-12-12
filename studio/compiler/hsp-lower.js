@@ -9,6 +9,7 @@ import { createConsole } from './hsp-native.js';
 import { addStringRoutines } from './hsp-strings.js';
 import { addZeroRoutine } from './hsp-arrays.js';
 import { addGraphics, nearestColor, screenSizes } from './hsp-gime.js';
+import { readGif } from '../gfx/gif.js';
 
 const I32 = IRType.I32;
 const I8 = IRType.I8;
@@ -20,7 +21,7 @@ const gosubDepth = 16;
 const arithmetic = { '+': Op.ADD, '-': Op.SUB, '*': Op.MUL, '/': Op.SDIV, '\\': Op.SREM, '&': Op.AND, '|': Op.OR, '^': Op.XOR, '<<': Op.SHL, '>>': Op.ASHR };
 const comparisons = { '==': 'eq', '!=': 'ne', '<': 'slt', '<=': 'sle', '>': 'sgt', '>=': 'sge' };
 
-export function lower(program, { intBits = 32, exit = 'reset' } = {}) {
+export function lower(program, { intBits = 32, exit = 'reset', readAsset = null } = {}) {
   // intBits 16 is a CoCo extension (#int16): every int, cnt and array element is 16-bit
   // and wraps at 16 bits. It is several times faster on the 6809 than HSP's 32-bit ints.
   const INT = intBits === 16 ? I16 : I32;
@@ -99,8 +100,11 @@ export function lower(program, { intBits = 32, exit = 'reset' } = {}) {
   // The first 'screen' fixes the bitmap size for the whole program; graphics code is
   // generated for exactly that size. Programs that use a screen cannot also use mes yet.
   let graphics = null;
+  let sprites = () => new Map();
+  let assemblyObjects = [];
   let screenNode = null;
   let usesMes = null;
+  const spriteNodes = [];
   const findScreen = value => {
     if (Array.isArray(value)) value.forEach(findScreen);
     else if (value && typeof value === 'object') {
@@ -117,6 +121,7 @@ export function lower(program, { intBits = 32, exit = 'reset' } = {}) {
         }
         screenNode ??= value;
       }
+      if (value.type === 'gfx' && value.name === 'sprload') spriteNodes.push(value);
       if (value.type === 'mes') usesMes ??= value;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') findScreen(child);
     }
@@ -124,7 +129,11 @@ export function lower(program, { intBits = 32, exit = 'reset' } = {}) {
   findScreen(program);
   if (screenNode && usesMes) throw new CompileError("'mes' cannot be used together with 'screen' yet (no graphics text).", usesMes.token);
   if (screenNode) {
-    graphics = addGraphics(module, { width: screenNode.args[1].value, height: screenNode.args[2].value, exit }).refs;
+    const added = addGraphics(module, { width: screenNode.args[1].value, height: screenNode.args[2].value, exit });
+    graphics = added.refs;
+    sprites = () => added.sprites;
+    assemblyObjects = added.objects;
+    for (const node of spriteNodes) loadSprite(node, added);
   }
   let inSubroutine = false;
   let nesting = 0;
@@ -417,6 +426,31 @@ export function lower(program, { intBits = 32, exit = 'reset' } = {}) {
     bad(`Unsupported statement '${node.type}'.`, node);
   }
 
+  // sprload id,"file.gif",sx,sy,w,h[,evenOnly]: crop a rectangle of an indexed GIF at compile time and compile it
+  // into a draw routine. The GIF's palette indexes are used as they are (index 0 is see-through).
+  function loadSprite(node, added) {
+    const [id, file, sx, sy, w, h, even] = node.args;
+    if (node.args.length < 6 || node.args.length > 7) throw new CompileError("'sprload' takes id, \"file.gif\", x, y, width, height and an optional even-only flag.", node.token);
+    if (file.type !== 'str') throw new CompileError("'sprload' needs the GIF file name as a string in quotes.", file.token);
+    for (const arg of [id, sx, sy, w, h, even].filter(Boolean)) {
+      if (arg.type !== 'int') throw new CompileError("'sprload' needs constant numbers.", arg.token);
+    }
+    if (added.sprites.has(id.value)) throw new CompileError(`Sprite ${id.value} is already defined.`, node.token);
+    if (!readAsset) throw new CompileError("'sprload' needs a way to read files (build through tools/hsp.js).", node.token);
+    let gif;
+    try { gif = readGif(readAsset(file.value)); } catch (error) { throw new CompileError(`Cannot read '${file.value}': ${error.message}`, file.token); }
+    if (sx.value < 0 || sy.value < 0 || sx.value + w.value > gif.width || sy.value + h.value > gif.height) {
+      throw new CompileError(`The rectangle is outside the ${gif.width}x${gif.height} image.`, node.token);
+    }
+    const pixels = new Uint8Array(w.value * h.value);
+    for (let row = 0; row < h.value; row++) {
+      for (let column = 0; column < w.value; column++) pixels[row * w.value + column] = gif.pixels[(sy.value + row) * gif.width + sx.value + column];
+    }
+    try {
+      added.defineSprite({ id: id.value, width: w.value, height: h.value, pixels, transparent: gif.transparent ?? 0, evenOnly: Boolean(even?.value) });
+    } catch (error) { throw new CompileError(error.message, node.token); }
+  }
+
   // Graphics commands. Arguments that become pixel coordinates are narrowed to 16 bits.
   function graphic(node) {
     if (!graphics) bad(`'${node.name}' needs a 'screen' command first.`, node);
@@ -430,6 +464,14 @@ export function lower(program, { intBits = 32, exit = 'reset' } = {}) {
     const call = (name, values) => ir.call(IRType.VOID, graphics[name], values);
     switch (node.name) {
       case 'screen': need(3, 3); return call('hsp_screen', []);
+      case 'sprload': return;                                   // compiled up front
+      case 'sprput': {
+        need(3, 3);
+        if (args[0].type !== 'int') bad("'sprput' needs a constant sprite number.", args[0]);
+        const sprite = sprites().get(args[0].value);
+        if (!sprite) bad(`Sprite ${args[0].value} has not been defined with 'sprload'.`, args[0]);
+        return ir.call(IRType.VOID, sprite.ref, [narrow(expression(args[1])), narrow(expression(args[2]))]);
+      }
       case 'redraw': need(0, 2); return;
       case 'cls': {
         need(0, 1);
@@ -582,5 +624,5 @@ export function lower(program, { intBits = 32, exit = 'reset' } = {}) {
   // variable, array and counter is already zero when main runs.
   ir.setBlock(init);
   ir.br(main.blocks[1]);
-  return { module, helpers: out.helpers };
+  return { module, helpers: out.helpers, objects: assemblyObjects };
 }
