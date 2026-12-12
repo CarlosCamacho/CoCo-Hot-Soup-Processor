@@ -7,6 +7,6 @@ A top-down, vertically scrolling arcade shooter for the TRS-80 Color Computer 3,
 - Controls: arrows move, space fires, BREAK quits. The joystick turns on after its fire button is pressed.
 - Build: `node tools/hsp.js games/shooter/shooter.hsp --bin SHOOTER.BIN --dsk SHOOTER.DSK`, then `CLEAR 200,&H35FF` and `LOADM"SHOOTER":EXEC`.
 - Status: tested only in Core's JavaScript emulator model, not in XRoar or on a real CoCo 3. Work per frame is about 42K model cycles in a light scene and about 50K in a busy one, which is near the 60K limit for 30 fps.
-- Not yet: explosions, more stages, bosses, sound.
+- Enemies explode when destroyed. Not yet: more stages, bosses, sound.
 
 The lessons in `../../tutorials/` explain how each part works.

@@ -62,7 +62,7 @@ test('BREAK quits the game', { skip }, () => {
 });
 
 test('objects leave nothing behind: with everything cleared the screen is the bare terrain', { skip }, () => {
-  const clears = 'objclear 4 : objclear 3 : objclear 2 : objclear 1 : objclear 0\n';
+  const clears = 'objclear 4 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0\n';
   const withObjects = frames(140).replace('if quit : end', `if quit : end\n  if frame>=140 : ${clears.trim()}`);
   const bare = frames(140).replace('\n*draw\n', '\n*draw\n  return\n');
   assert.ok(withObjects.includes('objclear 0') && bare !== frames(140));
@@ -97,4 +97,14 @@ test('the HUD shows the score and lives with the font digits', { skip }, () => {
     return wrong;
   };
   for (const [digit, x] of [[0, 4], [1, 10], [2, 16], [3, 22], [4, 28], [2, 244]]) assert.equal(shows(digit, x), 0, `digit ${digit} at x=${x}`);
+});
+
+test('a destroyed enemy leaves an explosion that ends', { skip }, () => {
+  let seen = null;
+  for (let n = 100; n <= 260 && !seen; n += 6) {
+    const { word } = play(frames(n), [SPACE]);
+    if (word('nx') > 0) seen = n;
+  }
+  assert.ok(seen, 'an explosion is on screen at some frame between 100 and 260');
+  assert.ok(play(frames(seen), [SPACE]).word('score') >= 1, 'the explosion came from a kill that scored');
 });
