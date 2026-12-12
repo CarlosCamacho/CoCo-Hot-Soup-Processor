@@ -37,3 +37,81 @@ export function runImage(emu, linked, { maxCycles = 400_000_000 } = {}) {
   const text = String.fromCharCode(...chars).replaceAll('\r', '\n');
   return { text, cycles: result.cycles, instructions: result.instructions };
 }
+
+// ---- GIME bitmap screens -------------------------------------------------------------
+
+// A machine in the 128K CoCo 3 power-on state: MMU on, the stock map (slot n -> block $38+n).
+export function gimeMachine(emu) {
+  const machine = new emu.Machine({ mmu: true, physKB: 128 });
+  emu.installRomShim(machine, { coco3: true });
+  for (let slot = 0; slot < 8; slot++) machine.write8(0xffa0 + slot, 0x38 + slot);
+  machine.write8(0xff90, 0x40);
+  return machine;
+}
+
+// Decode the 16-color GIME bitmap the machine is showing, from physical RAM and the
+// registers, independent of the compiler: { width, height, pixels (palette indexes), palette (RGB) }.
+export function readScreen(machine) {
+  const reg = a => machine.read8(a);
+  const ff99 = reg(0xff99);
+  if (!(reg(0xff98) & 0x80)) return null;
+  const hres = (ff99 >> 2) & 7;
+  const width = [64, 128, 160, 256, 320, 512, 640, 640][hres] ?? 0;      // 16-color: hres 6 = 256, 7 = 320 wide
+  const widths = { 6: 256, 7: 320 };
+  const w = widths[hres];
+  const height = [192, 200, 200, 225][(ff99 >> 5) & 3];
+  const pitch = w / 2;
+  const base = ((reg(0xff9d) << 8) | reg(0xff9e)) * 8;
+  const pixels = new Uint8Array(w * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < w; x += 2) {
+      const byte = machine.mmu.readPhys(base + y * pitch + (x >> 1));
+      pixels[y * w + x] = byte >> 4;
+      pixels[y * w + x + 1] = byte & 15;
+    }
+  }
+  const level = [0, 85, 170, 255];
+  const palette = Array.from({ length: 16 }, (_, i) => {
+    const v = reg(0xffb0 + i) & 0x3f;
+    return [level[((v >> 4) & 2) | ((v >> 2) & 1)], level[((v >> 3) & 2) | ((v >> 1) & 1)], level[((v >> 2) & 2) | (v & 1)]];
+  });
+  void width;
+  return { width: w, height, pixels, palette, colors: (ff99 & 3) === 2 ? 16 : null };
+}
+
+// A PNG of the screen, for looking at (no dependencies).
+export async function screenPng(screen, scale = 1) {
+  const { deflateSync } = await import('node:zlib');
+  const W = screen.width * scale, H = screen.height * scale;
+  const raw = Buffer.alloc((W * 3 + 1) * H);
+  for (let y = 0; y < H; y++) {
+    raw[y * (W * 3 + 1)] = 0;
+    for (let x = 0; x < W; x++) {
+      const c = screen.palette[screen.pixels[Math.floor(y / scale) * screen.width + Math.floor(x / scale)]];
+      raw.set(c, y * (W * 3 + 1) + 1 + x * 3);
+    }
+  }
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = buf => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => {
+    const out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length, 0);
+    out.write(type, 4, 'latin1');
+    data.copy(out, 8);
+    out.writeUInt32BE(crc(out.subarray(4, 8 + data.length)), 8 + data.length);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(W, 0); header.writeUInt32BE(H, 4); header[8] = 8; header[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+// Runs an image that opens a screen and returns the screen it left, plus run stats.
+export function runGraphics(emu, linked, { maxCycles = 400_000_000 } = {}) {
+  const machine = gimeMachine(emu);
+  machine.memory.fill(0xa5, 0x2000, 0x7f00);
+  for (let a = 0x2000; a < 0x7f00; a++) machine.mmu.writePhys(0x38 * 0x2000 % (128 * 1024) + a, 0xa5);
+  machine.load(linked.bytes, linked.origin);
+  const result = machine.call(linked.entry, [], { dp: 0, maxCycles });
+  return { machine, screen: readScreen(machine), cycles: result.cycles, instructions: result.instructions };
+}

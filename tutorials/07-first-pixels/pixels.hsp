@@ -1,0 +1,24 @@
+#int16
+; Tutorial 7: your first pixels on the CoCo 3's 320x225, 16-color screen.
+; screen opens the graphics screen (only 256 or 320 wide, 200 or 225 high).
+; The 16 colors are palette entries 0-15; palcolor picks one by number.
+screen 0,320,225
+
+cls 4                       ; clear to black (palette entry 0)
+
+palcolor 9                  ; light blue
+boxf 20,20,300,40           ; a filled box; both corners are included
+
+palcolor 11                 ; red
+boxf 40,80,120,160
+
+palcolor 13                 ; yellow
+repeat 16
+  pset 160+cnt*8,100+cnt*4  ; pset sets one pixel
+loop
+
+palcolor 5                  ; white
+boxf 200,120,280,200
+palcolor 8                  ; blue frame inside it
+boxf 210,130,270,190
+end

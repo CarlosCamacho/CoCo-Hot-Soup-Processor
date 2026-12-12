@@ -6,7 +6,7 @@ Small lessons that build up to the shooter in `games/shooter/`. Each folder hold
 - `README.md`, a short explanation of what each line does and what to try next.
 - `expected.txt`, the output the real OpenHSP runtime prints for the program.
 
-**Every tutorial program is compiled for the CoCo 3 and run in the test suite (`npm test`), and its output must match `expected.txt`.** A lesson that stops working fails the build, so the tutorials cannot drift out of date. Later lessons that draw graphics will be checked the same way once the graphics binding exists.
+**Every tutorial program is compiled for the CoCo 3 and run in the test suite (`npm test`), and its output must match `expected.txt`.** A lesson that stops working fails the build, so the tutorials cannot drift out of date. Graphics lessons are checked against `expected-screen.txt` (a text thumbnail of the screen from the CoCo 3 emulator model) and ship a `screen.png`; real HSP's command-line runtime has no graphics, so these are not oracle-checked.
 
 Build and run one yourself:
 
@@ -22,5 +22,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 04 | `04-subroutines` | labels, `gosub`, `return` |
 | 05 | `05-arrays` | `dim`, subscripts, grids, `dim16` |
 | 06 | `06-fast-numbers` | `#int16`, 16-bit wrap-around |
+| 07 | `07-first-pixels` | `screen`, `cls`, `palcolor`, `pset`, `boxf` (320x225 16-color) |
 
-Planned next (each waits on a compiler feature): the GIME screen and page flip, scrolling terrain, drawing sprites, reading the joystick, bullets, enemy waves, bosses, sound, and finally the whole game, built up one piece at a time.
+Planned next (each waits on a compiler feature): page flip, scrolling terrain, drawing sprites, reading the joystick, bullets, enemy waves, bosses, sound, and finally the whole game, built up one piece at a time.

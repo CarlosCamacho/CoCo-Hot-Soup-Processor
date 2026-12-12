@@ -228,6 +228,10 @@ export function parse(text) {
         if (sizes.length > 4) fail("Arrays have at most 4 dimensions.", token);
         return { type: 'dim', name: name.value, sizes, bits: word === 'dim16' ? 16 : 32, token };
       }
+      case 'screen': case 'cls': case 'color': case 'palcolor': case 'pset': case 'boxf': case 'redraw': {
+        next();
+        return { type: 'gfx', name: word, args: parseArgs(), token };
+      }
       case 'on': case 'onexit': case 'onerror': case 'onkey': case 'oncmd':
         fail(`'${word}' is not supported yet.`, token); break;
       case 'stop': case 'end': next(); return { type: 'end', token };

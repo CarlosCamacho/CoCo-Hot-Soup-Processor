@@ -8,6 +8,7 @@ import { GlobalValue, IRBuilder, IRFunction, IRModule, IRType, Op, constInt } fr
 import { createConsole } from './hsp-native.js';
 import { addStringRoutines } from './hsp-strings.js';
 import { addZeroRoutine } from './hsp-arrays.js';
+import { addGraphics, nearestColor, screenSizes } from './hsp-gime.js';
 
 const I32 = IRType.I32;
 const I8 = IRType.I8;
@@ -19,7 +20,7 @@ const gosubDepth = 16;
 const arithmetic = { '+': Op.ADD, '-': Op.SUB, '*': Op.MUL, '/': Op.SDIV, '\\': Op.SREM, '&': Op.AND, '|': Op.OR, '^': Op.XOR, '<<': Op.SHL, '>>': Op.ASHR };
 const comparisons = { '==': 'eq', '!=': 'ne', '<': 'slt', '<=': 'sle', '>': 'sgt', '>=': 'sge' };
 
-export function lower(program, { intBits = 32 } = {}) {
+export function lower(program, { intBits = 32, exit = 'reset' } = {}) {
   // intBits 16 is a CoCo extension (#int16): every int, cnt and array element is 16-bit
   // and wraps at 16 bits. It is several times faster on the 6809 than HSP's 32-bit ints.
   const INT = intBits === 16 ? I16 : I32;
@@ -34,6 +35,8 @@ export function lower(program, { intBits = 32 } = {}) {
   const init = main.createBlock('init');
   ir.setBlock(main.createBlock('start'));
   const out = createConsole(module, ir);
+  const narrow = value => (INT === I16 ? value : ir.convert(Op.TRUNC, I16, value));
+  const finish = () => { if (graphics) ir.call(IRType.VOID, graphics.hsp_exit, []); };
 
   const variables = new Map();
   const labels = new Map();
@@ -92,6 +95,37 @@ export function lower(program, { intBits = 32 } = {}) {
     });
   }
   findDims(program);
+
+  // The first 'screen' fixes the bitmap size for the whole program; graphics code is
+  // generated for exactly that size. Programs that use a screen cannot also use mes yet.
+  let graphics = null;
+  let screenNode = null;
+  let usesMes = null;
+  const findScreen = value => {
+    if (Array.isArray(value)) value.forEach(findScreen);
+    else if (value && typeof value === 'object') {
+      if (value.type === 'gfx' && value.name === 'screen') {
+        const [id, w, h] = value.args;
+        const constant = arg => arg && arg.type === 'int';
+        if (!constant(w) || !constant(h) || (id && !constant(id))) throw new CompileError("'screen' needs constant id, width and height.", value.token);
+        if (id.value !== 0) throw new CompileError("Only screen 0 is supported.", value.token);
+        if (!screenSizes.some(([sw, sh]) => sw === w.value && sh === h.value)) {
+          throw new CompileError(`Screen size ${w.value}x${h.value} is not supported; use 256 or 320 wide by 200 or 225 high.`, value.token);
+        }
+        if (screenNode && (screenNode.args[1].value !== w.value || screenNode.args[2].value !== h.value)) {
+          throw new CompileError('A program can use one screen size only.', value.token);
+        }
+        screenNode ??= value;
+      }
+      if (value.type === 'mes') usesMes ??= value;
+      for (const [key, child] of Object.entries(value)) if (key !== 'token') findScreen(child);
+    }
+  };
+  findScreen(program);
+  if (screenNode && usesMes) throw new CompileError("'mes' cannot be used together with 'screen' yet (no graphics text).", usesMes.token);
+  if (screenNode) {
+    graphics = addGraphics(module, { width: screenNode.args[1].value, height: screenNode.args[2].value, exit }).refs;
+  }
   let inSubroutine = false;
   let nesting = 0;
 
@@ -377,9 +411,45 @@ export function lower(program, { intBits = 32 } = {}) {
         returnBlock ??= main.createBlock('return');
         return jump(returnBlock);
       case 'goto': return jump(labelOf(node.label.name, node.label.token).block);
-      case 'end': if (nesting === 0) inSubroutine = false; ir.ret(); dead(); return;
+      case 'end': if (nesting === 0) inSubroutine = false; finish(); ir.ret(); dead(); return;
+      case 'gfx': return graphic(node);
     }
     bad(`Unsupported statement '${node.type}'.`, node);
+  }
+
+  // Graphics commands. Arguments that become pixel coordinates are narrowed to 16 bits.
+  function graphic(node) {
+    if (!graphics) bad(`'${node.name}' needs a 'screen' command first.`, node);
+    const args = node.args;
+    const need = (min, max) => {
+      if (args.length < min || args.length > max) {
+        bad(`'${node.name}' takes ${min === max ? min : `${min} to ${max}`} argument(s).`, node);
+      }
+      args.forEach(arg => { if (typeOf(arg) !== 'int') bad('Graphics arguments must be integers.', arg); });
+    };
+    const call = (name, values) => ir.call(IRType.VOID, graphics[name], values);
+    switch (node.name) {
+      case 'screen': need(3, 3); return call('hsp_screen', []);
+      case 'redraw': need(0, 2); return;
+      case 'cls': {
+        need(0, 1);
+        // cls 0..4 are white .. black in HSP; they pick the closest palette entry.
+        const shade = [6, 5, 4, 2, 0];
+        if (args[0] && args[0].type !== 'int') bad("'cls' needs a constant 0 to 4.", args[0]);
+        const mode = args[0]?.value ?? 0;
+        if (mode < 0 || mode > 4) bad("'cls' modes are 0 to 4.", args[0]);
+        return call('hsp_cls', [k16(shade[mode])]);
+      }
+      case 'color': {
+        need(3, 3);
+        if (args.some(arg => arg.type !== 'int')) bad("'color' needs constant red, green and blue; use 'palcolor' to pick a palette entry by number.", node);
+        return call('hsp_color', [k16(nearestColor(args[0].value, args[1].value, args[2].value))]);
+      }
+      case 'palcolor': need(1, 1); return call('hsp_color', [narrow(expression(args[0]))]);
+      case 'pset': need(2, 2); return call('hsp_pset', args.map(arg => narrow(expression(arg))));
+      case 'boxf': need(4, 4); return call('hsp_boxf', args.map(arg => narrow(expression(arg))));
+    }
+    return bad(`Unsupported graphics command '${node.name}'.`, node);
   }
 
   function zeroArray(array) {
@@ -488,6 +558,7 @@ export function lower(program, { intBits = 32 } = {}) {
 
   nesting = -1;
   statements(program.body);
+  finish();
   ir.ret();
   for (const [name, label] of labels) {
     if (!label.defined) throw new CompileError(`Label '*${name}' is not defined.`, label.token);

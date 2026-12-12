@@ -1,0 +1,46 @@
+# Graphics: GIME bitmap screens
+
+**Status: bring-up, UNQUALIFIED.** Verified only in Core's JavaScript CoCo 3 model (CPU, MMU PARs, flat register writes). Not run in XRoar or on hardware. Core #118 (graphics safety gate) and the draft `RTGABORT` ABI cover the BASIC-hosted graphics runtime (stack placement against `$2800..$35FF`, ROM calls). This code never calls BASIC or that runtime, so #118's failure mode does not apply, but it takes over the machine, which carries its own risks (below). Kit has no graphics library yet (governance only); `studio/compiler/hsp-gime.js` is an incubator and should move to Kit once Kit has a qualified graphics package.
+
+## What `screen 0,W,H` does
+
+`hsp_screen` (generated IR, `studio/compiler/hsp-gime.js`), in order:
+
+1. `ORCC #$50`: IRQ and FIRQ off for the rest of the program. BASIC's handlers vanish when the ROM is mapped out.
+2. `$FFD9`: 1.79 MHz. `$FFDF`: all-RAM map.
+3. `$FFA0-$FFA7` = `$38-$3F` (the stock map, stated rather than assumed), `$FF91` = 0, `$FF90` = `$48` (CoCo 3 mode, MMU on, constant vector page).
+4. Palette `$FFB0-$FFBF` from the asset collection's 16 colors (entry 0 black).
+5. `$FF9A-$FF9C` = 0, video start `$FF9D/$FF9E` = `$C000/$00` (physical `$60000`, 8K blocks `$30..`), `$FF9F` = 0.
+6. `$FF99` = `lines<<5 | hres<<2 | 2`: `$7E` 320x225, `$3E` 320x200, `$7A` 256x225, `$3A` 256x200; then `$FF98` = `$80` (graphics).
+7. `$FFA5` = `$30`: the drawing window.
+
+## Memory
+
+The screen lives in physical blocks `$30..$34` (320x225 needs 36,000 bytes = 5 blocks). On a 128K CoCo 3 those blocks are the lower half of RAM, which the stock map never shows the CPU, so the program image at `$3600..$7000` and the BASIC stack are not touched. The CPU draws through logical `$A000` (slot 5), moved one block at a time. At 160 bytes per row a row can straddle two blocks; the drawing routines handle that and the tests cross every boundary.
+
+**One screen only.** A second page for flipping does not fit alongside the stock CPU map (72,000 bytes against 64K of free blocks). Page flipping needs the CPU's own windows remapped, which means relocating the image. That is the next graphics step.
+
+## Exit
+
+`end` or running off the end calls `hsp_exit`: IRQ off, `$FFDE` (ROM mode), `JMP [$FFFE]`: a warm restart of BASIC through the reset vector. Tests build with `exit: 'return'` instead so the emulator can inspect the screen. Hardware behavior of this reset path is unverified; nothing here restores the previous screen or BASIC state (that restore is exactly what #118 worries about, so it is deliberately not attempted).
+
+## Speed (Core model cycle counts, 320x225)
+
+| Operation | Cycles | At 60 fps |
+|---|---|---|
+| `cls` | 1,674,184 | 56 frames |
+| `pset` | 278 | |
+| 16x16 `boxf` | 46,547 | 1.5 frames |
+
+This path prioritizes being right: it changes banks per access and plots every pixel through `pset`. Fast paths (byte fills, compiled sprites from Core's `src/gfx/spritec.js`, hardware scroll) must reproduce its pixels; the tests here are their regression suite.
+
+## Tests
+
+`tests/gime.test.js` decodes the screen from physical RAM and the GIME registers (`tests/run-native.js: readScreen`), independently of the compiler's address arithmetic, and compares it with a separate reference rasterizer for random `cls`/`palcolor`/`pset`/`boxf` programs at all four sizes, including off-screen clipping and boxes straddling bank boundaries.
+
+## Not verified / open
+
+- XRoar and real hardware: mode registers, palette, 225-line display, the `$FFDF` all-RAM switch, the exit through the reset vector.
+- The emulator's MMU model stores writes to `$FF98..$FFBF` as RAM in window 7's page; real GIME registers are write-only and some are shadowed. The program never reads them back.
+- Overscan: a composite TV can clip part of 225 lines.
+- Interrupts stay off, so there is no vertical-blank IRQ; frame timing will poll the GIME/PIA field flag (Core `gime_wait_field`) and needs its own verification.
