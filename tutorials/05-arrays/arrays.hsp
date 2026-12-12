@@ -1,0 +1,29 @@
+; Tutorial 5: arrays. A game keeps many bullets, enemies and tiles in arrays.
+; dim makes an array of 32-bit numbers, all starting at 0.
+dim bulletY,8
+dim bulletOn,8
+
+; Fire three bullets at different heights.
+repeat 3
+  bulletY(cnt)=180-cnt*10
+  bulletOn(cnt)=1
+loop
+
+; Move every active bullet up 5 pixels, three times.
+repeat 3
+  repeat 8
+    if bulletOn(cnt) {
+      bulletY(cnt)-=5
+    }
+  loop
+loop
+
+repeat 8
+  if bulletOn(cnt) : mes "bullet "+cnt+" is at y="+bulletY(cnt)
+loop
+
+; Two subscripts make a grid: dim map,width,height.
+dim map,4,3
+map(2,1)=7
+mes "map(2,1)="+map(2,1)
+stop

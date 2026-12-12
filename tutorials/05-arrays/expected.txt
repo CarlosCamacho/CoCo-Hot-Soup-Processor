@@ -1,0 +1,4 @@
+bullet 0 is at y=165
+bullet 1 is at y=155
+bullet 2 is at y=145
+map(2,1)=7

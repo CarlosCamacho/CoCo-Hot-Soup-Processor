@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`));
@@ -42,6 +42,26 @@ test('strings are truncated to 63 characters', { skip }, () => {
   assert.equal(text, 'a'.repeat(63) + '\n');
 });
 
+test('array subscripts out of range stop with a message', { skip }, () => {
+  for (const bad of ['5', '0-1', 'i', '3+i']) {
+    assert.equal(runs(`dim a,5\ni=5\nmes "x"\nmes a(${bad})\nmes "y"\n`), 'x\nARRAY OVERFLOW\n', bad);
+    assert.equal(runs(`dim a,5\ni=5\nmes "x"\na(${bad})=1\nmes "y"\n`), 'x\nARRAY OVERFLOW\n', bad);
+  }
+  assert.equal(runs('dim a,2,3\nmes "x"\nmes a(2,0)\n'), 'x\nARRAY OVERFLOW\n');
+  assert.equal(runs('dim a,2,3\nmes "x"\nmes a(0,3)\n'), 'x\nARRAY OVERFLOW\n');
+  assert.equal(runs('dim a,2,3\nmes a(1,2)\n'), '0\n');
+});
+test('dim16 stores 16-bit elements (an extension to HSP)', { skip }, () => {
+  assert.equal(runs('dim16 a,3\na(0)=70000\na(1)=0-5\na(2)=32767\na(2)++\nmes a(0)\nmes a(1)\nmes a(2)\n'), '4464\n-5\n-32768\n');
+  assert.equal(runs('dim16 a,2,2\na(1,1)=9\nmes a(1,1)+a(0,0)\n'), '9\n');
+});
+test('dim clears the array again when it runs', { skip }, () => {
+  assert.equal(runs('dim a,3\nrepeat 2\n  dim a,3\n  mes a(1)\n  a(1)=9\nloop\n'), '0\n0\n');
+});
+test('an array can be used from a subroutine placed above its dim', { skip }, () => {
+  assert.equal(runs('gosub *set\nmes a(2)\nstop\n*set\ndim a,4\na(2)=8\nreturn\n'), '8\n');
+});
+
 const rejected = (source, pattern) => {
   const r = buildHsp(source);
   assert.equal(r.ok, false);
@@ -59,8 +79,18 @@ test('unsupported string and gosub uses are diagnosed', () => {
   rejected('a="x"\na-="y"\n', /on strings is not supported/);
   rejected('gosub *a\n*a\nreturn 5\n', /'return' with a value/);
   rejected('gosub *nowhere\n', /not defined/);
+  rejected('dim a,n\n', /constants/);
+  rejected('dim a,0\n', /constants/);
+  rejected('dim a,2\ndim a,3\n', /different shapes/);
+  rejected('dim a,2\ndim16 a,2\n', /different shapes/);
+  rejected('dim a,2,2\nmes a(1,1,1)\n', /2 dimension/);
+  rejected('mes b(1)\n', /not an array/);
+  rejected('b=1\nmes b(0)\n', /is a variable, not an array/);
+  rejected('dim a,2\na="x"\n', /string arrays are not supported/);
+  rejected('dim a,2\na("x")=1\n', /subscripts must be integers/);
+  rejected('s="x"\ndim a,2\nmes a(s)\n', /subscripts must be integers/);
+  rejected('dim a,2,2,2,2,2\n', /at most 4/);
   rejected('gosub *a\nstop\n*a\nmes cnt\nreturn\n', /'cnt' inside a gosub/);
-  rejected('dim a,5\n', /not supported yet/);
 });
 
 // Tutorials are tested like conformance programs: they must compile, run, and match expected.txt.

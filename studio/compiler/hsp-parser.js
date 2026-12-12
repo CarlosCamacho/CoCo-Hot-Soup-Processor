@@ -68,7 +68,7 @@ export function parse(text) {
       case 'int': return { type: 'int', value: token.value, token };
       case 'string': return { type: 'str', value: token.value, token };
       case 'ident': {
-        if (isOp(peek(), '(')) fail(`Arrays and function calls are not supported yet ('${token.text}').`, token);
+        if (isOp(peek(), '(')) return { type: 'index', name: token.value, args: parseIndex(), token };
         if (token.value === 'cnt') return { type: 'cnt', token };
         return { type: 'var', name: token.value, token };
       }
@@ -82,6 +82,16 @@ export function parse(text) {
         break;
     }
     fail(`Expected an expression but found ${describe(token)}.`, token);
+  }
+
+  // '(' expression {',' expression} ')' for array subscripts.
+  function parseIndex() {
+    next();
+    const args = [parseExpression()];
+    while (isOp(peek(), ',')) { next(); args.push(parseExpression()); }
+    if (!isOp(peek(), ')')) fail(`Expected ')' but found ${describe(peek())}.`);
+    next();
+    return args;
   }
 
   function parseArgs() {
@@ -208,9 +218,29 @@ export function parse(text) {
         }
         return { type: 'return', token };
       }
+      case 'dim': case 'dim16': {
+        next();
+        const name = next();
+        if (name.type !== 'ident') fail(`'${word}' needs an array name.`, name);
+        const sizes = [];
+        while (isOp(peek(), ',')) { next(); sizes.push(parseExpression()); }
+        if (!sizes.length) fail(`'${word}' needs at least one size.`, token);
+        if (sizes.length > 4) fail("Arrays have at most 4 dimensions.", token);
+        return { type: 'dim', name: name.value, sizes, bits: word === 'dim16' ? 16 : 32, token };
+      }
       case 'on': case 'onexit': case 'onerror': case 'onkey': case 'oncmd':
         fail(`'${word}' is not supported yet.`, token); break;
       case 'stop': case 'end': next(); return { type: 'end', token };
+    }
+    if (isOp(peek(1), '(')) {
+      next();
+      const args = parseIndex();
+      const op = next();
+      if (op.type !== 'op' || !assignOps.has(op.value)) fail(`Expected an assignment after '${token.text}(...)'.`, op);
+      if (op.value === '++' || op.value === '--') {
+        return { type: 'assign', name: word, index: args, op: op.value[0], value: { type: 'int', value: 1, token: op }, token };
+      }
+      return { type: 'assign', name: word, index: args, op: op.value === '=' ? '=' : op.value[0], value: parseExpression(), token };
     }
     const after = peek(1);
     if (after.type === 'op' && assignOps.has(after.value)) {
@@ -221,7 +251,6 @@ export function parse(text) {
       const value = parseExpression();
       return { type: 'assign', name: word, op: after.value === '=' ? '=' : after.value[0], value, token };
     }
-    if (isOp(after, '(')) fail(`Arrays are not supported yet ('${token.text}').`, token);
     fail(`Command '${token.text}' is not supported yet.`, token);
   }
 

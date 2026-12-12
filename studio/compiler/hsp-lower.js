@@ -7,6 +7,7 @@ import { CompileError } from './hsp-lexer.js';
 import { GlobalValue, IRBuilder, IRFunction, IRModule, IRType, Op, constInt } from '../../shared/core/sdk.js';
 import { createConsole } from './hsp-native.js';
 import { addStringRoutines } from './hsp-strings.js';
+import { addZeroRoutine } from './hsp-arrays.js';
 
 const I32 = IRType.I32;
 const I8 = IRType.I8;
@@ -47,6 +48,42 @@ export function lower(program) {
     }
   };
   scan(program);
+
+  // Arrays are sized by constant 'dim' statements, so every array can be
+  // allocated before any code is lowered (HSP runs dim at run time; we also
+  // clear the array when the dim statement executes).
+  const arrays = new Map();
+  let zeroRoutine = null;
+  const findDims = value => {
+    if (Array.isArray(value)) value.forEach(findDims);
+    else if (value && typeof value === 'object') {
+      if (value.type === 'dim') defineArray(value);
+      for (const [key, child] of Object.entries(value)) if (key !== 'token') findDims(child);
+    }
+  };
+  function defineArray(node) {
+    const sizes = node.sizes.map(size => {
+      if (size.type !== 'int' || size.value < 1 || size.value > 32767) {
+        throw new CompileError("Array sizes must be constants from 1 to 32767; run-time sizes are not supported yet.", size.token);
+      }
+      return size.value;
+    });
+    const elements = sizes.reduce((a, b) => a * b, 1);
+    const bytes = elements * (node.bits / 8);
+    if (bytes > 0xfffe) throw new CompileError(`Array '${node.name}' needs ${bytes} bytes; the limit is 65534.`, node.token);
+    const old = arrays.get(node.name);
+    if (old) {
+      if (old.sizes.join() !== sizes.join() || old.bits !== node.bits) {
+        throw new CompileError(`Array '${node.name}' is dimensioned twice with different shapes.`, node.token);
+      }
+      return;
+    }
+    arrays.set(node.name, {
+      sizes, bits: node.bits, bytes,
+      global: module.addGlobal(new GlobalValue(`hsp_arr_${arrays.size}_${node.name}`, { size: bytes, linkage: 'internal' })),
+    });
+  }
+  findDims(program);
   let inSubroutine = false;
   let nesting = 0;
 
@@ -54,6 +91,7 @@ export function lower(program) {
 
   // A variable's type is fixed by its first use; reading one first makes it an int.
   const declare = (name, type) => {
+    if (arrays.has(name)) throw new CompileError(`'${name}' is an array; use a different name for a plain variable.`, null);
     if (!variables.has(name)) {
       const size = type === 'str' ? stringCapacity : 4;
       variables.set(name, {
@@ -89,7 +127,12 @@ export function lower(program) {
     switch (node.type) {
       case 'str': return 'str';
       case 'int': case 'cnt': return 'int';
-      case 'var': return declare(node.name, 'int').type;
+      case 'var': return arrays.has(node.name) ? 'int' : declare(node.name, 'int').type;
+      case 'index': {
+        arrayOf(node);
+        node.args.forEach(arg => { if (typeOf(arg) !== 'int') bad('Array subscripts must be integers.', arg); });
+        return 'int';
+      }
       case 'unary': return typeOf(node.value) === 'str' ? bad('Strings cannot be negated.', node) : 'int';
       case 'binary': {
         const left = typeOf(node.left);
@@ -108,11 +151,52 @@ export function lower(program) {
   }
   function bad(message, node) { throw new CompileError(message, node.token); }
 
+  function arrayOf(node) {
+    const array = arrays.get(node.name);
+    if (!array) bad(variables.has(node.name) ? `'${node.name}' is a variable, not an array.` : `'${node.name}' is not an array (no 'dim ${node.name},...' found; functions are not supported yet).`, node);
+    if (node.args && node.args.length > array.sizes.length) bad(`Array '${node.name}' has ${array.sizes.length} dimension(s), but ${node.args.length} subscripts were given.`, node);
+    return array;
+  }
+
+  // The address of an element. Each subscript is checked against its own size
+  // (HSP stops with 'Array overflow'); missing trailing subscripts are zero.
+  // offset = i0 + d0 * (i1 + d1 * (i2 + ...)), then scaled by the element size.
+  function elementAddress(array, args) {
+    let offset = null;
+    for (let k = args.length - 1; k >= 0; k--) {
+      const arg = args[k];
+      let value;
+      if (arg.type === 'int' && arg.value >= 0 && arg.value < array.sizes[k]) {
+        value = k16(arg.value);
+      } else {
+        const raw = expression(arg);
+        const ok = main.createBlock('subscript_ok');
+        ir.condbr(ir.icmp('ult', raw, imm(array.sizes[k])), ok, fatal('ARRAY OVERFLOW'));
+        ir.setBlock(ok);
+        value = ir.convert(Op.TRUNC, I16, raw);
+      }
+      offset = offset === null ? value : ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, offset, k16(array.sizes[k])), value);
+    }
+    offset ??= k16(0);
+    const scaled = array.bits === 32 ? ir.binary(Op.SHL, I16, offset, k16(2)) : ir.binary(Op.SHL, I16, offset, k16(1));
+    return ir.binary(Op.ADD, IRType.PTR, array.global, scaled);
+  }
+  const loadElement = (array, pointer) => (array.bits === 32
+    ? ir.load(I32, pointer)
+    : ir.convert(Op.SEXT, I32, ir.load(I16, pointer)));
+  const storeElement = (array, value, pointer) => ir.store(array.bits === 32 ? value : ir.convert(Op.TRUNC, I16, value), pointer);
+
   function expression(node) {
     if (typeOf(node) !== 'int') bad('A string cannot be used where an integer is needed.', node);
     switch (node.type) {
       case 'int': return imm(node.value);
-      case 'var': return ir.load(I32, slot(node.name));
+      case 'var':
+        if (arrays.has(node.name)) { const array = arrays.get(node.name); return loadElement(array, elementAddress(array, [])); }
+        return ir.load(I32, slot(node.name));
+      case 'index': {
+        const array = arrayOf(node);
+        return loadElement(array, elementAddress(array, node.args));
+      }
       case 'cnt':
         if (loops.length) return ir.load(I32, loops.at(-1).cnt);
         if (inSubroutine) bad("'cnt' inside a gosub subroutine is not supported yet.", node);
@@ -221,7 +305,13 @@ export function lower(program) {
         out.text(pending + '\r');
         return;
       }
+      case 'dim': {
+        const array = arrays.get(node.name);
+        zeroArray(array);
+        return;
+      }
       case 'assign': {
+        if (node.index || arrays.has(node.name)) return assignElement(node);
         if (typeOf(node.value) === 'str') return assignString(node);
         const target = bindTarget(node.name, 'int', node.token).global;
         let value = expression(node.value);
@@ -274,6 +364,25 @@ export function lower(program) {
       case 'end': if (nesting === 0) inSubroutine = false; ir.ret(); dead(); return;
     }
     bad(`Unsupported statement '${node.type}'.`, node);
+  }
+
+  function zeroArray(array) {
+    zeroRoutine ??= addZeroRoutine(module);
+    ir.call(IRType.VOID, zeroRoutine, [array.global, k16(array.bytes)]);
+  }
+
+  function assignElement(node) {
+    const array = arrays.get(node.name);
+    if (node.index) arrayOf({ name: node.name, args: node.index, token: node.token });
+    if (typeOf(node.value) !== 'int') bad('Arrays hold integers; string arrays are not supported yet.', node.value);
+    node.index?.forEach(arg => { if (typeOf(arg) !== 'int') bad('Array subscripts must be integers.', arg); });
+    let value = expression(node.value);
+    const pointer = elementAddress(array, node.index ?? []);
+    if (node.op !== '=') {
+      if ((node.op === '/' || node.op === '\\') && !(node.value.type === 'int' && node.value.value !== 0)) guardDivisor(value);
+      value = ir.binary(arithmetic[node.op], I32, loadElement(array, pointer), value);
+    }
+    storeElement(array, value, pointer);
   }
 
   function assignString(node) {
@@ -383,6 +492,7 @@ export function lower(program) {
   // HSP variables start at zero; RS-DOS LOADM does not clear memory.
   ir.setBlock(init);
   for (const variable of variables.values()) ir.store(variable.type === 'str' ? k8(0) : imm(0), variable.global);
+  for (const array of arrays.values()) zeroArray(array);
   if (stackGlobals) ir.store(k16(0), stackGlobals.depth);
   ir.br(main.blocks[1]);
   return { module, helpers: out.helpers };

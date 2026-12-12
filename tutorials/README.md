@@ -20,5 +20,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 02 | `02-variables` | variables, strings, `if`/`else` |
 | 03 | `03-loops` | `repeat`/`loop`, `cnt`, `break`, `continue` |
 | 04 | `04-subroutines` | labels, `gosub`, `return` |
+| 05 | `05-arrays` | `dim`, subscripts, grids, `dim16` |
 
-Planned next (each waits on a compiler feature): arrays for bullet pools, the GIME screen and page flip, scrolling terrain, drawing sprites, reading the joystick, bullets, enemy waves, bosses, sound, and finally the whole game, built up one piece at a time.
+Planned next (each waits on a compiler feature): the GIME screen and page flip, scrolling terrain, drawing sprites, reading the joystick, bullets, enemy waves, bosses, sound, and finally the whole game, built up one piece at a time.
