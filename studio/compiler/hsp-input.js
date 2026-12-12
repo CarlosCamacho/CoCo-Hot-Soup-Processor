@@ -1,0 +1,102 @@
+// Keyboard and joystick input for HSP programs, written as Core IR that talks to the PIAs directly.
+// The program has taken over the machine (ROM mapped out, interrupts off), so nothing here calls BASIC.
+//
+// UNQUALIFIED: verified against Core's JS keyboard-matrix and joystick model only. Two things a real
+// machine adds that the model does not: key bounce/ghosting, and the settling time of the joystick
+// comparator after a DAC write (hsp_joy waits about 30 cycles; the right figure needs a measurement).
+import { Argument, GlobalValue, IRBuilder, IRFunction, IRType, Op, constInt } from '../../shared/core/sdk.js';
+
+const I8 = IRType.I8;
+const I16 = IRType.I16;
+const PTR = IRType.PTR;
+const k8 = v => constInt(I8, v);
+const k16 = v => constInt(I16, v);
+const at = address => constInt(PTR, address);
+
+// HSP's `stick` bit for each supported key, and where the key sits in the CoCo's keyboard matrix
+// ([strobe column PB0-7, row PA0-6]). Mouse keys, Tab, S and D (bits above 16) have no CoCo mapping here.
+export const keys = [
+  { bit: 1, name: 'left', code: 37, col: 5, row: 3 },
+  { bit: 2, name: 'up', code: 38, col: 3, row: 3 },
+  { bit: 4, name: 'right', code: 39, col: 6, row: 3 },
+  { bit: 8, name: 'down', code: 40, col: 4, row: 3 },
+  { bit: 16, name: 'space', code: 32, col: 7, row: 3 },
+  { bit: 32, name: 'enter', code: 13, col: 0, row: 6 },
+  { bit: 64, name: 'ctrl', code: 17, col: 4, row: 6 },
+  { bit: 128, name: 'esc (BREAK)', code: 27, col: 2, row: 6 },
+  { bit: 2048, name: 'Z', code: 90, col: 2, row: 3 },
+  { bit: 4096, name: 'X', code: 88, col: 0, row: 3 },
+  { bit: 8192, name: 'C', code: 67, col: 3, row: 0 },
+  { bit: 16384, name: 'A', code: 65, col: 1, row: 0 },
+  { bit: 32768, name: 'W', code: 87, col: 7, row: 2 },
+];
+
+export function addInput(module) {
+  const refs = {};
+  const declare = (name, returnType, types) => {
+    const params = types.map((type, index) => new Argument(type, `p${index}`, index));
+    const fn = module.addFunction(new IRFunction(name, { returnType, params, linkage: 'internal' }));
+    refs[name] = module.addGlobal(new GlobalValue(name, { isFunction: true, linkage: 'internal' }));
+    const ir = new IRBuilder(fn);
+    ir.setBlock(fn.createBlock('entry'));
+    return { fn, ir, params };
+  };
+  refs.previous = module.addGlobal(new GlobalValue('hsp_stick_prev', { size: 2, linkage: 'internal' }));
+
+  // hsp_keys(): the keys held right now, as HSP's stick bits. One strobe and one read per matrix column.
+  {
+    const { ir } = declare('hsp_keys', I16, []);
+    const state = ir.alloca(2, 'state');
+    ir.store(k16(0), state);
+    for (let col = 0; col < 8; col++) {
+      const wanted = keys.filter(key => key.col === col);
+      if (!wanted.length) continue;
+      ir.store(k8(~(1 << col) & 0xff), at(0xff02), { volatile: true });
+      const rows = ir.load(I8, at(0xff00), { volatile: true });
+      const pressed = ir.binary(Op.XOR, I16, ir.convert(Op.ZEXT, I16, rows), k16(0xff));   // a held key reads as a clear bit
+      for (const key of wanted) {
+        const one = ir.binary(Op.AND, I16, ir.binary(Op.LSHR, I16, pressed, k16(key.row)), k16(1));
+        const placed = ir.binary(Op.MUL, I16, one, k16(key.bit));
+        ir.store(ir.binary(Op.OR, I16, ir.load(I16, state), placed), state);
+      }
+    }
+    ir.store(k8(0xff), at(0xff02), { volatile: true });          // no column selected
+    ir.ret(ir.load(I16, state));
+  }
+
+  // hsp_joy(port): joystick 0 (right) or 1 (left) as bits 1 left, 2 up, 4 right, 8 down, 16 fire, 32 second fire.
+  // Each axis takes two comparisons against the DAC: below 16 (of 0-63) is one way, 48 and up the other.
+  {
+    const { ir, params: [port] } = declare('hsp_joy', I16, [I16]);
+    const state = ir.alloca(2, 'state');
+    ir.store(k16(0), state);
+    const setSelect = axis => {                                  // multiplexer: SEL1 is $FF01 bit 3, SEL2 is $FF03 bit 3
+      const sel = ir.binary(Op.ADD, I16, ir.binary(Op.SHL, I16, port, k16(1)), k16(axis));
+      for (const [address, shift] of [[0xff01, 0], [0xff03, 1]]) {
+        const bit = ir.binary(Op.SHL, I16, ir.binary(Op.AND, I16, ir.binary(Op.LSHR, I16, sel, k16(shift)), k16(1)), k16(3));
+        const old = ir.convert(Op.ZEXT, I16, ir.load(I8, at(address), { volatile: true }));
+        ir.store(ir.convert(Op.TRUNC, I8, ir.binary(Op.OR, I16, ir.binary(Op.AND, I16, old, k16(0xf7)), bit)), at(address), { volatile: true });
+      }
+    };
+    // True when the pot is at or above `level` (0-63).
+    const atLeast = level => {
+      ir.store(k8(level << 2), at(0xff20), { volatile: true });
+      ir.asm('\tNOP\n\tNOP\n\tNOP\n\tNOP\n\tNOP\n\tNOP\n\tNOP\n\tNOP\n\tNOP\n\tNOP');   // ~20 cycles for the comparator to settle
+      return ir.icmp('ne', ir.binary(Op.AND, I16, ir.convert(Op.ZEXT, I16, ir.load(I8, at(0xff00), { volatile: true })), k16(0x80)), k16(0));
+    };
+    const add = (condition, bit) => ir.store(ir.binary(Op.OR, I16, ir.load(I16, state), ir.binary(Op.MUL, I16, ir.convert(Op.ZEXT, I16, condition), k16(bit))), state);
+    for (const [axis, low, high] of [[0, 1, 4], [1, 2, 8]]) {
+      setSelect(axis);
+      add(ir.icmp('eq', ir.convert(Op.ZEXT, I16, atLeast(16)), k16(0)), low);
+      add(atLeast(48), high);
+    }
+    ir.store(k8(0xff), at(0xff02), { volatile: true });          // no keyboard column: the rows now show the fire buttons
+    const rows = ir.convert(Op.ZEXT, I16, ir.load(I8, at(0xff00), { volatile: true }));
+    const mask = ir.binary(Op.SHL, I16, k16(1), port);           // right fire is row 0, left fire is row 1
+    add(ir.icmp('eq', ir.binary(Op.AND, I16, rows, mask), k16(0)), 16);
+    const second = ir.binary(Op.SHL, I16, k16(4), port);         // CoCo 3 second buttons: rows 2 and 3
+    add(ir.icmp('eq', ir.binary(Op.AND, I16, rows, second), k16(0)), 32);
+    ir.ret(ir.load(I16, state));
+  }
+  return refs;
+}

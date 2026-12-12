@@ -232,6 +232,12 @@ export function parse(text) {
         next();
         return { type: 'gfx', name: word, args: parseArgs(), token };
       }
+      case 'stick': case 'getkey': case 'cocojoy': {
+        next();
+        const args = parseArgs();
+        if (!args.length || args[0].type !== 'var') fail(`'${word}' needs a variable to read the result into.`, token);
+        return { type: 'input', name: word, target: args[0].name, args: args.slice(1), token };
+      }
       case 'on': case 'onexit': case 'onerror': case 'onkey': case 'oncmd':
         fail(`'${word}' is not supported yet.`, token); break;
       case 'stop': case 'end': next(); return { type: 'end', token };

@@ -10,6 +10,7 @@ import { addStringRoutines } from './hsp-strings.js';
 import { addZeroRoutine } from './hsp-arrays.js';
 import { addGraphics, nearestColor, screenSizes } from './hsp-gime.js';
 import { readGif } from '../gfx/gif.js';
+import { addInput, keys as inputKeys } from './hsp-input.js';
 
 const I32 = IRType.I32;
 const I8 = IRType.I8;
@@ -101,6 +102,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   // generated for exactly that size. Programs that use a screen cannot also use mes yet.
   let graphics = null;
   let graphicsAdded = null;
+  let inputRefs = null;
   let sprites = () => new Map();
   let assemblyObjects = [];
   let screenNode = null;
@@ -432,6 +434,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       case 'goto': return jump(labelOf(node.label.name, node.label.token).block);
       case 'end': if (nesting === 0) inSubroutine = false; finish(); ir.ret(); dead(); return;
       case 'gfx': return graphic(node);
+      case 'input': return input(node);
     }
     bad(`Unsupported statement '${node.type}'.`, node);
   }
@@ -459,6 +462,38 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     try {
       added.defineSprite({ id: id.value, width: w.value, height: h.value, pixels, transparent: gif.transparent ?? 0, evenOnly: Boolean(even?.value) });
     } catch (error) { throw new CompileError(error.message, node.token); }
+  }
+
+  // stick / getkey / cocojoy: read the keyboard or joystick into a variable.
+  //   stick v[,nontrigger]  HSP's key bits (left 1, up 2, right 4, down 8, space 16, enter 32, ...). A key not in the
+  //                         non-trigger mask is reported only on the frame it goes down, as HSP does.
+  //   getkey v,code         1 while the key with that Windows key code is held (arrows, space, enter, ctrl, esc, Z X C A W).
+  //   cocojoy v[,port]      the joystick (port 0 right, 1 left) in the same bits, plus 16 fire and 32 second fire. Extension.
+  function input(node) {
+    inputRefs ??= addInput(module);
+    const args = node.args;
+    args.forEach(arg => { if (typeOf(arg) !== 'int') bad('Input arguments must be integers.', arg); });
+    const widen = value => (INT === I16 ? value : ir.convert(Op.ZEXT, INT, value));
+    let result;
+    if (node.name === 'stick') {
+      if (args.length > 2) bad("'stick' takes a variable, a non-trigger mask and an optional window-check flag.", node);
+      const keysNow = ir.call(I16, inputRefs.hsp_keys, []);
+      const before = ir.load(I16, inputRefs.previous);
+      const mask = args[0] ? narrow(expression(args[0])) : k16(0);
+      const fresh = ir.binary(Op.AND, I16, keysNow, ir.binary(Op.XOR, I16, before, k16(-1)));
+      result = ir.binary(Op.OR, I16, ir.binary(Op.AND, I16, keysNow, mask), fresh);
+      ir.store(keysNow, inputRefs.previous);
+    } else if (node.name === 'getkey') {
+      if (args.length !== 1 || args[0].type !== 'int') bad("'getkey' needs a variable and a constant key code.", node);
+      const key = inputKeys.find(k => k.code === args[0].value);
+      if (args[0].value === 1 || args[0].value === 2) result = k16(0);        // mouse buttons: none on a CoCo
+      else if (!key) bad(`Key code ${args[0].value} is not available on the CoCo keyboard yet (arrows 37-40, space 32, enter 13, ctrl 17, esc 27, Z 90, X 88, C 67, A 65, W 87).`, args[0]);
+      else result = ir.convert(Op.ZEXT, I16, ir.icmp('ne', ir.binary(Op.AND, I16, ir.call(I16, inputRefs.hsp_keys, []), k16(key.bit)), k16(0)));
+    } else {
+      if (args.length > 1 || (args[0] && (args[0].type !== 'int' || args[0].value < 0 || args[0].value > 1))) bad("'cocojoy' takes a variable and an optional constant port, 0 (right) or 1 (left).", node);
+      result = ir.call(I16, inputRefs.hsp_joy, [k16(args[0]?.value ?? 0)]);
+    }
+    ir.store(widen(result), bindTarget(node.target, 'int', node.token).global);
   }
 
   // objdef group,sprite,count: `count` save-under objects that draw `sprite` (see hsp-gime.js defineObjects).

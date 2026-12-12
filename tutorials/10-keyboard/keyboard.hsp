@@ -1,0 +1,22 @@
+#int16
+; Tutorial 10: moving a ship with the keyboard.
+;
+; stick k,15 reads the keys into k as one number: left 1, up 2, right 4, down 8, space 16, enter 32.
+; Several keys add up (right and up together is 6), so test one key at a time with "&".
+; The 15 means "report the four arrow keys for as long as they are held". Any key left out of
+; that number is reported only on the frame it goes down, which is what you want for a fire button.
+screen 0,320,200,208
+cls 4
+sprload 1,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56
+objdef 0,1,1
+
+x=136 : y=140
+repeat 30
+  stick k,15
+  if k&1 : x-=3      ; left
+  if k&4 : x+=3      ; right
+  if k&2 : y-=3      ; up
+  if k&8 : y+=3      ; down
+  objput 0,0,x,y     ; the ship is erased from where it was and drawn at x,y
+loop
+stop

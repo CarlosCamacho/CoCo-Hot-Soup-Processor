@@ -25,5 +25,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 07 | `07-first-pixels` | `screen`, `cls`, `palcolor`, `pset`, `boxf` (320x225 16-color) |
 | 08 | `08-sprites` | `sprload`, `sprput`, transparency, even-only sprites |
 | 09 | `09-scrolling` | `screen` buffer height, `scroll`, `objdef`/`objput`/`objerase` |
+| 10 | `10-keyboard` | `stick`, `getkey`, `cocojoy`, trigger and continuous keys |
 
 Planned next (each waits on a compiler feature): terrain tiles, reading the joystick, bullets, enemy waves, bosses, sound, and finally the whole game, built up one piece at a time.

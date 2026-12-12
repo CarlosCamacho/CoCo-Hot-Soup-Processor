@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { loadMachine, runGraphics, screenPng } from './run-native.js';
+import { loadMachine, runGraphics, screenPng, heldKeys } from './run-native.js';
+import { keys } from '../studio/compiler/hsp-input.js';
 import { nearestColor, palette } from '../studio/compiler/hsp-gime.js';
 
 const emu = await loadMachine();
@@ -15,7 +16,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const draw = (source, options = {}) => {
   const r = buildHsp(source, { exit: 'return', ...options });
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
-  return runGraphics(emu, r.linked);
+  return runGraphics(emu, r.linked, { setup: options.held });
 };
 const pixel = (g, x, y) => g.screen.pixels[y * g.screen.width + x];
 
@@ -154,7 +155,8 @@ for (const folder of readdirSync(tutorialRoot).filter(n => /^\d\d-/.test(n)).sor
   if (!existsSync(new URL('expected-screen.txt', dir))) continue;
   const file = readdirSync(dir).find(n => n.endsWith('.hsp'));
   test(`graphics tutorial ${folder}/${file}`, { skip }, async () => {
-    const g = draw(readFileSync(new URL(file, dir), 'utf8'), { baseDir: fileURLToPath(dir) });
+    const held = existsSync(new URL('held.txt', dir)) ? heldKeys(readFileSync(new URL('held.txt', dir), 'utf8'), keys) : undefined;
+    const g = draw(readFileSync(new URL(file, dir), 'utf8'), { baseDir: fileURLToPath(dir), held });
     if (process.env.UPDATE_SCREENS) {
       writeFileSync(new URL('expected-screen.txt', dir), thumbnail(g.screen));
       writeFileSync(new URL('screen.png', dir), await screenPng(g.screen, 2));

@@ -25,11 +25,12 @@ export async function loadMachine() {
 }
 
 // Returns the printed text with CR turned into LF, plus cycle count.
-export function runImage(emu, linked, { maxCycles = 400_000_000 } = {}) {
+export function runImage(emu, linked, { maxCycles = 400_000_000, setup, onChar } = {}) {
   const machine = new emu.Machine();
   emu.installRomShim(machine, { coco3: true });
+  if (setup) setup(machine);
   const chars = [];
-  machine.onChar = c => chars.push(c);
+  machine.onChar = c => { chars.push(c); onChar?.(machine, c); };
   // Real RAM is not zero at power-on; fill the program area so a missing clear shows up.
   machine.memory.fill(0xa5, 0x2000, 0x7f00);
   machine.load(linked.bytes, linked.origin);
@@ -122,11 +123,23 @@ export async function screenPng(screen, scale = 1) {
 }
 
 // Runs an image that opens a screen and returns the screen it left, plus run stats.
-export function runGraphics(emu, linked, { maxCycles = 400_000_000 } = {}) {
+export function runGraphics(emu, linked, { maxCycles = 400_000_000, setup } = {}) {
   const machine = gimeMachine(emu);
+  if (setup) setup(machine);
   machine.memory.fill(0xa5, 0x2000, 0x7f00);
   for (let a = 0x2000; a < 0x7f00; a++) machine.mmu.writePhys(0x38 * 0x2000 % (128 * 1024) + a, 0xa5);
   machine.load(linked.bytes, linked.origin);
   const result = machine.call(linked.entry, [], { dp: 0, maxCycles });
   return { machine, screen: readScreen(machine), cycles: result.cycles, instructions: result.instructions };
+}
+
+// Keys named in a tutorial's held.txt (for example "right up"), held for the whole run.
+export function heldKeys(text, keys) {
+  const names = text.trim().split(/\s+/).filter(Boolean).map(n => n.toLowerCase());
+  const codes = names.map(name => {
+    const key = keys.find(k => k.name.split(' ')[0].toLowerCase() === name);
+    if (!key) throw new Error(`held.txt: no key called '${name}'`);
+    return (key.col << 4) | key.row;
+  });
+  return machine => { machine.keyboard = new Set(codes); };
 }
