@@ -59,7 +59,7 @@ export function createConsole(module, ir) {
 export const spriteBankPage = 0x37;
 export const spriteBankWindow = 0xe000;
 
-export function compileNativeImage(module, helpers, { optLevel = 2, objects: assembly = [], screenBytes = 0, bank = true } = {}) {
+export function compileNativeImage(module, helpers, { optLevel = 2, objects: assembly = [], screenBytes = 0, bank = true, ignoreBudget = false } = {}) {
   const banked = bank && screenBytes <= 7 * 0x2000;
   const target = new Target({ machine: Machine.COCO3, cpu: Cpu.M6809, os: HostOS.RSDOS, ramKB: 128 });
   const program = compileIRToObject(module, target, { optLevel, verifyEachPass: true });
@@ -89,7 +89,7 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     linked = link(objects, { origin: imageOrigin, bankWindow: spriteBankWindow });
   }
   if (linked.errors.length) throw new CompileError('Link failed: ' + linked.errors.join('; '));
-  if (linked.layout.bssEnd > imageLimit - stackReserve) {
+  if (!ignoreBudget && linked.layout.bssEnd > imageLimit - stackReserve) {
     throw new CompileError(`Native image needs $${linked.layout.bssEnd.toString(16)} but the budget ends at $${(imageLimit - stackReserve).toString(16)} (the last ${stackReserve} bytes below $${imageLimit.toString(16)} are the stack).`);
   }
   const bin = linked.banks.length ? toDECBBanked(linked.bytes, linked.origin, linked.entry, linked.banks) : toDECB(linked.bytes, linked.origin, linked.entry);

@@ -90,13 +90,13 @@ test('the HUD shows the score and lives with the font digits', { skip }, () => {
   const px = g.screen.pixels, W = g.screen.width;
   const shows = (digit, x) => {
     let wrong = 0;
-    for (let row = 0; row < 8; row++) for (let col = 0; col < 6; col++) {
-      const want = font.pixels[row * font.width + digit * 6 + col];
+    for (let row = 0; row < 10; row++) for (let col = 0; col < 8; col++) {
+      const want = font.pixels[row * font.width + digit * 8 + col];
       if (want !== 0 && px[(2 + row) * W + x + col] !== want) wrong++;
     }
     return wrong;
   };
-  for (const [digit, x] of [[0, 4], [1, 10], [2, 16], [3, 22], [4, 28], [2, 244]]) assert.equal(shows(digit, x), 0, `digit ${digit} at x=${x}`);
+  for (const [digit, x] of [[0, 4], [1, 12], [2, 20], [3, 28], [4, 36], [2, 244]]) assert.equal(shows(digit, x), 0, `digit ${digit} at x=${x}`);
 });
 
 test('a destroyed enemy leaves an explosion that ends', { skip }, () => {
@@ -138,8 +138,8 @@ test('losing the last life shows GAME OVER, then a new game starts', { skip }, (
   // letters G A M E at x = 92, 100, 108, 116 are frames 10..13 of the font row
   for (const [letter, x] of [[10, 92], [11, 100], [12, 108], [13, 116], [14, 132], [15, 140], [16, 156]]) {
     let wrong = 0;
-    for (let row = 0; row < 8; row++) for (let col = 0; col < 6; col++) {
-      const want = font.pixels[row * font.width + letter * 6 + col];
+    for (let row = 0; row < 10; row++) for (let col = 0; col < 8; col++) {
+      const want = font.pixels[row * font.width + letter * 8 + col];
       if (want !== 0 && px[(90 + row) * W + x + col] !== want) wrong++;
     }
     assert.equal(wrong, 0, `letter ${letter} at x=${x}`);

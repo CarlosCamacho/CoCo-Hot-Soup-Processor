@@ -26,12 +26,14 @@ export const firstBlock = 0x30;          // physical 8K block of the first scree
 export const windowBase = 0x8000;        // logical window used for drawing: slots 4-6 ($8000-$DFFF), three blocks
 const blastWindow = 0xa000;              // the fill routine uses slot 5 alone
 
-// The asset collection's 16 colors (assets/arcade-v11/inventory.json). Entry 0 is the
-// sprites' transparent key (magenta); on screen it is black.
+// The asset collection's 16 colors (assets/arcade-v11/inventory.json), as the CoCo 3 can show them. The GIME has two bits per
+// channel (levels 0, 85, 170, 255), so the pack's colors are matched by hand: rounding each one on its own made entries 2 and 3
+// (the dark slates) the same gray and entries 5 and 6 (the near-whites) the same white, which flattened the terrain. Entry 0 is
+// the sprites' transparent key (magenta in the art); on screen it is black, as is the outline color, entry 1.
 export const paletteRGB = [
-  [0, 0, 0], [17, 14, 27], [48, 43, 69], [91, 84, 120], [153, 146, 179], [222, 221, 235],
-  [255, 255, 244], [25, 42, 145], [48, 102, 224], [92, 198, 255], [144, 24, 45], [239, 65, 48],
-  [255, 154, 43], [255, 226, 104], [76, 147, 92], [177, 60, 180],
+  [0, 0, 0], [0, 0, 0], [0, 0, 85], [85, 85, 85], [170, 170, 170], [170, 170, 255],
+  [255, 255, 255], [0, 0, 170], [85, 85, 255], [85, 170, 255], [170, 0, 85], [255, 85, 85],
+  [255, 170, 0], [255, 255, 85], [85, 170, 85], [170, 85, 170],
 ];
 
 // GIME palette value: bits 5-0 are R1 G1 B1 R0 G0 B0 (two bits per channel).
@@ -378,17 +380,23 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
   // (a sprite not entirely on screen is not drawn), maps the window and calls the routine.
   const objects = [];
   const sprites = new Map();
-  function defineSprite({ id, width: sw, height: sh, pixels, transparent = 0, evenOnly = false }) {
+  // withPut: also make the sprput entry (a stub, an IR wrapper and, when banked, a veneer). A sprite that only objects draw
+  // does not need it, and each veneer is 12 resident bytes.
+  function defineSprite({ id, width: sw, height: sh, pixels, transparent = 0, evenOnly = false, withPut = true }) {
     if (sw < 1 || sh < 1 || sw > 128 || sh > 96) throw new Error(`Sprite ${id} must be 1-128 wide and 1-96 high.`);
     const name = `hsp_spr_${id}`;
     const even = compileSprite({ name, width: sw, height: sh, pixels, transparent }, { stride: pitch, odd: false });
     const odd = evenOnly ? null : compileSprite({ name, width: sw, height: sh, pixels, transparent }, { stride: pitch, odd: true });
     const text = [
-      '        SECTION .text', `        EXPORT  ${name}`, `        EXPORT  ${even.label}`, ...(odd ? [`        EXPORT  ${odd.label}`] : []),
-      `${name}`, '        LDX     2,S', ...(evenOnly ? [] : ['        TST     5,S', `        BEQ     ${even.label}`, `        JMP     ${odd.label}`]),
+      '        SECTION .text', ...(withPut ? [`        EXPORT  ${name}`] : []), `        EXPORT  ${even.label}`, ...(odd ? [`        EXPORT  ${odd.label}`] : []),
+      ...(withPut ? [`${name}`, '        LDX     2,S', ...(evenOnly ? [] : ['        TST     5,S', `        BEQ     ${even.label}`, `        JMP     ${odd.label}`])] : []),
       even.text.trimEnd(), ...(odd ? [odd.text.trimEnd()] : []), '',
     ].join('\n');
     objects.push({ name: `${name}.asm`, text });
+    if (!withPut) {
+      sprites.set(id, { ref: null, draw: null, width: sw, height: sh, even, odd, evenOnly });
+      return sprites.get(id);
+    }
     const draw = module.addGlobal(new GlobalValue(name, { isFunction: true }));
     const params = [new Argument(I16, 'p0', 0), new Argument(I16, 'p1', 1)];
     const fn = module.addFunction(new IRFunction(`hsp_sprput_${id}`, { returnType: IRType.VOID, params, linkage: 'internal' }));

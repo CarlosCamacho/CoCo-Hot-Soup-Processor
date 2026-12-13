@@ -2,7 +2,7 @@
 
 `objdef group,firstSprite,count,frames` gives an object group several pictures. The frames are the sprites `firstSprite`, `firstSprite+1`, and so on. They must all be the same size. `objput group,i,x,y,frame` then picks which picture an object shows. The shooter uses this for its score.
 
-`hud-font.gif` holds the ten digits, each 6 pixels wide and 8 high. `make_font.py` in `games/shooter/art/` makes it.
+`hud-font.gif` holds the digits and the letters G A M E O V R, each in an 8x10 cell: bold (strokes two pixels thick) with a one-pixel black outline already drawn in. `make_font.py` in `games/shooter/art/` makes it, and you can read it to see how bold and outline are made.
 
 Two things to know:
 

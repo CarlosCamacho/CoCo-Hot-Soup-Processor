@@ -30,5 +30,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 12 | `12-bullets` | `objsync`, bullet fields, what a bullet costs |
 | 13 | `13-builtins` | `abs`, `limit`, `rnd`, `vsync`, `await` |
 | 14 | `14-digits` | `objdef` frames, `objput` frame number, drawing a score |
+| 15 | `15-visibility` | outline, thick half size, muted terrain, the 16-color palette |
 
 Planned next (each waits on a compiler feature): terrain tiles, reading the joystick, bullets, enemy waves, bosses, sound, and finally the whole game, built up one piece at a time.

@@ -112,6 +112,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   let screenNode = null;
   let usesMes = null;
   const spriteNodes = [];
+  const sprputIds = new Set();      // sprites drawn with sprput (the others are drawn only by objects)
   const objectNodes = [];
   const tileNodes = [];
   const findScreen = value => {
@@ -136,6 +137,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         screenNode ??= value;
       }
       if (value.type === 'gfx' && value.name === 'sprload') spriteNodes.push(value);
+      if (value.type === 'gfx' && value.name === 'sprput' && value.args[0]?.type === 'int') sprputIds.add(value.args[0].value);
       if (value.type === 'gfx' && value.name === 'objdef') objectNodes.push(value);
       if (value.type === 'gfx' && value.name === 'tileload') tileNodes.push(value);
       if (value.type === 'mes') usesMes ??= value;
@@ -507,9 +509,12 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       for (let column = 0; column < w.value; column++) pixels[row * w.value + column] = gif.pixels[(sy.value + row) * gif.width + sx.value + column];
     }
     // Flags: 1 = even x only, 2 = half size (each 2x2 block becomes one pixel: opaque when at least two of its four
-    // pixels are, with the most common opaque color). The art is 48x56 ships; at full size one costs ~28K cycles to move.
+    // pixels are, with the most common opaque color), 4 = a one-pixel black outline (palette entry 1) around the shape,
+    // which makes the sprite 2 pixels wider and higher, 8 = thick half size (a 2x2 block is shown when even one of its four pixels is,
+    // so thin wings and antennae survive). Add them: 7 = the first three, 15 = all four. The art is 48x56 ships; at full size one
+    // costs ~28K cycles to move.
     const flags = even?.value ?? 0;
-    if (flags < 0 || flags > 3) throw new CompileError("'sprload' flags are 1 (even x only), 2 (half size) or 3 (both).", node.token);
+    if (flags < 0 || flags > 15) throw new CompileError("'sprload' flags are 1 (even x only), 2 (half size), 4 (outline) and 8 (thick half size); add them together.", node.token);
     let width = w.value, height = h.value, shown = pixels;
     const transparent = gif.transparent ?? 0;
     if (flags & 2) {
@@ -524,13 +529,27 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
             if (v !== transparent) counts.set(v, (counts.get(v) ?? 0) + 1);
           }
           const opaque = [...counts.values()].reduce((a, b) => a + b, 0);
-          if (opaque >= 2) shown[row * width + column] = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+          if (opaque >= ((flags & 8) ? 1 : 2)) shown[row * width + column] = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
           else shown[row * width + column] = transparent;
         }
       }
     }
+    if (flags & 4) {
+      // Pad by one pixel all round, then every see-through pixel that touches (even diagonally) a shown one becomes black.
+      const outlined = new Uint8Array((width + 2) * (height + 2)).fill(transparent);
+      const shownAt = (r, c) => r >= 0 && c >= 0 && r < height && c < width && shown[r * width + c] !== transparent;
+      for (let r = -1; r <= height; r++) {
+        for (let c = -1; c <= width; c++) {
+          let value = transparent;
+          if (shownAt(r, c)) value = shown[r * width + c];
+          else if ([-1, 0, 1].some(dr => [-1, 0, 1].some(dc => shownAt(r + dr, c + dc)))) value = 1;
+          outlined[(r + 1) * (width + 2) + c + 1] = value;
+        }
+      }
+      shown = outlined; width += 2; height += 2;
+    }
     try {
-      added.defineSprite({ id: id.value, width, height, pixels: shown, transparent, evenOnly: Boolean(flags & 1) });
+      added.defineSprite({ id: id.value, width, height, pixels: shown, transparent, evenOnly: Boolean(flags & 1), withPut: sprputIds.has(id.value) });
     } catch (error) { throw new CompileError(error.message, node.token); }
   }
 
@@ -568,10 +587,11 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
 
   // tileload id,"file.gif",sx,sy,w,h: crop an opaque tile (even width) out of a GIF at compile time.
   function loadTile(node, added) {
-    const [id, file, sx, sy, w, h] = node.args;
-    if (node.args.length !== 6) throw new CompileError("'tileload' takes id, \"file.gif\", x, y, width and height.", node.token);
+    const [id, file, sx, sy, w, h, flags] = node.args;
+    if (node.args.length < 6 || node.args.length > 7) throw new CompileError("'tileload' takes id, \"file.gif\", x, y, width, height and an optional flags number.", node.token);
     if (file.type !== 'str') throw new CompileError("'tileload' needs the GIF file name as a string in quotes.", file.token);
-    for (const arg of [id, sx, sy, w, h]) if (arg.type !== 'int') throw new CompileError("'tileload' needs constant numbers.", arg.token);
+    for (const arg of [id, sx, sy, w, h, flags].filter(Boolean)) if (arg.type !== 'int') throw new CompileError("'tileload' needs constant numbers.", arg.token);
+    if (flags && (flags.value < 0 || flags.value > 1)) throw new CompileError("'tileload' flag 1 mutes the tile (see the manual); no other flags exist.", flags.token);
     if (added.tiles.has(id.value)) throw new CompileError(`Tile ${id.value} is already defined.`, node.token);
     if (!readAsset) throw new CompileError("'tileload' needs a way to read files (build through tools/hsp.js).", node.token);
     let gif;
@@ -582,6 +602,12 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     const pixels = new Uint8Array(w.value * h.value);
     for (let row = 0; row < h.value; row++) {
       for (let column = 0; column < w.value; column++) pixels[row * w.value + column] = gif.pixels[(sy.value + row) * gif.width + sx.value + column];
+    }
+    // Flag 1 mutes the tile: the near-black cracks and the bright speckles are pulled into the two middle grays (palette
+    // entries 2 and 3), so a busy picture becomes a calm background that sprites stand out against.
+    if (flags?.value === 1) {
+      const muted = [0, 2, 2, 3, 3, 3, 3];
+      for (let i = 0; i < pixels.length; i++) if (pixels[i] < muted.length) pixels[i] = muted[pixels[i]];
     }
     try { added.defineTile({ id: id.value, width: w.value, height: h.value, pixels }); } catch (error) { throw new CompileError(error.message, node.token); }
   }

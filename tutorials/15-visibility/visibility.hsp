@@ -1,0 +1,21 @@
+#int16
+; Tutorial 15: making sprites easy to see. Three tools:
+;   sprload flag 4   a one-pixel black outline round the shape (the sprite grows by 2 pixels each way)
+;   sprload flag 8   thick half size: keeps thin wings that plain half size loses
+;   tileload flag 1  muted terrain: the near-black cracks and the bright speckles are pulled into two calm grays
+; Left half of the screen: busy terrain and a plain ship. Right half: muted terrain and the same ship, thick and outlined.
+screen 0,256,200
+cls 4
+tileload 1,"../../assets/arcade-v11/05_terrain/tiles/00_rocky_surface.gif",0,0,64,64
+tileload 2,"../../assets/arcade-v11/05_terrain/tiles/00_rocky_surface.gif",0,0,64,64,1
+sprload 1,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",336,56,48,56,3
+sprload 2,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",336,56,48,56,15
+repeat 200
+  tilerow 1,0,cnt,cnt
+  tilerow 1,64,cnt,cnt
+  tilerow 2,128,cnt,cnt
+  tilerow 2,192,cnt,cnt
+loop
+sprput 1,52,80
+sprput 2,180,80
+stop

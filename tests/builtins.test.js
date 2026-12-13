@@ -75,6 +75,33 @@ test('half-size sprites average each 2x2 block', { skip }, () => {
   const odd = buildHsp('screen 0,256,200\nsprload 1,"a.gif",0,0,3,4,2\n', { exit: 'return', readAsset: n => assets.get(n) });
   assert.equal(odd.ok, false);
   assert.match(odd.diagnostics[0].message, /even width and height/);
-  const flags = buildHsp('screen 0,256,200\nsprload 1,"a.gif",0,0,4,4,4\n', { exit: 'return', readAsset: n => assets.get(n) });
+  const flags = buildHsp('screen 0,256,200\nsprload 1,"a.gif",0,0,4,4,16\n', { exit: 'return', readAsset: n => assets.get(n) });
   assert.match(flags.diagnostics[0].message, /flags are 1/);
+});
+
+test('the outline flag puts a one-pixel black ring (entry 1) around a sprite', { skip }, () => {
+  // A 2x2 block of color 7 with one see-through pixel in the corner. Outlined it is 4x4 at (10,10): the shape keeps its
+  // colors and every see-through pixel touching it (even diagonally, even the one inside the corner) turns 1; only the
+  // far corner, touching nothing, stays see-through (the background, color 0).
+  const px = [7, 7, 7, 0];
+  const assets = new Map([['a.gif', writeGif(2, 2, Uint8Array.from(px), [[255, 0, 255]])]]);
+  const r = buildHsp('#int16\nscreen 0,256,200\ncls 4\nsprload 1,"a.gif",0,0,2,2,4\nsprput 1,10,10\n', { exit: 'return', readAsset: n => assets.get(n) });
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  const g = runGraphics(emu, r.linked);
+  const at = (x, y) => g.screen.pixels[y * 256 + x];
+  const rows = [10, 11, 12, 13].map(y => [10, 11, 12, 13].map(x => at(x, y)).join(' '));
+  assert.deepEqual(rows, ['1 1 1 1', '1 7 7 1', '1 7 1 1', '1 1 1 0']);
+});
+
+test('thick half size shows a 2x2 block when any pixel of it is opaque', { skip }, () => {
+  const px = [5, 5, 0, 0, 7, 0, 0, 8, 9, 9, 3, 4, 9, 9, 0, 0];     // the same picture as the half-size test
+  const assets = new Map([['a.gif', writeGif(4, 4, Uint8Array.from(px), [[255, 0, 255]])]]);
+  const r = buildHsp('#int16\nscreen 0,256,200\ncls 4\nsprload 1,"a.gif",0,0,4,4,10\nsprput 1,10,10\n', { exit: 'return', readAsset: n => assets.get(n) });
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  const g = runGraphics(emu, r.linked);
+  const at = (x, y) => g.screen.pixels[y * 256 + x];
+  assert.equal(at(10, 10), 5);
+  assert.equal(at(11, 10), 8, 'one opaque pixel of four is enough');
+  assert.equal(at(10, 11), 9);
+  assert.equal(at(11, 11), 3);
 });

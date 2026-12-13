@@ -19,47 +19,47 @@ screen 0,256,200,248
 cls 4
 
 ; --- art, all cut out of the asset pack at build time (tutorials 08 and 11) ---
-; Ships are 48x56 in the pack. Flag 3 = half size (24x28) and even x only, because a full-size
-; ship costs about 28,000 cycles to move and a frame has about 30,000.
-tileload 1,"../../assets/arcade-v11/05_terrain/tiles/00_rocky_surface.gif",0,0,64,64
-sprload 1,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56,3       ; the player
-sprload 30,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",336,0,48,56,3     ; enemy type 0: the mantis, drifts and fires aimed shots
-sprload 31,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",192,56,48,56,3    ; enemy type 1: the talon, zigzags fast and fires a fan of three
-sprload 3,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",20,18,6,20,3    ; player shot
-sprload 4,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",258,22,10,10,3  ; enemy bullet
+; Ships are 48x56 in the pack. Flag 15 = half size (24x28, thick so thin wings survive), even x only (a full-size
+; ship costs about 28,000 cycles to move and a frame has about 30,000) and a one-pixel black outline so it stands out.
+tileload 1,"../../assets/arcade-v11/05_terrain/tiles/00_rocky_surface.gif",0,0,64,64,1       ; flag 1: muted, so the sprites stand out
+sprload 1,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56,15       ; the player
+sprload 30,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",336,56,48,56,15     ; enemy type 0: the wraith, drifts and fires aimed shots
+sprload 31,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",192,56,48,56,15    ; enemy type 1: the talon, zigzags fast and fires a fan of three
+sprload 3,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",20,18,6,20,7    ; player shot
+sprload 4,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",258,22,10,10,7  ; enemy bullet
 sprload 5,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",50,62,44,44,3     ; explosion frames
 sprload 6,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",242,62,44,44,3
-sprload 10,"art/hud-font.gif",0,0,6,8,1
-sprload 11,"art/hud-font.gif",6,0,6,8,1
-sprload 12,"art/hud-font.gif",12,0,6,8,1
-sprload 13,"art/hud-font.gif",18,0,6,8,1
-sprload 14,"art/hud-font.gif",24,0,6,8,1
-sprload 15,"art/hud-font.gif",30,0,6,8,1
-sprload 16,"art/hud-font.gif",36,0,6,8,1
-sprload 17,"art/hud-font.gif",42,0,6,8,1
-sprload 18,"art/hud-font.gif",48,0,6,8,1
-sprload 19,"art/hud-font.gif",54,0,6,8,1   ; sprites 10-19: digits 0-9 for the score and lives
-sprload 20,"art/hud-font.gif",60,0,6,8,1
-sprload 21,"art/hud-font.gif",66,0,6,8,1
-sprload 22,"art/hud-font.gif",72,0,6,8,1
-sprload 23,"art/hud-font.gif",78,0,6,8,1
-sprload 24,"art/hud-font.gif",84,0,6,8,1
-sprload 25,"art/hud-font.gif",90,0,6,8,1
-sprload 26,"art/hud-font.gif",96,0,6,8,1   ; sprites 20-26: G A M E O V R
+sprload 10,"art/hud-font.gif",0,0,8,10,1
+sprload 11,"art/hud-font.gif",8,0,8,10,1
+sprload 12,"art/hud-font.gif",16,0,8,10,1
+sprload 13,"art/hud-font.gif",24,0,8,10,1
+sprload 14,"art/hud-font.gif",32,0,8,10,1
+sprload 15,"art/hud-font.gif",40,0,8,10,1
+sprload 16,"art/hud-font.gif",48,0,8,10,1
+sprload 17,"art/hud-font.gif",56,0,8,10,1
+sprload 18,"art/hud-font.gif",64,0,8,10,1
+sprload 19,"art/hud-font.gif",72,0,8,10,1   ; sprites 10-19: digits 0-9 for the score and lives
+sprload 20,"art/hud-font.gif",80,0,8,10,1
+sprload 21,"art/hud-font.gif",88,0,8,10,1
+sprload 22,"art/hud-font.gif",96,0,8,10,1
+sprload 23,"art/hud-font.gif",104,0,8,10,1
+sprload 24,"art/hud-font.gif",112,0,8,10,1
+sprload 25,"art/hud-font.gif",120,0,8,10,1
+sprload 26,"art/hud-font.gif",128,0,8,10,1   ; sprites 20-26: G A M E O V R
 
 ; --- objects (tutorials 09 and 12). Groups are drawn 0,1,2,3 and cleared 3,2,1,0 so overlaps restore cleanly.
-objdef 0,3,12                  ; group 0: player shots
-objdef 1,30,4,2                ; group 1: enemies (4 at once, frame = type)
-objdef 2,4,24                  ; group 2: enemy bullets
+objdef 0,3,10                  ; group 0: player shots
+objdef 1,30,3,2                ; group 1: enemies (3 at once, frame = type)
+objdef 2,4,22                  ; group 2: enemy bullets
 objdef 3,1,1                   ; group 3: the player
 objdef 5,5,2,2                 ; group 5: explosions (2 at once, 2 frames)
 objdef 6,20,8,7                ; group 6: the letters of GAME OVER (8 objects, 7 frames)
 objdef 4,10,6,10               ; group 4: HUD digits (6 objects, 10 frames: the digit shown)
 
 ; --- game state: positions live in 16-bit arrays that objdraw reads ---
-dim16 sx,12 : dim16 sy,12      ; player shots
-dim16 ex,6 : dim16 ey,6 : dim16 evx,6 : dim16 ehp,6 : dim16 eclock,6 : dim16 ety,6   ; enemies (ety: 0 mantis, 1 talon)
-dim16 bx,24 : dim16 by,24 : dim16 bvx,24 : dim16 bvy,24                ; enemy bullets
+dim16 sx,10 : dim16 sy,10      ; player shots
+dim16 ex,3 : dim16 ey,3 : dim16 evx,3 : dim16 ehp,3 : dim16 eclock,3 : dim16 ety,3   ; enemies (ety: 0 wraith, 1 talon)
+dim16 bx,22 : dim16 by,22 : dim16 bvx,22 : dim16 bvy,22                ; enemy bullets
 dim16 xx,2 : dim16 xy,2 : dim16 xt,2 : nx=0   ; explosions: place and age
 dim16 dg,5                    ; the score, one decimal digit per element
 dim16 plx,1 : dim16 ply,1      ; the player (an array of one, for objdraw)
@@ -78,10 +78,15 @@ randomize 7
 gosub *draw
 
 *mainloop
-  ; 1. erase everything from the last frame, last drawn first
-  objclear 6 : objclear 4 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0
+  ; 1. Wait for the start of a video field (two per frame = 30 fps). Everything on the screen is changed right after this
+  ;    wait, in one quick burst, so the beam finds objects missing for as short a time as possible (less flicker).
+  vsync : vsync
 
-  ; 2. the world moves one row down the screen; draw the row that just came into view
+  ; 2. erase the moving things from the last frame, last drawn first. (The HUD and GAME OVER letters are not here: objput
+  ;    puts back the old background and draws the new picture in one step, so they are never missing.)
+  objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0
+
+  ; 3. the world moves one row down the screen; draw the row that just came into view
   frame+=1
   scroll 0-frame
   r=0-frame
@@ -90,10 +95,14 @@ gosub *draw
   tilerow 1,128,0,r
   tilerow 1,192,0,r+32
 
-  ; 3. read the controls, move things, resolve hits
+  ; 4. draw everything where the last update put it
+  gosub *draw
+
+  ; 5. now there is time to read the controls, move things and resolve hits: this is the next frame's picture
   if over>0 {                       ; game over: everything freezes for 90 frames, then a new game
     over-=1
     if over=0 {
+      objclear 6
       lives=3 : ne=0 : nb=0 : ns=0 : nx=0 : hurt=0 : score=0 : dg(0)=0 : dg(1)=0 : dg(2)=0 : dg(3)=0 : dg(4)=0
     }
   } else {
@@ -104,10 +113,6 @@ gosub *draw
     gosub *hits
     gosub *booms
   }
-
-  ; 4. draw everything at its new place, then wait for the screen to finish its frame (30 per second)
-  gosub *draw
-  vsync : vsync
   getkey quit,27
   if quit : end
   if maxframes>0 : if frame>=maxframes : end
@@ -126,21 +131,21 @@ gosub *draw
   if k&2 : dy=0-3
   if k&8 : dy=3
   plx(0)=limit(plx(0)+dx,0,232)
-  ply(0)=limit(ply(0)+dy,8,170)
+  ply(0)=limit(ply(0)+dy,14,170)
   if cooldown>0 : cooldown-=1
-  if fire : if cooldown=0 : if ns<12 {
+  if fire : if cooldown=0 : if ns<10 {
     sx(ns)=plx(0)+10 : sy(ns)=ply(0)-8 : ns+=1 : cooldown=4
   }
   if hurt>0 : hurt-=1
   return
 
-; --- player shots fly up and disappear off the top ---
+; --- player shots fly up and disappear when they reach the HUD ---
 *shots
   i=0
   repeat
     if i>=ns : break
     sy(i)-=7
-    if sy(i)<0 {
+    if sy(i)<14 {                       ; (not into the HUD)
       ns-=1 : sx(i)=sx(ns) : sy(i)=sy(ns)
       continue
     }
@@ -151,8 +156,8 @@ gosub *draw
 ; --- enemies: a new one every second or so, drifting down, firing aimed bullets ---
 *enemies
   spawn-=1
-  if spawn<=0 : if ne<4 {
-    ex(ne)=8+rnd(200) : ey(ne)=0 : evx(ne)=rnd(5)-2 : ehp(ne)=3 : eclock(ne)=20+rnd(40) : ety(ne)=0
+  if spawn<=0 : if ne<3 {
+    ex(ne)=8+rnd(200) : ey(ne)=14 : evx(ne)=rnd(5)-2 : ehp(ne)=3 : eclock(ne)=20+rnd(40) : ety(ne)=0
     wave+=1 : if wave>=3 : wave=0 : evx(ne)=3 : ehp(ne)=2 : eclock(ne)=30+rnd(30) : ety(ne)=1
     ne+=1 : spawn=30+rnd(20)
   }
@@ -165,12 +170,12 @@ gosub *draw
     eclock(i)-=1
     if eclock(i)<=0 {
       eclock(i)=50+rnd(40)
-      if ety(i)=0 : if nb<24 {           ; mantis: one shot aimed at the player
+      if ety(i)=0 : if nb<22 {           ; wraith: one shot aimed at the player
         bx(nb)=ex(i)+10 : by(nb)=ey(i)+24
         bvx(nb)=limit((plx(0)-ex(i))/40,0-2,2) : bvy(nb)=3
         nb+=1
       }
-      if ety(i)=1 : if nb<22 {           ; talon: a fan of three
+      if ety(i)=1 : if nb<20 {           ; talon: a fan of three
         repeat 3
           bx(nb)=ex(i)+10 : by(nb)=ey(i)+24 : bvx(nb)=cnt*2-2 : bvy(nb)=3
           nb+=1
@@ -246,7 +251,15 @@ gosub *draw
   return
 
 ; --- draw every group, in order. While the player is hurt the ship blinks. ---
+; The HUD (rows 2-11) is redrawn with objput, which puts back its old background and draws in one step, so it is never
+; missing; but the screen scrolls one row between frames, so the old HUD sits one row lower than the new one. Nothing else
+; is allowed into the rows just under it: the player, shots and enemies all stay at row 14 or lower.
 *draw
+  if over>0 {                         ; game over: only the HUD and the letters (an enemy under the letters would
+    gosub *hud                        ; confuse their save-under: the HUD and letters are not erased with the rest)
+    gosub *gameover
+    return
+  }
   objdraw 0,sx,sy,ns
   repeat ne
     objput 1,cnt,ex(cnt),ey(cnt),ety(cnt)
@@ -259,13 +272,12 @@ gosub *draw
   if hurt>0 : shown=(hurt>>2)&1
   objdraw 3,plx,ply,shown
   gosub *hud
-  if over>0 : gosub *gameover
   return
 
 ; --- score (five digits, left) and lives (one digit, right) ---
 *hud
   repeat 5
-    objput 4,cnt,4+cnt*6,2,dg(cnt)
+    objput 4,cnt,4+cnt*8,2,dg(cnt)
   loop
   objput 4,5,244,2,lives
   return

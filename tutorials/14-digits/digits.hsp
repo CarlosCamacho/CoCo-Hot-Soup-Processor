@@ -5,18 +5,18 @@
 screen 0,256,200,248
 cls 4
 ; sprload must be written out one line per sprite (it is compiled before the program runs).
-sprload 1,"hud-font.gif",0,0,6,8,1
-sprload 2,"hud-font.gif",6,0,6,8,1
-sprload 3,"hud-font.gif",12,0,6,8,1
-sprload 4,"hud-font.gif",18,0,6,8,1
-sprload 5,"hud-font.gif",24,0,6,8,1
-sprload 6,"hud-font.gif",30,0,6,8,1
-sprload 7,"hud-font.gif",36,0,6,8,1
-sprload 8,"hud-font.gif",42,0,6,8,1
-sprload 9,"hud-font.gif",48,0,6,8,1
-sprload 10,"hud-font.gif",54,0,6,8,1
+sprload 1,"hud-font.gif",0,0,8,10,1
+sprload 2,"hud-font.gif",8,0,8,10,1
+sprload 3,"hud-font.gif",16,0,8,10,1
+sprload 4,"hud-font.gif",24,0,8,10,1
+sprload 5,"hud-font.gif",32,0,8,10,1
+sprload 6,"hud-font.gif",40,0,8,10,1
+sprload 7,"hud-font.gif",48,0,8,10,1
+sprload 8,"hud-font.gif",56,0,8,10,1
+sprload 9,"hud-font.gif",64,0,8,10,1
+sprload 10,"hud-font.gif",72,0,8,10,1
 objdef 0,1,8,10                 ; group 0: 8 objects, 10 frames (sprites 1 to 10)
-; Draw 12345678. Each digit is its own object; the last number is the digit to show.
+; Draw 12345678, bold with a black outline (the font picture has both built in). Each digit is its own object; the last number is the digit to show.
 repeat 8
   objput 0,cnt,60+cnt*16,90,cnt+1
 loop

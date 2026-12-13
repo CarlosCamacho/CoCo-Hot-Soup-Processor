@@ -7,6 +7,12 @@ A top-down, vertically scrolling arcade shooter for the TRS-80 Color Computer 3,
 - Controls: arrows move, space fires, BREAK quits. The joystick turns on after its fire button is pressed.
 - Build: `node tools/hsp.js games/shooter/shooter.hsp --bin SHOOTER.BIN --dsk SHOOTER.DSK`, then `CLEAR 200,&H35FF` and `LOADM"SHOOTER":EXEC`.
 - Status: tested only in Core's JavaScript emulator model, not in XRoar or on a real CoCo 3. Work per frame is about 42K model cycles in a light scene and about 50K in a busy one, which is near the 60K limit for 30 fps.
-- Two enemy types: the mantis drifts and fires aimed shots; the talon zigzags fast, fires a fan of three and is worth two points. Enemies explode when destroyed. When the last life goes, GAME OVER shows for 3 seconds and a new game starts. Not yet: more stages, bosses, sound.
+- Two enemy types: the wraith drifts and fires aimed shots; the talon zigzags fast, fires a fan of three and is worth two points. Enemies explode when destroyed. When the last life goes, GAME OVER shows for 3 seconds and a new game starts. Not yet: more stages, bosses, sound.
 
 The lessons in `../../tutorials/` explain how each part works.
+
+## Visibility and flicker
+
+- Ships, shots and bullets carry a one-pixel black outline (`sprload` flag 4) so they stand out from the terrain, which is muted (`tileload` flag 1). See tutorial 15.
+- The HUD font is bold with a baked outline. It is never cleared with the other objects, so it does not blink.
+- Each frame waits two video fields, then erases, scrolls and redraws in one quick burst before the game logic runs. This shortens the time objects are missing, but flicker is unverified on XRoar and real hardware.
