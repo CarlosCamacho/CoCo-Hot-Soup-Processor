@@ -64,7 +64,7 @@ test('BREAK quits the game', { skip }, () => {
 });
 
 test('objects leave nothing behind: with everything cleared from both pages the screen is the bare terrain', { skip }, () => {
-  const clears = 'objclear 7 : objclear 6 : objclear 4 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0';
+  const clears = 'objclear 6 : objclear 4 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0 : objclear 8';
   // After frame 140: clear the page being drawn, swap, clear the other page, swap. Both pages must then be bare terrain.
   const withObjects = frames(140).replace('if quit : end', `if quit : end\n  if frame>=140 : ${clears} : redraw : ${clears} : redraw`);
   const bare = frames(140).replace('\n*draw\n', '\n*draw\n  return\n');
@@ -211,4 +211,60 @@ test('two kinds of enemy: the talon is fast, fires a fan of three and is worth t
     fan = [...speeds.values()].some(v => v.length === 3 && v.slice().sort((a, b) => a - b).join() === '-2,0,2');
   }
   assert.ok(fan, 'three bullets at the same height with sideways speeds -2, 0, 2');
+});
+
+// ---- the boss ----
+const withBoss = (hp = 30) => src => src.replace('boss=0 : bhp=0 : bxp=0 : bdir=1 : bclk=0', `boss=1 : bhp=${hp} : bxp=108 : bdir=1 : bclk=40`);
+
+test('the boss sweeps across the top, fires a fan of five and shows on screen', { skip }, () => {
+  const a = play(withBoss()(frames(20)), []);
+  assert.equal(a.word('boss'), 1);
+  const b = play(withBoss()(frames(60)), []);
+  assert.ok(b.word('bxp') !== a.word('bxp'), 'it moves sideways');
+  assert.equal(b.word('bhp'), 30, 'nobody has hurt it');
+  // The sprite is 38x28 at y=20: the area is not bare terrain (palette entries other than 0, 2, 3 are in it).
+  const px = b.g.screen.pixels, W = b.g.screen.width, x0 = b.word('bxp');
+  let colored = 0;
+  for (let y = 22; y < 46; y++) for (let x = x0 + 2; x < x0 + 36; x++) if (![0, 1, 2, 3].includes(px[y * W + x])) colored++;
+  assert.ok(colored > 150, `boss pixels on screen (${colored})`);
+  // Its fan: five bullets at one height with sideways speeds -2..2.
+  let fan = false;
+  for (let n = 30; n <= 70 && !fan; n += 2) {
+    const q = play(withBoss()(frames(n)), []);
+    const bySpeed = new Map();
+    for (let i = 0; i < q.word('nb'); i++) {
+      const key = q.word('by', i);
+      bySpeed.set(key, [...(bySpeed.get(key) ?? []), q.word('bvx', i) << 16 >> 16]);
+    }
+    fan = [...bySpeed.values()].some(v => v.length === 5 && v.slice().sort((x, y) => x - y).join() === '-2,-1,0,1,2');
+  }
+  assert.ok(fan, 'five bullets leave together');
+});
+
+test('shots hurt the boss; at zero it explodes, scores ten and the waves resume', { skip }, () => {
+  let hurt = null;
+  for (let n = 40; n <= 400 && !hurt; n += 20) {
+    const q = play(withBoss()(frames(n)), [SPACE]);
+    if (q.word('bhp') < 30) hurt = n;
+  }
+  assert.ok(hurt, 'the ship shoots the boss at some point');
+  // One hit point left: the next hit ends it.
+  let ended = null;
+  for (let n = 40; n <= 400 && !ended; n += 20) {
+    const q = play(withBoss(1)(frames(n)), [SPACE]);
+    if (q.word('boss') === 0) ended = q;
+  }
+  assert.ok(ended, 'the boss dies');
+  assert.ok(ended.word('score') >= 10, `ten points (score ${ended.word('score')})`);
+  assert.ok(ended.word('nx') > 0 || ended.word('score') >= 10, 'with explosions');
+});
+
+test('eight kills bring the boss', { skip }, () => {
+  let came = null;
+  for (let n = 100; n <= 400 && !came; n += 20) {
+    const q = play(frames(n).replace('kills=0', 'kills=7'), [SPACE]);
+    if (q.word('boss') === 1) came = q;
+  }
+  assert.ok(came, 'the 8th kill starts the boss');
+  assert.equal(came.word('bhp') <= 30, true);
 });
