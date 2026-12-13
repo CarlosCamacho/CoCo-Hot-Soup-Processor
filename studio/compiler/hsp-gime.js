@@ -60,9 +60,15 @@ export function nearestColor(r, g, b) {
 // `virtual` (V, 0 = none) makes the bitmap a circular scrolling buffer: V+height rows, where rows
 // V..V+height-1 mirror rows 0..height-1, so any `height` consecutive rows starting at the scroll row s (0 <= s < V)
 // are a complete picture and the hardware scroll (just the video start address) is free.
-export function addGraphics(module, { width, height, virtual = 0, exit = 'reset' }) {
+export function addGraphics(module, { width, height, virtual = 0, pages = 1, exit = 'reset' }) {
   const pitch = width / 2;
-  const rows = virtual ? virtual + height : height;
+  // pages 2: two pages of virtual+height rows each, shown one at a time and drawn into the other (see 'hsp_redraw').
+  // The terrain is a pattern that repeats every `virtual` rows, so a scroll is only a start-address change and an
+  // object is erased by copying the pattern back, with no saved pixels.
+  const paged = pages === 2;
+  const pageRows = virtual + height;
+  if (paged && (width !== 256 || height !== 200 || virtual < 2 || 2 * pageRows > 448)) throw new Error('A double-buffered screen is 256x200 with a period of 2 to 24 rows.');
+  const rows = paged ? 2 * pageRows : virtual ? virtual + height : height;
   const total = pitch * rows;
   const hres = width === 320 ? 0b111 : 0b110;
   const lines = height === 225 ? 0b11 : 0b01;
@@ -73,6 +79,8 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
   const cur = global('hsp_gfx_color', 1);               // the drawing color, as a byte of two equal nibbles
   const bank = global('hsp_gfx_bank', 1);               // the block now in the drawing window
   const scrollRow = module.addGlobal(new GlobalValue('hsp_gfx_scroll', { size: 2 }));   // the buffer row shown at the top of the screen
+  const pageG = global('hsp_gfx_page', 1);              // paged: the page being drawn (0 or 1); the other is on screen
+  const svG = global('hsp_gfx_sv', 2);                  // paged: the scroll offset within a page (0 to virtual-1)
 
   const declare = (name, types) => {
     const params = types.map((type, index) => new Argument(type, `p${index}`, index));
@@ -107,7 +115,13 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
     write(ir, 0xffa6, firstBlock + 2);
     ir.store(k8(firstBlock), bank);
     ir.store(k8(0), cur);
-    ir.store(k16(0), scrollRow);
+    ir.store(k16(paged ? pageRows : 0), scrollRow);
+    if (paged) {
+      ir.store(k8(1), pageG);
+      ir.store(k16(0), svG);
+      refs.hsp_terrain = module.addGlobal(new GlobalValue('hsp_terrain', { isFunction: true }));
+      ir.call(IRType.VOID, refs.hsp_terrain, []);      // fill both pages with the terrain pattern
+    }
     ir.ret();
   }
 
@@ -131,7 +145,7 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
   // rows below `height` have a copy `virtual` rows down, rows from `virtual` up have one `virtual` rows up.
   const bufferRow = (ir, y) => (virtual ? ir.binary(Op.ADD, I16, y, ir.load(I16, scrollRow)) : y);
   const withMirror = (fn, ir, row, emit) => {
-    if (!virtual) return;
+    if (!virtual || paged) return;
     const below = fn.createBlock('mirror_down');
     const check = fn.createBlock('mirror_check');
     const above = fn.createBlock('mirror_up');
@@ -145,7 +159,15 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
 
   // hsp_scroll(n): show buffer rows n.. at the top of the screen (n wraps at the buffer height `virtual`).
   // The scroll is only the video start address, so it costs two register writes.
-  if (virtual) {
+  if (paged) {
+    // Paged: the scroll offset applies to the page being drawn; the screen changes at the next hsp_redraw.
+    const { ir, params: [n] } = declare('hsp_scroll', [I16]);
+    const rem = ir.binary(Op.SREM, I16, n, k16(virtual));
+    const s = ir.binary(Op.ADD, I16, rem, ir.binary(Op.AND, I16, ir.binary(Op.ASHR, I16, rem, k16(15)), k16(virtual)));
+    ir.store(s, svG);
+    ir.store(ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, ir.convert(Op.ZEXT, I16, ir.load(I8, pageG)), k16(pageRows)), s), scrollRow);
+    ir.ret();
+  } else if (virtual) {
     const { ir, params: [n] } = declare('hsp_scroll', [I16]);
     const rem = ir.binary(Op.SREM, I16, n, k16(virtual));       // C-style remainder: negative for negative n
     const s = ir.binary(Op.ADD, I16, rem, ir.binary(Op.AND, I16, ir.binary(Op.ASHR, I16, rem, k16(15)), k16(virtual)));
@@ -153,6 +175,33 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
     const start = ir.binary(Op.ADD, I16, k16(base), ir.binary(Op.MUL, I16, s, k16(pitch / 8)));
     ir.store(ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, start, k16(8))), at(0xff9d), { volatile: true });
     ir.store(ir.convert(Op.TRUNC, I8, start), at(0xff9e), { volatile: true });
+    ir.ret();
+  }
+
+  // hsp_redraw(): show the page just drawn and start drawing into the other one. It first waits two video fields
+  // since the last flip (30 frames a second; a flag set during drawing counts as one), then writes the start address,
+  // which the GIME applies at the next vertical blank, so a half-drawn page is never on screen.
+  if (paged) {
+    const { fn, ir } = declare('hsp_redraw', []);
+    const field = () => {
+      const wait = fn.createBlock('wait');
+      const done = fn.createBlock('field');
+      ir.br(wait);
+      ir.setBlock(wait);
+      const flag = ir.binary(Op.AND, I16, ir.convert(Op.ZEXT, I16, ir.load(I8, at(0xff03), { volatile: true })), k16(0x80));
+      ir.condbr(ir.icmp('ne', flag, k16(0)), done, wait);
+      ir.setBlock(done);
+      ir.load(I8, at(0xff02), { volatile: true });
+    };
+    field();
+    field();
+    const start = ir.binary(Op.ADD, I16, k16(base), ir.binary(Op.MUL, I16, ir.load(I16, scrollRow), k16(pitch / 8)));
+    ir.store(ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, start, k16(8))), at(0xff9d), { volatile: true });
+    ir.store(ir.convert(Op.TRUNC, I8, start), at(0xff9e), { volatile: true });
+    const flipped = ir.binary(Op.XOR, I8, ir.load(I8, pageG), k8(1));
+    ir.store(flipped, pageG);
+    ir.store(ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, ir.convert(Op.ZEXT, I16, flipped), k16(pageRows)), ir.load(I16, svG)), scrollRow);
+    ir.load(I8, at(0xff02), { volatile: true });
     ir.ret();
   }
 
@@ -485,6 +534,143 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
     return tiles.get(id);
   }
 
+
+  // Terrain for a double-buffered screen: a pattern of `virtual` rows by 128 bytes that repeats down both pages.
+  // defineTerrain({ pattern }) keeps it in the image (pattern: virtual*128 packed bytes, or null for all color 0) and
+  // makes hsp_terrain(), which copies it into every row of both pages. Objects are erased by copying pattern rows back.
+  let terrainDefined = false;
+  function defineTerrain({ pattern = null } = {}) {
+    if (!paged) throw new Error("'terrain' needs a double-buffered screen: screen 0,256,200,24,2.");
+    if (terrainDefined) throw new Error('The terrain is already defined.');
+    terrainDefined = true;
+    const L = ['        SECTION .text', '        EXPORT  hsp_pat', '        EXPORT  hsp_terrain', '        IMPORT  hsp_gfx_bank'];
+    L.push('hsp_pat');
+    for (let k = 0; k < virtual * pitch; k += 16) {
+      const row = [];
+      for (let j = 0; j < 16; j++) row.push(pattern ? pattern[k + j] : 0);
+      L.push(`        FCB     ${row.map(v => '$' + v.toString(16).padStart(2, '0')).join(',')}`);
+    }
+    L.push('hsp_terrain', '        PSHS    U,Y,X,D', '        LDD     #0', '        STD     >hsp_t_row', '        STD     >hsp_t_j', '        CLR     >hsp_t_ph', 'hsp_t_loop',
+      '        LDA     >hsp_t_row', '        ASLA', '        ASLA', '        LDB     >hsp_t_row+1', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        LSRB',
+      '        PSHS    A', '        ADDB    ,S+', '        ADDB    #$30', '        STB     >$FFA4',
+      '        LDB     >hsp_t_row+1', '        ANDB    #63', '        LDA     #128', '        MUL', '        ADDD    #$8000', '        TFR     D,X',
+      '        LDA     >hsp_t_ph', '        LDB     #128', '        MUL', '        ADDD    #hsp_pat', '        TFR     D,Y');
+    for (let k = 0; k < pitch / 2; k++) L.push('        LDD     ,Y++', '        STD     ,X++');
+    L.push('        LDD     >hsp_t_row', '        ADDD    #1', '        STD     >hsp_t_row', '        LDD     >hsp_t_j', '        ADDD    #1', '        STD     >hsp_t_j',
+      `        CMPD    #${pageRows}`, '        BNE     hsp_t_np', '        LDD     #0', '        STD     >hsp_t_j', '        CLR     >hsp_t_ph', '        BRA     hsp_t_chk',
+      'hsp_t_np', '        INC     >hsp_t_ph', '        LDA     >hsp_t_ph', `        CMPA    #${virtual}`, '        BLO     hsp_t_chk', '        CLR     >hsp_t_ph',
+      'hsp_t_chk', '        LDD     >hsp_t_row', `        CMPD    #${2 * pageRows}`, '        LBNE    hsp_t_loop',
+      '        LDA     #$FF', '        STA     >hsp_gfx_bank', '        PULS    D,X,Y,U,PC',
+      '        SECTION .bss', 'hsp_t_row', '        RMB     2', 'hsp_t_j', '        RMB     2', 'hsp_t_ph', '        RMB     1', '');
+    objects.push({ name: 'hsp_terrain.asm', text: L.join('\n') });
+    return refs.hsp_terrain;
+  }
+
+  // Objects on a double-buffered screen. Each object has two 4-byte records, one per page: phase+1 (0 = not drawn
+  // there), odd, and the buffer offset. put(i,x,y) draws the sprite on the page being drawn and remembers where;
+  // erase(i) copies the pattern back over what this page last held. Erase everything (last first), then draw, as before.
+  function definePagedObjects({ group: g, id, count, frames }) {
+    const sprite = sprites.get(id);
+    const sw = sprite.width, sh = sprite.height, evenOnly = sprite.evenOnly;
+    const evenFoot = (sw + 1) >> 1;
+    const oddFoot = evenOnly ? evenFoot : (sw + 2) >> 1;
+    const record = 8;
+    const sp = `hsp_spr_${id}`;
+    const L = [];
+    const out_ = (...lines) => L.push(...lines);
+    let labels = 0;
+    const next = () => `hsp_o${g}_L${labels++}`;
+    const selectBlock = () => {
+      const same = next();
+      out_('        CMPB    >hsp_gfx_bank', `        BEQ     ${same}`, '        STB     >$FFA4', '        INCB', '        STB     >$FFA5', '        INCB',
+        '        STB     >$FFA6', '        DECB', '        DECB', '        STB     >hsp_gfx_bank', same);
+    };
+    const spr = k => `hsp_spr_${id + k}`;
+    out_('        SECTION .text', `        EXPORT  hsp_objput_${g}`, `        EXPORT  hsp_objerase_${g}`, `        EXPORT  hsp_objclear_${g}`, `        EXPORT  hsp_objdraw_${g}`,
+      '        IMPORT  hsp_gfx_bank', '        IMPORT  hsp_gfx_scroll', '        IMPORT  hsp_gfx_page', '        IMPORT  hsp_gfx_sv', '        IMPORT  hsp_pat');
+    for (let k = 0; k < frames; k++) {
+      out_(`        IMPORT  ${spr(k)}_even`);
+      if (!evenOnly) out_(`        IMPORT  ${spr(k)}_odd`);
+    }
+    const drawFrame = kind => {
+      if (frames === 1) return [`        JSR     ${sp}_${kind}`];
+      const end = next(), lines = [`        LDB     >hsp_fr_${g}`];
+      for (let k = 0; k < frames - 1; k++) {
+        const skip = next();
+        lines.push(`        CMPB    #${k}`, `        BNE     ${skip}`, `        JSR     ${spr(k)}_${kind}`, `        BRA     ${end}`, skip);
+      }
+      lines.push(`        JSR     ${spr(frames - 1)}_${kind}`, end);
+      return lines;
+    };
+    // hsp_rec_g: A = object index -> U = its record for the page being drawn.
+    const recDone = next();
+    out_(`hsp_rec_${g}`, '        LDB     #8', '        MUL', `        LDU     #hsp_obj_${g}`, '        LEAU    D,U', '        TST     >hsp_gfx_page', `        BEQ     ${recDone}`, '        LEAU    4,U', recDone, '        RTS');
+    // hsp_oe_g: U = record. Copies the pattern back over the object if it is drawn on this page.
+    out_(`hsp_oe_${g}`, '        TST     ,U', `        BEQ     hsp_oe_${g}_done`, '        LDA     ,U', '        DECA', '        CLR     ,U', '        LDB     #128', '        MUL', '        ADDD    #hsp_pat',
+      `        STD     >hsp_tmp_${g}`, '        LDB     3,U', '        ANDB    #127', '        CLRA', `        ADDD    >hsp_tmp_${g}`, '        TFR     D,Y',
+      '        LDB     3,U', '        ANDB    #127', '        CLRA', `        ADDD    #hsp_pat+${virtual * pitch}`, `        STD     >hsp_wrap_${g}`,
+      '        LDD     2,U', '        TFR     A,B', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        ADDB    #$30');
+    selectBlock();
+    out_('        LDD     2,U', '        ANDA    #$1F', '        ADDA    #$80', '        TFR     D,X');
+    if (evenOnly) out_(`        LBRA    hsp_obj${g}_e_tr`);
+    else out_('        TST     1,U', `        LBNE    hsp_obj${g}_o_tr`, `        LBRA    hsp_obj${g}_e_tr`);
+    out_(`hsp_oe_${g}_done`, '        RTS');
+    out_(`hsp_objerase_${g}`, '        PSHS    U,Y', '        LDA     7,S', `        LBSR    hsp_rec_${g}`, `        LBSR    hsp_oe_${g}`, '        PULS    Y,U,PC');
+    // hsp_pc_g: draw the object whose (erased) record is U at x = X, y = D.
+    const exitLabel = `hsp_pc_${g}_out`;
+    const phase = `hsp_pc_${g}_ph`, phased = `hsp_pc_${g}_pd`;
+    out_(`hsp_pc_${g}`, `        CMPX    #${width - sw}`, `        LBHI    ${exitLabel}`, `        CMPD    #${height - sh}`, `        LBHI    ${exitLabel}`,
+      '        PSHS    X,D', '        ADDD    >hsp_gfx_sv', phase, `        CMPD    #${virtual}`, `        BLO     ${phased}`, `        SUBD    #${virtual}`, `        BRA     ${phase}`,
+      phased, '        INCB', '        STB     ,U', '        LDD     ,S', '        ADDD    >hsp_gfx_scroll', '        LSRA', '        RORB', '        TFR     B,A', '        LDB     #0', '        RORB',
+      '        PSHS    D', '        LDD     4,S', '        LSRA', '        RORB', '        ADDD    ,S++', '        STD     2,U');
+    if (evenOnly) out_('        CLR     1,U');
+    else out_('        LDA     3,S', '        ANDA    #1', '        STA     1,U');
+    out_('        LDD     2,U', '        TFR     A,B', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        ADDB    #$30');
+    selectBlock();
+    out_('        LDD     2,U', '        ANDA    #$1F', '        ADDA    #$80', '        TFR     D,X', '        LEAS    4,S');
+    if (evenOnly) out_(...drawFrame('even'));
+    else {
+      const odd = next(), done = next();
+      out_('        TST     1,U', `        BNE     ${odd}`, ...drawFrame('even'), `        BRA     ${done}`, odd, ...drawFrame('odd'), done);
+    }
+    out_(exitLabel, '        RTS');
+    out_(`hsp_objput_${g}`, '        PSHS    U,Y', ...(frames > 1 ? ['        LDA     13,S', `        STA     >hsp_fr_${g}`] : []), '        LDA     7,S', `        LBSR    hsp_rec_${g}`, '        PSHS    U', `        LBSR    hsp_oe_${g}`,
+      '        LDU     ,S', '        LDX     10,S', '        LDD     12,S', `        LBSR    hsp_pc_${g}`, '        LEAS    2,S', '        PULS    Y,U,PC');
+    const loopE = `hsp_objclear_${g}_loop`, loopD = `hsp_objdraw_${g}_loop`, done = `hsp_objdraw_${g}_done`;
+    const e0 = next(), d0 = next();
+    out_(`hsp_objclear_${g}`, '        PSHS    U,Y', '        LEAS    -4,S',
+      `        LDD     #hsp_obj_${g}+${(count - 1) * record}`, '        TST     >hsp_gfx_page', `        BEQ     ${e0}`, '        ADDD    #4', e0, '        STD     ,S', `        LDD     #${count}`, '        STD     2,S',
+      loopE, '        LDU     ,S', `        LBSR    hsp_oe_${g}`, '        LDD     ,S', `        SUBD    #${record}`, '        STD     ,S',
+      '        LDD     2,S', '        SUBD    #1', '        STD     2,S', `        BNE     ${loopE}`, '        LEAS    4,S', '        PULS    Y,U,PC');
+    out_(`hsp_objdraw_${g}`, '        PSHS    U,Y', '        LEAS    -4,S',
+      '        LDD     16,S', '        SUBD    #2', '        PSHS    D', '        ADDD    12,S', '        STD     12,S', '        LDD     ,S++', '        ADDD    12,S', '        STD     12,S',
+      `        LDD     #hsp_obj_${g}`, '        TST     >hsp_gfx_page', `        BEQ     ${d0}`, '        ADDD    #4', d0, '        STD     ,S', '        LDD     14,S', '        STD     2,S',
+      loopD, '        LDD     2,S', `        LBEQ    ${done}`,
+      '        LDX     12,S', '        LDD     ,X', '        PSHS    D', '        LDX     12,S', '        LDX     ,X', '        PULS    D',
+      '        LDU     ,S', `        LBSR    hsp_pc_${g}`,
+      '        LDD     ,S', `        ADDD    #${record}`, '        STD     ,S',
+      '        LDD     10,S', '        ADDD    16,S', '        STD     10,S', '        LDD     12,S', '        ADDD    16,S', '        STD     12,S',
+      '        LDD     2,S', '        SUBD    #1', '        STD     2,S', `        BRA     ${loopD}`,
+      done, '        LEAS    4,S', '        PULS    Y,U,PC');
+    // Pattern copy-back for one footprint: X = destination, Y = pattern row (phase and column already added),
+    // hsp_wrap_g = where the pattern ends in that column.
+    for (const [kind, foot] of [['e', evenFoot], ['o', oddFoot]]) {
+      if (kind === 'o' && evenOnly) continue;
+      const loop = next(), ok = next();
+      out_(`hsp_obj${g}_${kind}_tr`, `        LDA     #${sh}`, `        STA     >hsp_rows_${g}`, loop);
+      for (let k = 0; k < foot >> 1; k++) out_('        LDD     ,Y++', '        STD     ,X++');
+      if (foot & 1) out_('        LDA     ,Y+', '        STA     ,X+');
+      out_(`        LEAX    ${pitch - foot},X`, `        LEAY    ${pitch - foot},Y`, `        CMPY    >hsp_wrap_${g}`, `        BLO     ${ok}`, `        LEAY    -${virtual * pitch},Y`, ok,
+        `        DEC     >hsp_rows_${g}`, `        BNE     ${loop}`);
+      out_('        RTS');
+    }
+    out_('        SECTION .bss', `hsp_obj_${g}`, `        RMB     ${count * record}`, `hsp_fr_${g}`, '        RMB     1', `hsp_tmp_${g}`, '        RMB     2', `hsp_wrap_${g}`, '        RMB     2', `hsp_rows_${g}`, '        RMB     1');
+    objects.push({ name: `hsp_obj_${g}.asm`, text: L.join('\n') + '\n' });
+    for (const name of ['put', 'erase', 'clear', 'draw']) refs[`hsp_obj${name}_${g}`] = module.addGlobal(new GlobalValue(`hsp_obj${name}_${g}`, { isFunction: true }));
+    groups.set(g, { count, frames, record, put: refs[`hsp_objput_${g}`], erase: refs[`hsp_objerase_${g}`], clear: refs[`hsp_objclear_${g}`], draw: refs[`hsp_objdraw_${g}`] });
+    return groups.get(g);
+  }
+
   // Save-under objects. defineObjects({ group, id, count }) makes `count` movable objects that all draw sprite `id`.
   // Each has a record in RAM: valid (1), odd (1), buffer offset (2) and the background bytes it covers.
   // put(i, x, y) restores the old background, saves what is under the new position, then draws the sprite;
@@ -502,6 +688,7 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
     }
     if (groups.has(group)) throw new Error(`Object group ${group} is already defined.`);
     if (count < 1 || count > 255) throw new Error('An object group holds 1 to 255 objects.');
+    if (paged) return definePagedObjects({ group, id, count, frames });
     const sw = sprite.width, sh = sprite.height, evenOnly = sprite.evenOnly;
     const evenFoot = (sw + 1) >> 1;
     const oddFoot = evenOnly ? evenFoot : (sw + 2) >> 1;
@@ -613,5 +800,5 @@ export function addGraphics(module, { width, height, virtual = 0, exit = 'reset'
   }
 
   objects.push({ name: 'hsp_cls_blast.asm', text: blast.join('\n') + '\n' });   // sprites defined later append to the same list
-  return { refs, sprites, tiles, groups, defineSprite, defineTile, defineObjects, geometry: { width, height, pitch, total }, objects };
+  return { refs, sprites, tiles, groups, paged, pageRows, defineSprite, defineTile, defineTerrain, defineObjects, geometry: { width, height, pitch, total }, objects };
 }

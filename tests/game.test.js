@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
-import { loadMachine, runGraphics } from './run-native.js';
+import { loadMachine, runGraphics, readBuffer } from './run-native.js';
 import { readGif } from '../studio/gfx/gif.js';
 
 const emu = await loadMachine();
@@ -61,24 +61,30 @@ test('BREAK quits the game', { skip }, () => {
   assert.equal(word('frame'), 1);
 });
 
-test('objects leave nothing behind: with everything cleared the screen is the bare terrain', { skip }, () => {
-  const clears = 'objclear 6 : objclear 4 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0\n';
-  const withObjects = frames(140).replace('if quit : end', `if quit : end\n  if frame>=140 : ${clears.trim()}`);
+test('objects leave nothing behind: with everything cleared from both pages the screen is the bare terrain', { skip }, () => {
+  const clears = 'objclear 6 : objclear 4 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0';
+  // After frame 140: clear the page being drawn, swap, clear the other page, swap. Both pages must then be bare terrain.
+  const withObjects = frames(140).replace('if quit : end', `if quit : end\n  if frame>=140 : ${clears} : redraw : ${clears} : redraw`);
   const bare = frames(140).replace('\n*draw\n', '\n*draw\n  return\n');
-  assert.ok(withObjects.includes('objclear 0') && bare !== frames(140));
+  assert.ok(withObjects.includes('redraw : objclear') && bare !== frames(140));
   const a = play(withObjects, [SPACE, RIGHT]);
   const b = play(bare, [SPACE, RIGHT]);
   assert.ok(a.word('ns') + a.word('ne') + a.word('nb') > 0, 'the objects were really in play');
+  const pages = m => readBuffer(m, 256, 448);
+  const [pa, pb] = [pages(a.g.machine), pages(b.g.machine)];
   let wrong = 0;
-  for (let i = 0; i < a.g.screen.pixels.length; i++) if (a.g.screen.pixels[i] !== b.g.screen.pixels[i]) wrong++;
-  assert.equal(wrong, 0, `${wrong} pixels differ from the bare terrain`);
+  for (let i = 0; i < pa.length; i++) if (pa[i] !== pb[i]) wrong++;
+  assert.equal(wrong, 0, `${wrong} pixels of the two pages differ from the bare terrain`);
 });
 
 test('the work per frame fits a 30 fps budget in a busy scene', { skip }, () => {
-  const a = play(frames(20), [SPACE, RIGHT]);
-  const b = play(frames(220), [SPACE, RIGHT]);
+  // Without the swap there is no waiting for video fields, so the cycles counted are the work only.
+  const work = n => frames(n).replace('\n  redraw\n', '\n');
+  const a = play(work(20), [SPACE, RIGHT]);
+  const b = play(work(220), [SPACE, RIGHT]);
   const perFrame = (b.g.cycles - a.g.cycles) / 200;
   assert.ok(perFrame < 55_000, `${Math.round(perFrame)} cycles per frame (a 30 fps frame is about 59,700 at 1.79 MHz)`);
+  console.log(`# work per frame: ${Math.round(perFrame)} cycles`);
 });
 
 test('the HUD shows the score and lives with the font digits', { skip }, () => {

@@ -115,23 +115,28 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   const sprputIds = new Set();      // sprites drawn with sprput (the others are drawn only by objects)
   const objectNodes = [];
   const tileNodes = [];
+  const terrainNodes = [];
   const findScreen = value => {
     if (Array.isArray(value)) value.forEach(findScreen);
     else if (value && typeof value === 'object') {
       if (value.type === 'gfx' && value.name === 'screen') {
-        const [id, w, h, v] = value.args;
+        const [id, w, h, v, pg] = value.args;
         const constant = arg => arg && arg.type === 'int';
-        if (value.args.length > 4) throw new CompileError("'screen' takes id, width, height and an optional buffer height.", value.token);
-        if (!constant(w) || !constant(h) || (id && !constant(id)) || (v && !constant(v))) throw new CompileError("'screen' needs constant id, width, height and buffer height.", value.token);
+        if (value.args.length > 5) throw new CompileError("'screen' takes id, width, height, an optional buffer height and an optional page count (2 = double buffered).", value.token);
+        if (!constant(w) || !constant(h) || (id && !constant(id)) || (v && !constant(v)) || (pg && !constant(pg))) throw new CompileError("'screen' needs constant id, width, height, buffer height and page count.", value.token);
+        if (pg && pg.value !== 1 && pg.value !== 2) throw new CompileError("'screen' page count is 1 or 2.", pg.token ?? value.token);
+        if (pg?.value === 2 && (w.value !== 256 || h.value !== 200 || !v || v.value < 2 || v.value > 24)) {
+          throw new CompileError('A double-buffered screen is 256x200 and its buffer height (the terrain period) is 2 to 24 rows: screen 0,256,200,24,2.', value.token);
+        }
         if (id.value !== 0) throw new CompileError("Only screen 0 is supported.", value.token);
         if (!screenSizes.some(([sw, sh]) => sw === w.value && sh === h.value)) {
           throw new CompileError(`Screen size ${w.value}x${h.value} is not supported; use 256 or 320 wide by 200 or 225 high.`, value.token);
         }
-        if (v && (v.value < h.value || (v.value + h.value) * (w.value / 2) > 65536)) {
+        if (v && pg?.value !== 2 && (v.value < h.value || (v.value + h.value) * (w.value / 2) > 65536)) {
           const room = Math.floor(65536 / (w.value / 2)) - h.value;
           throw new CompileError(`The scrolling buffer must be at least ${h.value} rows and fit in 64K with the ${h.value}-row screen mirrored: ${w.value}x${h.value} allows ${h.value} to ${room} rows${room < h.value ? ' (none: use a shorter or narrower screen)' : ''}.`, value.token);
         }
-        if (screenNode && (screenNode.args[1].value !== w.value || screenNode.args[2].value !== h.value || (screenNode.args[3]?.value ?? 0) !== (v?.value ?? 0))) {
+        if (screenNode && (screenNode.args[1].value !== w.value || screenNode.args[2].value !== h.value || (screenNode.args[3]?.value ?? 0) !== (v?.value ?? 0) || (screenNode.args[4]?.value ?? 1) !== (pg?.value ?? 1))) {
           throw new CompileError('A program can use one screen size only.', value.token);
         }
         screenNode ??= value;
@@ -140,6 +145,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       if (value.type === 'gfx' && value.name === 'sprput' && value.args[0]?.type === 'int') sprputIds.add(value.args[0].value);
       if (value.type === 'gfx' && value.name === 'objdef') objectNodes.push(value);
       if (value.type === 'gfx' && value.name === 'tileload') tileNodes.push(value);
+      if (value.type === 'gfx' && value.name === 'terrain') terrainNodes.push(value);
       if (value.type === 'mes') usesMes ??= value;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') findScreen(child);
     }
@@ -147,13 +153,15 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   findScreen(program);
   if (screenNode && usesMes) throw new CompileError("'mes' cannot be used together with 'screen' yet (no graphics text).", usesMes.token);
   if (screenNode) {
-    const added = addGraphics(module, { width: screenNode.args[1].value, height: screenNode.args[2].value, virtual: screenNode.args[3]?.value ?? 0, exit });
+    const added = addGraphics(module, { width: screenNode.args[1].value, height: screenNode.args[2].value, virtual: screenNode.args[3]?.value ?? 0, pages: screenNode.args[4]?.value ?? 1, exit });
     graphics = added.refs;
     graphicsAdded = added;
     sprites = () => added.sprites;
     assemblyObjects = added.objects;
     for (const node of spriteNodes) loadSprite(node, added);
     for (const node of tileNodes) loadTile(node, added);
+    if (added.paged) loadTerrain(terrainNodes, added, screenNode);
+    else if (terrainNodes.length) throw new CompileError("'terrain' needs a double-buffered screen: screen 0,256,200,24,2.", terrainNodes[0].token);
     for (const node of objectNodes) defineObjects(node, added);
   }
   let inSubroutine = false;
@@ -612,6 +620,45 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     try { added.defineTile({ id: id.value, width: w.value, height: h.value, pixels }); } catch (error) { throw new CompileError(error.message, node.token); }
   }
 
+  // terrain "file.gif",x,y,w,h[,flags]: the repeating background of a double-buffered screen. The w x h picture is laid
+  // out across the 256-pixel width (every other copy shifted down by half its height) and mirrored top to bottom, so
+  // it repeats every 2h rows with no seam; 2h must equal the screen's buffer height. Flag 1 mutes it like tileload.
+  function loadTerrain(nodes, added, screen) {
+    if (nodes.length > 1) throw new CompileError('A program has one terrain.', nodes[1].token);
+    const period = screen.args[3].value;
+    if (!nodes.length) { added.defineTerrain({ pattern: null }); return; }
+    const node = nodes[0];
+    const [file, sx, sy, w, h, flags] = node.args;
+    if (node.args.length < 5 || node.args.length > 6) throw new CompileError("'terrain' takes \"file.gif\", x, y, width, height and an optional flags number.", node.token);
+    if (file.type !== 'str') throw new CompileError("'terrain' needs the GIF file name as a string in quotes.", file.token);
+    for (const arg of [sx, sy, w, h, flags].filter(Boolean)) if (arg.type !== 'int') throw new CompileError("'terrain' needs constant numbers.", arg.token);
+    if (flags && (flags.value < 0 || flags.value > 1)) throw new CompileError("'terrain' flag 1 mutes the picture; no other flags exist.", flags.token);
+    if (h.value * 2 !== period) throw new CompileError(`The terrain picture must be half the buffer height (${period / 2} rows) because it is mirrored; it is ${h.value}.`, node.token);
+    if (!readAsset) throw new CompileError("'terrain' needs a way to read files (build through tools/hsp.js).", node.token);
+    let gif;
+    try { gif = readGif(readAsset(file.value)); } catch (error) { throw new CompileError(`Cannot read '${file.value}': ${error.message}`, file.token); }
+    if (sx.value < 0 || sy.value < 0 || w.value < 1 || sx.value + w.value > gif.width || sy.value + h.value > gif.height) {
+      throw new CompileError(`The rectangle is outside the ${gif.width}x${gif.height} image.`, node.token);
+    }
+    const muted = [0, 2, 2, 3, 3, 3, 3];
+    const src = (row, column) => {
+      const value = gif.pixels[(sy.value + row) * gif.width + sx.value + column];
+      return flags?.value === 1 && value < muted.length ? muted[value] : value;
+    };
+    const fold = r => { const m = ((r % period) + period) % period; return m < h.value ? m : period - 1 - m; };
+    const pattern = new Uint8Array(period * 128);
+    for (let r = 0; r < period; r++) {
+      for (let k = 0; k < 128; k++) {
+        const pixel = column => {
+          const copy = Math.floor(column / w.value);
+          return src(fold(copy & 1 ? r + (h.value >> 1) : r), column % w.value);
+        };
+        pattern[r * 128 + k] = ((pixel(2 * k) & 15) << 4) | (pixel(2 * k + 1) & 15);
+      }
+    }
+    added.defineTerrain({ pattern });
+  }
+
   // objdef group,sprite,count: `count` save-under objects that draw `sprite` (see hsp-gime.js defineObjects).
   function defineObjects(node, added) {
     if (node.args.length < 3 || node.args.length > 4 || node.args.some(arg => arg.type !== 'int')) throw new CompileError("'objdef' takes constant numbers: group, sprite, count and an optional number of frames.", node.token);
@@ -633,7 +680,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     };
     const call = (name, values) => ir.call(IRType.VOID, graphics[name], values);
     switch (node.name) {
-      case 'screen': need(3, 4); return call('hsp_screen', []);
+      case 'screen': need(3, 5); return call('hsp_screen', []);
       case 'scroll': {
         need(1, 1);
         if (!graphics.hsp_scroll) bad("'scroll' needs a scrolling screen: give 'screen' a buffer height, e.g. screen 0,320,200,208.", node);
@@ -643,6 +690,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       case 'tileload': return;
       case 'tilerow': {
         need(4, 4);
+        if (graphicsAdded.paged) bad("'tilerow' is not used on a double-buffered screen: the 'terrain' pattern is already in both pages.", node);
         if (args[0].type !== 'int') bad("'tilerow' needs a constant tile number.", args[0]);
         const tile = graphicsAdded.tiles.get(args[0].value);
         if (!tile) bad(`Tile ${args[0].value} has not been defined with 'tileload'.`, args[0]);
@@ -696,7 +744,8 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         if (!sprite) bad(`Sprite ${args[0].value} has not been defined with 'sprload'.`, args[0]);
         return ir.call(IRType.VOID, sprite.ref, [narrow(expression(args[1])), narrow(expression(args[2]))]);
       }
-      case 'redraw': need(0, 2); return;
+      case 'redraw': need(0, 2); if (graphics.hsp_redraw) return call('hsp_redraw', []); return;
+      case 'terrain': return;                                   // built up front; 'screen' fills both pages with it
       case 'cls': {
         need(0, 1);
         // cls 0..4 are white .. black in HSP; they pick the closest palette entry.

@@ -1,0 +1,19 @@
+#int16
+; Tutorial 16: double buffering. No flicker, ever.
+;
+; screen 0,256,200,24,2 makes TWO pages. One is on the screen while you draw into the other; 'redraw' swaps them.
+; The 24 is the terrain period: the background repeats every 24 rows, which is what lets two pages fit in 128K,
+; and it means an object is erased by copying the pattern back (nothing has to be saved).
+screen 0,256,200,24,2
+terrain "../../assets/arcade-v11/05_terrain/tiles/00_rocky_surface.gif",0,10,64,12,1
+sprload 1,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56,15
+objdef 0,1,1
+x=20
+repeat 40
+  scroll 0-cnt                ; the page being drawn starts one row higher each frame
+  objclear 0                  ; put the terrain back under last time's ship (on this page)
+  objput 0,0,x,60           ; draw the ship
+  redraw                      ; wait two fields, then show this page and start drawing on the other
+  x+=4
+loop
+end

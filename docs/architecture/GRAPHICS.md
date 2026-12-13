@@ -80,3 +80,7 @@ Compiled sprite routines (`hsp_spr_N`, `_even`, `_odd`) are the biggest part of 
 - The `.BIN` is written with `toDECBBanked`: each bank is a page-select record (a write to `$FFA1`) followed by its bytes at `$2000`, then the page is restored before the resident image loads.
 - Cost: about 100 cycles per sprite call (veneer plus bank stack).
 - Evidence: Core's JavaScript machine only. The tests replay the `.BIN` records through the MMU and compare the picture with a resident build. Not run on XRoar or hardware.
+
+## Double buffering (added; model-verified only)
+
+`screen 0,256,200,P,2` (P = 2 to 24) keeps two pages of P+200 rows in the seven screen blocks. Drawing, `scroll` and objects use the hidden page; `redraw` waits two video fields, writes the other page's start address (assumed to latch at the next vertical blank on real hardware) and swaps. The terrain is a P-row pattern copied into every row of both pages at `screen`; objects are erased by copying pattern rows back, with a 4-byte record per object per page. 256x200 only. See tutorial 16 and `tests/paged.test.js`.

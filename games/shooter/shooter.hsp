@@ -8,20 +8,21 @@
 ;  Built with:  node tools/hsp.js games/shooter/shooter.hsp --bin SHOOTER.BIN --dsk SHOOTER.DSK
 ;  Run with:    CLEAR 200,&H35FF : LOADM"SHOOTER" : EXEC
 ;
-;  Read the tutorials first (tutorials/01 .. 12). Each idea used here is explained there.
+;  Read the tutorials first (tutorials/01 .. 16). Each idea used here is explained there.
 ;  Layout of this file: setup, then one main loop that calls a subroutine per job.
 ; ===========================================================================
 
 maxframes = 0                  ; 0 = play until BREAK. (The tests set a limit here.)
 
-; --- the screen: 256x200, a 248-row scrolling buffer (tutorials 09 and 11) ---
-screen 0,256,200,248
-cls 4
+; --- the screen: 256x200, double buffered (tutorial 16). Two pages of 224 rows: one is shown while the other is drawn,
+;     and 'redraw' swaps them, so a half-drawn picture is never on the screen (no flicker).
+;     The terrain repeats every 24 rows, which is what lets two pages fit in the CoCo 3's 128K.
+screen 0,256,200,24,2
 
 ; --- art, all cut out of the asset pack at build time (tutorials 08 and 11) ---
 ; Ships are 48x56 in the pack. Flag 15 = half size (24x28, thick so thin wings survive), even x only (a full-size
 ; ship costs about 28,000 cycles to move and a frame has about 30,000) and a one-pixel black outline so it stands out.
-tileload 1,"../../assets/arcade-v11/05_terrain/tiles/00_rocky_surface.gif",0,0,64,64,1       ; flag 1: muted, so the sprites stand out
+terrain "../../assets/arcade-v11/05_terrain/tiles/00_rocky_surface.gif",0,10,64,12,1     ; 64x12 of the rock tile, mirrored to repeat every 24 rows; flag 1: muted, so the sprites stand out
 sprload 1,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56,15       ; the player
 sprload 30,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",336,56,48,56,15     ; enemy type 0: the wraith, drifts and fires aimed shots
 sprload 31,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",192,56,48,56,15    ; enemy type 1: the talon, zigzags fast and fires a fan of three
@@ -67,42 +68,26 @@ ns=0 : ne=0 : nb=0             ; how many of each are alive
 plx(0)=116 : ply(0)=160
 lives=3 : hurt=0 : score=0 : over=0 : wave=0 : cooldown=0 : frame=0 : spawn=30 : usejoy=0
 
-; --- the first screen of terrain, one pixel row at a time (tutorial 11) ---
-repeat 200
-  tilerow 1,0,cnt,cnt
-  tilerow 1,64,cnt,cnt+32
-  tilerow 1,128,cnt,cnt
-  tilerow 1,192,cnt,cnt+32
-loop
 randomize 7
-gosub *draw
 
 *mainloop
-  ; 1. Wait for the start of a video field (two per frame = 30 fps). Everything on the screen is changed right after this
-  ;    wait, in one quick burst, so the beam finds objects missing for as short a time as possible (less flicker).
-  vsync : vsync
-
-  ; 2. erase the moving things from the last frame, last drawn first. (The HUD and GAME OVER letters are not here: objput
-  ;    puts back the old background and draws the new picture in one step, so they are never missing.)
-  objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0
-
-  ; 3. the world moves one row down the screen; draw the row that just came into view
+  ; 1. The world moves one row down the screen. Scrolling only changes where the page being drawn starts.
   frame+=1
   scroll 0-frame
-  r=0-frame
-  tilerow 1,0,0,r
-  tilerow 1,64,0,r+32
-  tilerow 1,128,0,r
-  tilerow 1,192,0,r+32
 
-  ; 4. draw everything where the last update put it
+  ; 2. Draw the next picture on the hidden page. First put the terrain back under everything drawn on this page two frames
+  ;    ago (last drawn first), then draw every object where the last update put it.
+  objclear 6 : objclear 4 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0
   gosub *draw
 
-  ; 5. now there is time to read the controls, move things and resolve hits: this is the next frame's picture
+  ; 3. Show it. redraw waits until two video fields have passed since the last swap (30 frames a second), then swaps.
+  redraw
+
+  ; 4. Now the other page is on the screen and there is a whole frame to read the controls, move things and resolve hits:
+  ;    this is the next frame's picture.
   if over>0 {                       ; game over: everything freezes for 90 frames, then a new game
     over-=1
     if over=0 {
-      objclear 6
       lives=3 : ne=0 : nb=0 : ns=0 : nx=0 : hurt=0 : score=0 : dg(0)=0 : dg(1)=0 : dg(2)=0 : dg(3)=0 : dg(4)=0
     }
   } else {
@@ -255,8 +240,8 @@ gosub *draw
 ; missing; but the screen scrolls one row between frames, so the old HUD sits one row lower than the new one. Nothing else
 ; is allowed into the rows just under it: the player, shots and enemies all stay at row 14 or lower.
 *draw
-  if over>0 {                         ; game over: only the HUD and the letters (an enemy under the letters would
-    gosub *hud                        ; confuse their save-under: the HUD and letters are not erased with the rest)
+  if over>0 {                         ; game over: only the HUD and the letters
+    gosub *hud
     gosub *gameover
     return
   }

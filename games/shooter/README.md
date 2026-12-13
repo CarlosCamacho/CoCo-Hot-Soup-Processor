@@ -13,6 +13,6 @@ The lessons in `../../tutorials/` explain how each part works.
 
 ## Visibility and flicker
 
-- Ships, shots and bullets carry a one-pixel black outline (`sprload` flag 4) so they stand out from the terrain, which is muted (`tileload` flag 1). See tutorial 15.
-- The HUD font is bold with a baked outline. It is never cleared with the other objects, so it does not blink.
-- Each frame waits two video fields, then erases, scrolls and redraws in one quick burst before the game logic runs. This shortens the time objects are missing, but flicker is unverified on XRoar and real hardware.
+- Ships, shots and bullets carry a one-pixel black outline (`sprload` flag 4) so they stand out from the terrain, which is muted (`terrain` flag 1). See tutorial 15.
+- The HUD font is bold with a baked outline.
+- The screen is double buffered (tutorial 16): each frame is drawn on a hidden page and `redraw` flips to it at a vertical blank, so a half-drawn picture is never shown. The terrain repeats every 24 rows, which is what lets two pages fit in 128K. Unverified on XRoar and real hardware.
