@@ -228,7 +228,7 @@ export function parse(text) {
         if (sizes.length > 4) fail("Arrays have at most 4 dimensions.", token);
         return { type: 'dim', name: name.value, sizes, bits: word === 'dim16' ? 16 : 32, token };
       }
-      case 'screen': case 'cls': case 'color': case 'palcolor': case 'pset': case 'boxf': case 'redraw': case 'sprload': case 'sprput': case 'scroll': case 'objdef': case 'objput': case 'objerase': case 'objsync': case 'objclear': case 'objdraw': case 'tileload': case 'tilerow': case 'terrain': {
+      case 'screen': case 'cls': case 'color': case 'palcolor': case 'pset': case 'boxf': case 'redraw': case 'sprload': case 'sprput': case 'scroll': case 'objdef': case 'objput': case 'objerase': case 'objsync': case 'objclear': case 'objdraw': case 'tileload': case 'tilerow': case 'terrain': case 'sfx': case 'palrgb': {
         next();
         return { type: 'gfx', name: word, args: parseArgs(), token };
       }

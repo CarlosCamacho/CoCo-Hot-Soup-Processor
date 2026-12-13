@@ -33,7 +33,9 @@ const play = (source, keys, extra = {}) => {
   };
   return { r, g, word, ...extra };
 };
-const frames = (n, source = original) => source.replace('maxframes = 0', `maxframes = ${n}`).replace('vsync : vsync', '');
+const frames = (n, source = original) => source.replace('maxframes = 0', `maxframes = ${n}`).replace('mode = 0', 'mode = 2').replace('vsync : vsync', '');
+// The same program started on the splash screen (mode 0), so the real start-up path runs.
+const fromSplash = (n, source = original) => source.replace('maxframes = 0', `maxframes = ${n}`);
 
 test('the shooter builds, fits in the image budget, and keeps its sprite and tile counts', { skip }, () => {
   const r = build(original);
@@ -62,7 +64,7 @@ test('BREAK quits the game', { skip }, () => {
 });
 
 test('objects leave nothing behind: with everything cleared from both pages the screen is the bare terrain', { skip }, () => {
-  const clears = 'objclear 6 : objclear 4 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0';
+  const clears = 'objclear 7 : objclear 6 : objclear 4 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0';
   // After frame 140: clear the page being drawn, swap, clear the other page, swap. Both pages must then be bare terrain.
   const withObjects = frames(140).replace('if quit : end', `if quit : end\n  if frame>=140 : ${clears} : redraw : ${clears} : redraw`);
   const bare = frames(140).replace('\n*draw\n', '\n*draw\n  return\n');
@@ -155,6 +157,36 @@ test('losing the last life shows GAME OVER, then a new game starts', { skip }, (
   assert.equal(later.word('over'), 0, 'the freeze is over');
   assert.equal(later.word('lives'), 3, 'a new game has three lives');
   assert.equal(later.word('score'), 0);
+  assert.equal(later.word('mode'), 1, 'and the menu is showing');
+});
+
+// ---- splash and menu: the real start-up path, driven with the keyboard ----
+// The keys are a held set, so SPACE is "down" for the whole run: the first frame of it is the press that moves on.
+test('the splash waits for fire, then the menu shows; fire on START begins the game', { skip }, () => {
+  const idle = play(fromSplash(40), []);
+  assert.equal(idle.word('mode'), 0, 'with no key it stays on the splash');
+  const menu = play(fromSplash(12), [SPACE]);
+  assert.equal(menu.word('mode'), 1, 'fire opens the menu');
+  assert.equal(menu.word('msel'), 0, 'with START GAME picked');
+  assert.ok(menu.g.screen.pixels.some(v => v === 7 || v === 15), 'and the title letters are on screen');
+  // After that the key is still held, but a held key is not a new press: the menu waits for the next one.
+  const held = play(fromSplash(40), [SPACE]);
+  assert.equal(held.word('mode'), 1, 'a held key does not choose START by itself');
+});
+
+test('menu: down moves the pick, wrapping; fire on SOUND toggles; QUIT ends', { skip }, () => {
+  const toMenu = (n, keys, tweak = s => s) => play(tweak(fromSplash(n)), keys);
+  // Start in the menu with the pick on SOUND, then press fire: the sound switch flips.
+  const start = src => src.replace('mode = 0', 'mode = 1').replace('msel=0 : jlast=0', 'msel=1 : jlast=0');
+  const snd = toMenu(8, [SPACE], start);
+  assert.equal(snd.word('soundon'), 0, 'fire on SOUND ON turns it off');
+  // QUIT: the pick is on the last line, fire ends the program (the run returns before maxframes).
+  const quit = toMenu(60, [SPACE], src => src.replace('mode = 0', 'mode = 1').replace('msel=0 : jlast=0', 'msel=2 : jlast=0'));
+  assert.ok(quit.word('frame') < 20, `QUIT ended the program early (frame ${quit.word('frame')})`);
+  // START: the game begins with 3 lives and mode 2.
+  const go = toMenu(10, [SPACE], src => src.replace('mode = 0', 'mode = 1'));
+  assert.equal(go.word('mode'), 2, 'fire on START GAME starts play');
+  assert.equal(go.word('lives'), 3);
 });
 
 test('two kinds of enemy: the talon is fast, fires a fan of three and is worth two', { skip }, () => {

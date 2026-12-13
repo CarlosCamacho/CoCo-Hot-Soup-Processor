@@ -1,0 +1,16 @@
+#int16
+; Tutorial 18: a background built from several tiles.
+;
+; Each 'terrain' command adds one tile to a row of tiles, left to right, repeated across the 256-pixel screen.
+; The tiles are the top half of a pattern that repeats every 20 rows, so each tile here is 10 rows tall.
+; Pick tiles from the same family (here two rocky surfaces and two crater fields) so the joins match.
+screen 0,256,200,20,2
+terrain "../../assets/arcade-v11/05_terrain/tiles/03_rocky_surface.gif",0,10,64,10,1
+terrain "../../assets/arcade-v11/05_terrain/tiles/08_crater_field.gif",0,10,64,10,1
+terrain "../../assets/arcade-v11/05_terrain/tiles/06_rocky_surface.gif",0,10,64,10,1
+terrain "../../assets/arcade-v11/05_terrain/tiles/12_crater_field.gif",0,10,64,10,1
+repeat 4
+  scroll 0-cnt
+  redraw
+loop
+end

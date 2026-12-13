@@ -32,5 +32,7 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 14 | `14-digits` | `objdef` frames, `objput` frame number, drawing a score |
 | 15 | `15-visibility` | outline, thick half size, muted terrain, the 16-color palette |
 | 16 | `16-double-buffer` | two pages, `terrain`, `redraw`: no flicker |
+| 17 | `17-sound-palette` | `sfx`, `palrgb` |
+| 18 | `18-tile-map` | several `terrain` tiles side by side |
 
 Planned next (each waits on a compiler feature): terrain tiles, reading the joystick, bullets, enemy waves, bosses, sound, and finally the whole game, built up one piece at a time.

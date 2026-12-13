@@ -8,7 +8,7 @@ import { GlobalValue, IRBuilder, IRFunction, IRModule, IRType, Op, constInt } fr
 import { createConsole } from './hsp-native.js';
 import { addStringRoutines } from './hsp-strings.js';
 import { addZeroRoutine } from './hsp-arrays.js';
-import { addGraphics, nearestColor, screenSizes } from './hsp-gime.js';
+import { addGraphics, gimeValue, nearestColor, screenSizes } from './hsp-gime.js';
 import { readGif } from '../gfx/gif.js';
 import { addInput, keys as inputKeys } from './hsp-input.js';
 import { addIntrinsics } from './hsp-intrinsics.js';
@@ -116,6 +116,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   const objectNodes = [];
   const tileNodes = [];
   const terrainNodes = [];
+  let usesSfx = null;
   const findScreen = value => {
     if (Array.isArray(value)) value.forEach(findScreen);
     else if (value && typeof value === 'object') {
@@ -146,6 +147,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       if (value.type === 'gfx' && value.name === 'objdef') objectNodes.push(value);
       if (value.type === 'gfx' && value.name === 'tileload') tileNodes.push(value);
       if (value.type === 'gfx' && value.name === 'terrain') terrainNodes.push(value);
+      if (value.type === 'gfx' && value.name === 'sfx') usesSfx ??= value;
       if (value.type === 'mes') usesMes ??= value;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') findScreen(child);
     }
@@ -153,7 +155,8 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   findScreen(program);
   if (screenNode && usesMes) throw new CompileError("'mes' cannot be used together with 'screen' yet (no graphics text).", usesMes.token);
   if (screenNode) {
-    const added = addGraphics(module, { width: screenNode.args[1].value, height: screenNode.args[2].value, virtual: screenNode.args[3]?.value ?? 0, pages: screenNode.args[4]?.value ?? 1, exit });
+    const added = addGraphics(module, { width: screenNode.args[1].value, height: screenNode.args[2].value, virtual: screenNode.args[3]?.value ?? 0, pages: screenNode.args[4]?.value ?? 1, sound: !!usesSfx, exit });
+    if (usesSfx && (screenNode.args[4]?.value ?? 1) !== 2) throw new CompileError("'sfx' needs a double-buffered screen (screen 0,256,200,24,2): sound is played while 'redraw' waits.", usesSfx.token);
     graphics = added.refs;
     graphicsAdded = added;
     sprites = () => added.sprites;
@@ -620,42 +623,45 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     try { added.defineTile({ id: id.value, width: w.value, height: h.value, pixels }); } catch (error) { throw new CompileError(error.message, node.token); }
   }
 
-  // terrain "file.gif",x,y,w,h[,flags]: the repeating background of a double-buffered screen. The w x h picture is laid
-  // out across the 256-pixel width (every other copy shifted down by half its height) and mirrored top to bottom, so
-  // it repeats every 2h rows with no seam; 2h must equal the screen's buffer height. Flag 1 mutes it like tileload.
+  // terrain "file.gif",x,y,w,h[,flags]: the repeating background of a double-buffered screen, a map of tiles. Each terrain
+  // command is one tile of the map, placed left to right (put several for a varied background); together they are laid out
+  // across the 256-pixel width and repeated until it is full. Each is mirrored top to bottom, so the map repeats every 2h rows
+  // with no seam; 2h must equal the screen's buffer height. Every other tile is shifted down by half its height. Flag 1
+  // mutes a tile like tileload.
   function loadTerrain(nodes, added, screen) {
-    if (nodes.length > 1) throw new CompileError('A program has one terrain.', nodes[1].token);
     const period = screen.args[3].value;
     if (!nodes.length) { added.defineTerrain({ pattern: null }); return; }
-    const node = nodes[0];
-    const [file, sx, sy, w, h, flags] = node.args;
-    if (node.args.length < 5 || node.args.length > 6) throw new CompileError("'terrain' takes \"file.gif\", x, y, width, height and an optional flags number.", node.token);
-    if (file.type !== 'str') throw new CompileError("'terrain' needs the GIF file name as a string in quotes.", file.token);
-    for (const arg of [sx, sy, w, h, flags].filter(Boolean)) if (arg.type !== 'int') throw new CompileError("'terrain' needs constant numbers.", arg.token);
-    if (flags && (flags.value < 0 || flags.value > 1)) throw new CompileError("'terrain' flag 1 mutes the picture; no other flags exist.", flags.token);
-    if (h.value * 2 !== period) throw new CompileError(`The terrain picture must be half the buffer height (${period / 2} rows) because it is mirrored; it is ${h.value}.`, node.token);
-    if (!readAsset) throw new CompileError("'terrain' needs a way to read files (build through tools/hsp.js).", node.token);
-    let gif;
-    try { gif = readGif(readAsset(file.value)); } catch (error) { throw new CompileError(`Cannot read '${file.value}': ${error.message}`, file.token); }
-    if (sx.value < 0 || sy.value < 0 || w.value < 1 || sx.value + w.value > gif.width || sy.value + h.value > gif.height) {
-      throw new CompileError(`The rectangle is outside the ${gif.width}x${gif.height} image.`, node.token);
-    }
-    const muted = [0, 2, 2, 3, 3, 3, 3];
-    const src = (row, column) => {
-      const value = gif.pixels[(sy.value + row) * gif.width + sx.value + column];
-      return flags?.value === 1 && value < muted.length ? muted[value] : value;
-    };
-    const fold = r => { const m = ((r % period) + period) % period; return m < h.value ? m : period - 1 - m; };
-    const pattern = new Uint8Array(period * 128);
-    for (let r = 0; r < period; r++) {
-      for (let k = 0; k < 128; k++) {
-        const pixel = column => {
-          const copy = Math.floor(column / w.value);
-          return src(fold(copy & 1 ? r + (h.value >> 1) : r), column % w.value);
-        };
-        pattern[r * 128 + k] = ((pixel(2 * k) & 15) << 4) | (pixel(2 * k + 1) & 15);
+    const tiles = [];
+    for (const node of nodes) {
+      const [file, sx, sy, w, h, flags] = node.args;
+      if (node.args.length < 5 || node.args.length > 6) throw new CompileError("'terrain' takes \"file.gif\", x, y, width, height and an optional flags number.", node.token);
+      if (file.type !== 'str') throw new CompileError("'terrain' needs the GIF file name as a string in quotes.", file.token);
+      for (const arg of [sx, sy, w, h, flags].filter(Boolean)) if (arg.type !== 'int') throw new CompileError("'terrain' needs constant numbers.", arg.token);
+      if (flags && (flags.value < 0 || flags.value > 1)) throw new CompileError("'terrain' flag 1 mutes the picture; no other flags exist.", flags.token);
+      if (h.value * 2 !== period) throw new CompileError(`Each terrain tile must be half the buffer height (${period / 2} rows) because it is mirrored; this one is ${h.value}.`, node.token);
+      if (!readAsset) throw new CompileError("'terrain' needs a way to read files (build through tools/hsp.js).", node.token);
+      let gif;
+      try { gif = readGif(readAsset(file.value)); } catch (error) { throw new CompileError(`Cannot read '${file.value}': ${error.message}`, file.token); }
+      if (sx.value < 0 || sy.value < 0 || w.value < 1 || sx.value + w.value > gif.width || sy.value + h.value > gif.height) {
+        throw new CompileError(`The rectangle is outside the ${gif.width}x${gif.height} image.`, node.token);
       }
+      tiles.push({ gif, sx: sx.value, sy: sy.value, w: w.value, h: h.value, muted: flags?.value === 1 });
     }
+    const total = tiles.reduce((sum, tile) => sum + tile.w, 0);
+    const mute = [0, 2, 2, 3, 3, 3, 3];
+    const pixelAt = (row, column) => {
+      let c = column % total;
+      let k = 0;
+      while (c >= tiles[k].w) { c -= tiles[k].w; k++; }
+      const tile = tiles[k];
+      const copy = Math.floor(column / total) * tiles.length + k;      // which placement of the map this is: every other one is shifted
+      const m = (((copy & 1 ? row + (tile.h >> 1) : row) % period) + period) % period;
+      const sourceRow = m < tile.h ? m : period - 1 - m;
+      const value = tile.gif.pixels[(tile.sy + sourceRow) * tile.gif.width + tile.sx + c];
+      return tile.muted && value < mute.length ? mute[value] : value;
+    };
+    const pattern = new Uint8Array(period * 128);
+    for (let r = 0; r < period; r++) for (let k = 0; k < 128; k++) pattern[r * 128 + k] = ((pixelAt(r, 2 * k) & 15) << 4) | (pixelAt(r, 2 * k + 1) & 15);
     added.defineTerrain({ pattern });
   }
 
@@ -745,6 +751,16 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         return ir.call(IRType.VOID, sprite.ref, [narrow(expression(args[1])), narrow(expression(args[2]))]);
       }
       case 'redraw': need(0, 2); if (graphics.hsp_redraw) return call('hsp_redraw', []); return;
+      case 'sfx': {
+        need(1, 1);
+        return call('hsp_sfx', [narrow(expression(args[0]))]);
+      }
+      case 'palrgb': {
+        need(4, 4);
+        if (args.some(arg => arg.type !== 'int')) bad("'palrgb' needs constant numbers: entry 0-15 and red, green, blue 0-255.", node);
+        if (args[0].value < 0 || args[0].value > 15 || args.slice(1).some(arg => arg.value < 0 || arg.value > 255)) bad("'palrgb' takes an entry 0-15 and red, green, blue 0-255.", node);
+        return call('hsp_palrgb', [k16(args[0].value), k16(gimeValue([args[1].value, args[2].value, args[3].value]))]);
+      }
       case 'terrain': return;                                   // built up front; 'screen' fills both pages with it
       case 'cls': {
         need(0, 1);

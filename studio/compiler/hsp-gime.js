@@ -11,6 +11,7 @@
 // it never calls BASIC or Core's BASIC-hosted graphics runtime. See
 // docs/architecture/GRAPHICS.md for the contract and the open risks.
 import { compileSprite, compileSaveRestore } from '../gfx/sprite-compiler.js';
+import { soundAssembly } from './hsp-sound.js';
 import { Argument, GlobalValue, IRBuilder, IRFunction, IRType, Op, constInt } from '../../shared/core/sdk.js';
 
 const I8 = IRType.I8;
@@ -60,7 +61,7 @@ export function nearestColor(r, g, b) {
 // `virtual` (V, 0 = none) makes the bitmap a circular scrolling buffer: V+height rows, where rows
 // V..V+height-1 mirror rows 0..height-1, so any `height` consecutive rows starting at the scroll row s (0 <= s < V)
 // are a complete picture and the hardware scroll (just the video start address) is free.
-export function addGraphics(module, { width, height, virtual = 0, pages = 1, exit = 'reset' }) {
+export function addGraphics(module, { width, height, virtual = 0, pages = 1, sound = false, exit = 'reset' }) {
   const pitch = width / 2;
   // pages 2: two pages of virtual+height rows each, shown one at a time and drawn into the other (see 'hsp_redraw').
   // The terrain is a pattern that repeats every `virtual` rows, so a scroll is only a start-address change and an
@@ -183,11 +184,14 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, exi
   // which the GIME applies at the next vertical blank, so a half-drawn page is never on screen.
   if (paged) {
     const { fn, ir } = declare('hsp_redraw', []);
+    const soundRef = name => { refs[name] ??= module.addGlobal(new GlobalValue(name, { isFunction: true })); return refs[name]; };
+    if (sound) ir.call(IRType.VOID, soundRef('hsp_snd_begin'), []);
     const field = () => {
       const wait = fn.createBlock('wait');
       const done = fn.createBlock('field');
       ir.br(wait);
       ir.setBlock(wait);
+      if (sound) ir.call(IRType.VOID, soundRef('hsp_snd_step'), []);   // one sound sample per pass while we wait
       const flag = ir.binary(Op.AND, I16, ir.convert(Op.ZEXT, I16, ir.load(I8, at(0xff03), { volatile: true })), k16(0x80));
       ir.condbr(ir.icmp('ne', flag, k16(0)), done, wait);
       ir.setBlock(done);
@@ -195,6 +199,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, exi
     };
     field();
     field();
+    if (sound) ir.call(IRType.VOID, soundRef('hsp_snd_end'), []);
     const start = ir.binary(Op.ADD, I16, k16(base), ir.binary(Op.MUL, I16, ir.load(I16, scrollRow), k16(pitch / 8)));
     ir.store(ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, start, k16(8))), at(0xff9d), { volatile: true });
     ir.store(ir.convert(Op.TRUNC, I8, start), at(0xff9e), { volatile: true });
@@ -202,6 +207,13 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, exi
     ir.store(flipped, pageG);
     ir.store(ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, ir.convert(Op.ZEXT, I16, flipped), k16(pageRows)), ir.load(I16, svG)), scrollRow);
     ir.load(I8, at(0xff02), { volatile: true });
+    ir.ret();
+  }
+
+  // hsp_palrgb(index, value): set palette entry `index` (0-15) to a GIME color value (computed by the compiler from r,g,b).
+  {
+    const { ir, params: [index, value] } = declare('hsp_palrgb', [I16, I16]);
+    ir.store(ir.convert(Op.TRUNC, I8, value), ir.binary(Op.ADD, PTR, at(0xffb0), ir.binary(Op.AND, I16, index, k16(15))), { volatile: true });
     ir.ret();
   }
 
@@ -799,6 +811,10 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, exi
     return groups.get(g);
   }
 
+  if (sound) {
+    objects.push({ name: 'hsp_sound.asm', text: soundAssembly() });
+    refs.hsp_sfx = module.addGlobal(new GlobalValue('hsp_sfx', { isFunction: true }));
+  }
   objects.push({ name: 'hsp_cls_blast.asm', text: blast.join('\n') + '\n' });   // sprites defined later append to the same list
   return { refs, sprites, tiles, groups, paged, pageRows, defineSprite, defineTile, defineTerrain, defineObjects, geometry: { width, height, pitch, total }, objects };
 }

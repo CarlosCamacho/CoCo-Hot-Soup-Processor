@@ -84,3 +84,7 @@ Compiled sprite routines (`hsp_spr_N`, `_even`, `_odd`) are the biggest part of 
 ## Double buffering (added; model-verified only)
 
 `screen 0,256,200,P,2` (P = 2 to 24) keeps two pages of P+200 rows in the seven screen blocks. Drawing, `scroll` and objects use the hidden page; `redraw` waits two video fields, writes the other page's start address (assumed to latch at the next vertical blank on real hardware) and swaps. The terrain is a P-row pattern copied into every row of both pages at `screen`; objects are erased by copying pattern rows back, with a 4-byte record per object per page. 256x200 only. See tutorial 16 and `tests/paged.test.js`.
+
+## Sound, palette and tile maps
+
+`sfx n` (0-5) plays a square-wave or noise burst on the 6-bit DAC at `$FF20` while `redraw` waits for the video field: `hsp_snd_begin` opens the DAC (mux bits cleared, sound gate open), `hsp_snd_step` writes one sample per wait-loop pass (about 4.3 kHz), `hsp_snd_end` closes the gate so the joystick comparator works again and ages the effect. A stronger effect (higher priority) is not cut by a weaker one. It sounds gated and buzzy because it plays only in the idle part of each frame. Checked only against the emulator's write log; an interrupt-driven player (GIME timer FIRQ) would be smoother and is untested here. `palrgb i,r,g,b` writes palette entry i (constants only). Several `terrain` commands lay tiles left to right across the 256 pixels, every other repeat shifted down by a quarter period.

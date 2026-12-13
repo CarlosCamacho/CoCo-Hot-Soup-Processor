@@ -1,4 +1,4 @@
-# Writes hud-font.gif: ten digits then the letters G A M E O V R, bold, each with a one-pixel black outline, in one row of
+# Writes hud-font.gif: ten digits, then the letters G A M E O V R, then C H S P T F I U N D Q, bold, each with a one-pixel black outline, in one row of
 # 8x10 cells. Palette entry 6 (white) is the letter, entry 1 (near black) the outline, entry 0 see-through; the same
 # 16-color palette as the art pack, so palette indexes mean the same thing on screen.
 #
@@ -23,6 +23,17 @@ GLYPHS = [
  "01110 10001 10001 10001 10001 10001 01110",   # O
  "10001 10001 10001 10001 10001 01010 00100",   # V
  "11110 10001 10001 11110 10100 10010 10001",   # R
+ "01110 10001 10000 10000 10000 10001 01110",   # C
+ "10001 10001 10001 11111 10001 10001 10001",   # H
+ "01111 10000 10000 01110 00001 00001 11110",   # S
+ "11110 10001 10001 11110 10000 10000 10000",   # P
+ "11111 00100 00100 00100 00100 00100 00100",   # T
+ "11111 10000 10000 11110 10000 10000 10000",   # F
+ "01110 00100 00100 00100 00100 00100 01110",   # I
+ "10001 10001 10001 10001 10001 10001 01110",   # U
+ "10001 11001 10101 10011 10001 10001 10001",   # N
+ "11110 10001 10001 10001 10001 10001 11110",   # D
+ "01110 10001 10001 10001 10101 10010 01101",   # Q
 ]
 PALETTE = [(255,0,255),(17,14,27),(48,43,69),(91,84,120),(153,146,179),(222,221,235),(255,255,244),(25,42,145),
            (48,102,224),(92,198,255),(144,24,45),(239,65,48),(255,154,43),(255,226,104),(76,147,92),(177,60,180)]

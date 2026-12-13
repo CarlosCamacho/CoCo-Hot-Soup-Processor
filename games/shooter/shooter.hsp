@@ -3,29 +3,36 @@
 ;  CoCo HSP Shooter - stage 1: Rocky Surface
 ;  A top-down shooter for the TRS-80 Color Computer 3, written in HSP.
 ;
+;  Splash screen, then a menu (arrows + space/enter; START GAME, SOUND ON/OFF, QUIT), then the game.
 ;  Arrows or joystick: move.  Space or joystick button: fire.  BREAK: quit.
 ;  (Press the joystick button once to switch the joystick on.)
 ;  Built with:  node tools/hsp.js games/shooter/shooter.hsp --bin SHOOTER.BIN --dsk SHOOTER.DSK
 ;  Run with:    CLEAR 200,&H35FF : LOADM"SHOOTER" : EXEC
 ;
-;  Read the tutorials first (tutorials/01 .. 16). Each idea used here is explained there.
+;  Read the tutorials first (tutorials/01 .. 18). Each idea used here is explained there.
 ;  Layout of this file: setup, then one main loop that calls a subroutine per job.
 ; ===========================================================================
 
 maxframes = 0                  ; 0 = play until BREAK. (The tests set a limit here.)
+mode = 0                       ; 0 splash, 1 menu, 2 playing. (The tests start at 2.)
 
 ; --- the screen: 256x200, double buffered (tutorial 16). Two pages of 224 rows: one is shown while the other is drawn,
 ;     and 'redraw' swaps them, so a half-drawn picture is never on the screen (no flicker).
-;     The terrain repeats every 24 rows, which is what lets two pages fit in the CoCo 3's 128K.
-screen 0,256,200,24,2
+;     The terrain repeats every 20 rows, which is what lets two pages fit in the CoCo 3's 128K.
+screen 0,256,200,20,2
 
 ; --- art, all cut out of the asset pack at build time (tutorials 08 and 11) ---
 ; Ships are 48x56 in the pack. Flag 15 = half size (24x28, thick so thin wings survive), even x only (a full-size
 ; ship costs about 28,000 cycles to move and a frame has about 30,000) and a one-pixel black outline so it stands out.
-terrain "../../assets/arcade-v11/05_terrain/tiles/00_rocky_surface.gif",0,10,64,12,1     ; 64x12 of the rock tile, mirrored to repeat every 24 rows; flag 1: muted, so the sprites stand out
+; The terrain is a map of four tiles side by side (each a 64x10 slice of a 64x64 tile, mirrored to repeat every 20 rows, muted so the
+; sprites stand out). The tiles come from one edge family, so the joins match: two rocky surfaces and two crater fields.
+terrain "../../assets/arcade-v11/05_terrain/tiles/03_rocky_surface.gif",0,10,64,10,1
+terrain "../../assets/arcade-v11/05_terrain/tiles/08_crater_field.gif",0,10,64,10,1
+terrain "../../assets/arcade-v11/05_terrain/tiles/06_rocky_surface.gif",0,10,64,10,1
+terrain "../../assets/arcade-v11/05_terrain/tiles/12_crater_field.gif",0,10,64,10,1
 sprload 1,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56,15       ; the player
-sprload 30,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",336,56,48,56,15     ; enemy type 0: the wraith, drifts and fires aimed shots
-sprload 31,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",192,56,48,56,15    ; enemy type 1: the talon, zigzags fast and fires a fan of three
+sprload 40,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",336,56,48,56,15     ; enemy type 0: the wraith, drifts and fires aimed shots
+sprload 41,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",192,56,48,56,15    ; enemy type 1: the talon, zigzags fast and fires a fan of three
 sprload 3,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",20,18,6,20,7    ; player shot
 sprload 4,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",258,22,10,10,7  ; enemy bullet
 sprload 5,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",50,62,44,44,3     ; explosion frames
@@ -47,14 +54,26 @@ sprload 23,"art/hud-font.gif",104,0,8,10,1
 sprload 24,"art/hud-font.gif",112,0,8,10,1
 sprload 25,"art/hud-font.gif",120,0,8,10,1
 sprload 26,"art/hud-font.gif",128,0,8,10,1   ; sprites 20-26: G A M E O V R
+sprload 27,"art/hud-font.gif",136,0,8,10,1
+sprload 28,"art/hud-font.gif",144,0,8,10,1
+sprload 29,"art/hud-font.gif",152,0,8,10,1
+sprload 30,"art/hud-font.gif",160,0,8,10,1
+sprload 31,"art/hud-font.gif",168,0,8,10,1
+sprload 32,"art/hud-font.gif",176,0,8,10,1
+sprload 33,"art/hud-font.gif",184,0,8,10,1
+sprload 34,"art/hud-font.gif",192,0,8,10,1
+sprload 35,"art/hud-font.gif",200,0,8,10,1
+sprload 36,"art/hud-font.gif",208,0,8,10,1
+sprload 37,"art/hud-font.gif",216,0,8,10,1   ; sprites 27-37: C H S P T F I U N D Q
 
 ; --- objects (tutorials 09 and 12). Groups are drawn 0,1,2,3 and cleared 3,2,1,0 so overlaps restore cleanly.
 objdef 0,3,10                  ; group 0: player shots
-objdef 1,30,3,2                ; group 1: enemies (3 at once, frame = type)
+objdef 1,40,3,2                ; group 1: enemies (3 at once, frame = type)
 objdef 2,4,22                  ; group 2: enemy bullets
 objdef 3,1,1                   ; group 3: the player
 objdef 5,5,2,2                 ; group 5: explosions (2 at once, 2 frames)
-objdef 6,20,8,7                ; group 6: the letters of GAME OVER (8 objects, 7 frames)
+objdef 6,20,16,7               ; group 6: letters G A M E O V R (16 objects, 7 frames): GAME OVER, titles and menus
+objdef 7,27,22,11              ; group 7: letters C H S P T F I U N D Q (22 objects, 11 frames)
 objdef 4,10,6,10               ; group 4: HUD digits (6 objects, 10 frames: the digit shown)
 
 ; --- game state: positions live in 16-bit arrays that objdraw reads ---
@@ -67,6 +86,19 @@ dim16 plx,1 : dim16 ply,1      ; the player (an array of one, for objdraw)
 ns=0 : ne=0 : nb=0             ; how many of each are alive
 plx(0)=116 : ply(0)=160
 lives=3 : hurt=0 : score=0 : over=0 : wave=0 : cooldown=0 : frame=0 : spawn=30 : usejoy=0
+soundon=1 : msel=0 : jlast=0 : stage=0 : n6=0 : n7=0
+
+; --- text: a line is a run of letters kept two to a number (6 bits each) so it costs little memory.
+;     Codes 0-6 are the frames of group 6 (G A M E O V R), 16-26 the frames of group 7 (C H S P T F I U N D Q), 63 is a space.
+dim16 ch,29
+ch(0)=16*64+4 : ch(1)=16*64+4 : ch(2)=63*64+17 : ch(3)=18*64+19             ; COCO HSP        (starts at 0,  8 letters)
+ch(4)=18*64+17 : ch(5)=4*64+4 : ch(6)=20*64+3 : ch(7)=6*64+63               ; SHOOTER         (starts at 8,  7)
+ch(8)=19*64+6 : ch(9)=3*64+18 : ch(10)=18*64+63 : ch(11)=21*64+22 : ch(12)=6*64+3   ; PRESS FIRE (starts at 16, 10)
+ch(13)=18*64+20 : ch(14)=1*64+6 : ch(15)=20*64+63 : ch(16)=0*64+1 : ch(17)=2*64+3   ; START GAME (starts at 26, 10)
+ch(18)=18*64+4 : ch(19)=23*64+24 : ch(20)=25*64+63 : ch(21)=4*64+24         ; SOUND ON        (starts at 36, 8)
+ch(22)=18*64+4 : ch(23)=23*64+24 : ch(24)=25*64+63 : ch(25)=4*64+21 : ch(26)=21*64+63   ; SOUND OFF (starts at 44, 9)
+ch(27)=26*64+23 : ch(28)=22*64+20                                          ; QUIT            (starts at 54, 4)
+
 
 randomize 7
 
@@ -74,21 +106,48 @@ randomize 7
   ; 1. The world moves one row down the screen. Scrolling only changes where the page being drawn starts.
   frame+=1
   scroll 0-frame
+  n6=0 : n7=0
 
   ; 2. Draw the next picture on the hidden page. First put the terrain back under everything drawn on this page two frames
-  ;    ago (last drawn first), then draw every object where the last update put it.
-  objclear 6 : objclear 4 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0
-  gosub *draw
+  ;    ago (last drawn first), then draw this screen's objects: the splash, the menu or the game.
+  objclear 7 : objclear 6 : objclear 4 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0
+  if mode=0 {
+    gosub *drawsplash
+  } else {
+    if mode=1 {
+      gosub *drawmenu
+    } else {
+      gosub *draw
+    }
+  }
 
-  ; 3. Show it. redraw waits until two video fields have passed since the last swap (30 frames a second), then swaps.
+  ; 3. Show it. redraw waits until two video fields have passed since the last swap (30 frames a second), then swaps. Sound
+  ;    effects play during that wait.
   redraw
 
-  ; 4. Now the other page is on the screen and there is a whole frame to read the controls, move things and resolve hits:
-  ;    this is the next frame's picture.
-  if over>0 {                       ; game over: everything freezes for 90 frames, then a new game
+  ; 4. Now the other page is on the screen and there is a whole frame to read the controls and move things.
+  if mode=0 {
+    gosub *splash
+  } else {
+    if mode=1 {
+      gosub *menu
+    } else {
+      gosub *play
+    }
+  }
+  getkey quit,27
+  if quit : end
+  if maxframes>0 : if frame>=maxframes : end
+  goto *mainloop
+
+; --- one frame of the game: read the controls, move things, resolve hits ---
+*play
+  if over>0 {                       ; game over: everything freezes for 90 frames, then back to the menu
     over-=1
     if over=0 {
       lives=3 : ne=0 : nb=0 : ns=0 : nx=0 : hurt=0 : score=0 : dg(0)=0 : dg(1)=0 : dg(2)=0 : dg(3)=0 : dg(4)=0
+      stage=2 : gosub *theme        ; (the next stage after 2 is 0: the first look again)
+      mode=1 : msel=0
     }
   } else {
     gosub *player
@@ -97,11 +156,127 @@ randomize 7
     gosub *bullets
     gosub *hits
     gosub *booms
+    if (frame\600)=0 : gosub *theme   ; every 20 seconds the world changes color
   }
-  getkey quit,27
-  if quit : end
-  if maxframes>0 : if frame>=maxframes : end
-  goto *mainloop
+  return
+
+; --- three looks for the same terrain: palette entries 2 and 3 are the terrain's two grays (palrgb, tutorial 17) ---
+*theme
+  stage+=1
+  if stage>=3 : stage=0
+  if stage=0 {
+    palrgb 2,0,0,85 : palrgb 3,85,85,85      ; lunar: blue-gray
+  }
+  if stage=1 {
+    palrgb 2,85,0,0 : palrgb 3,170,85,0      ; mars: rust
+  }
+  if stage=2 {
+    palrgb 2,0,85,0 : palrgb 3,0,170,85      ; swamp: green
+  }
+  return
+
+; --- controls for the splash and the menu: k gets the keys (and joystick moves) that went down this frame ---
+*input
+  stick k,0
+  cocojoy j
+  if j&16 : usejoy=1
+  if usejoy {
+    jn=j&31
+    k=k|(jn&(31-jlast))
+    jlast=jn
+  }
+  return
+
+*splash
+  gosub *input
+  if k&48 {                         ; space, enter or the joystick button
+    mode=1 : msel=0
+    if soundon : sfx 3
+  }
+  return
+
+*menu
+  gosub *input
+  if k&2 {
+    msel-=1
+    if msel<0 : msel=2
+    if soundon : sfx 3
+  }
+  if k&8 {
+    msel+=1
+    if msel>2 : msel=0
+    if soundon : sfx 3
+  }
+  if k&48 {
+    if msel=0 {                     ; START GAME
+      mode=2
+      if soundon : sfx 4
+    }
+    if msel=1 {                     ; SOUND ON/OFF
+      soundon=1-soundon
+      if soundon : sfx 3
+    }
+    if msel=2 : end                 ; QUIT
+  }
+  return
+
+; --- draw a line of text: ls = first letter, ll = how many, lx,ly = where. lw=1 makes the letters bob. ---
+*line
+  repeat ll
+    i=ls+cnt
+    w=ch(i>>1)
+    if i&1 {
+      c=w&63
+    } else {
+      c=w>>6
+    }
+    yy=ly
+    if lw : yy=ly+abs(((frame+cnt*3)&31)-16)/5
+    if c<16 {
+      objput 6,n6,lx+cnt*8,yy,c
+      n6+=1
+    }
+    if c>=16 : if c<63 {
+      objput 7,n7,lx+cnt*8,yy,c-16
+      n7+=1
+    }
+  loop
+  return
+
+*title
+  lw=1
+  ls=0 : ll=8 : lx=96 : ly=24 : gosub *line
+  ls=8 : ll=7 : lx=100 : ly=40 : gosub *line
+  lw=0
+  return
+
+*drawsplash
+  gosub *title
+  if (frame>>4)&1 {                  ; PRESS FIRE blinks
+    ls=16 : ll=10 : lx=88 : ly=170 : gosub *line
+  }
+  plx(0)=limit(abs((frame&511)-256)-12,0,232) : ply(0)=120      ; the ship sweeps across, two enemies hover
+  objdraw 3,plx,ply,1
+  ex(0)=40+abs((frame&255)-128) : ey(0)=76
+  ex(1)=160-abs(((frame+90)&255)-128)/2 : ey(1)=84
+  repeat 2
+    objput 1,cnt,ex(cnt),ey(cnt),cnt
+  loop
+  return
+
+*drawmenu
+  gosub *title
+  ls=26 : ll=10 : lx=88 : ly=96 : gosub *line
+  if soundon {
+    ls=36 : ll=8 : lx=96 : ly=116
+  } else {
+    ls=44 : ll=9 : lx=92 : ly=116
+  }
+  gosub *line
+  ls=54 : ll=4 : lx=112 : ly=136 : gosub *line
+  bx(0)=64+((frame>>2)&1)*3 : by(0)=95+msel*20             ; the cursor is the enemy-bullet sprite
+  objdraw 2,bx,by,1
+  return
 
 ; --- the player: arrows or joystick move, space or the joystick button fires ---
 *player
@@ -120,6 +295,7 @@ randomize 7
   if cooldown>0 : cooldown-=1
   if fire : if cooldown=0 : if ns<10 {
     sx(ns)=plx(0)+10 : sy(ns)=ply(0)-8 : ns+=1 : cooldown=4
+    if soundon : sfx 0
   }
   if hurt>0 : hurt-=1
   return
@@ -205,6 +381,7 @@ randomize 7
         if ehp(j)<=0 {
           gosub *addscore
           if ety(j)=1 : gosub *addscore      ; a talon is worth two
+          if soundon : sfx 1
           if nx<2 {
             xx(nx)=ex(j)+1 : xy(nx)=ey(j)+3 : xt(nx)=0 : nx+=1
           }
@@ -226,8 +403,12 @@ randomize 7
       if i>=nb : break
       if abs(bx(i)+2-(plx(0)+12))<8 : if abs(by(i)+2-(ply(0)+14))<12 {
         lives-=1 : hurt=40
+        if soundon : sfx 2
         nb-=1 : bx(i)=bx(nb) : by(i)=by(nb) : bvx(i)=bvx(nb) : bvy(i)=bvy(nb)
-        if lives<=0 : over=90
+        if lives<=0 {
+          over=90
+          if soundon : sfx 5
+        }
         break
       }
       i+=1

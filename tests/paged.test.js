@@ -54,12 +54,23 @@ test('random drawing into two pages, scrolling and flipping matches the referenc
     const assets = new Map();
     const sprites = {};
     const lines = ['#int16', `screen 0,${W},${H},${P},2`];
-    const tw = 7 + rand(40), th = P / 2;
-    const tpix = Uint8Array.from({ length: tw * th }, () => rand(16));
-    assets.set('t.gif', writeGif(tw, th, tpix, [[255, 0, 255]]));
-    lines.push(`terrain "t.gif",0,0,${tw},${th}`);
+    const th = P / 2;
+    const tiles = [];
+    for (let k = 0, count = 1 + rand(3); k < count; k++) {
+      const tw = 7 + rand(40);
+      const tpix = Uint8Array.from({ length: tw * th }, () => rand(16));
+      assets.set(`t${k}.gif`, writeGif(tw, th, tpix, [[255, 0, 255]]));
+      tiles.push({ tw, tpix });
+      lines.push(`terrain "t${k}.gif",0,0,${tw},${th}`);
+    }
+    const total = tiles.reduce((sum, t) => sum + t.tw, 0);
     const fold = r => { const m = ((r % P) + P) % P; return m < th ? m : P - 1 - m; };
-    const pattern = (r, x) => { const copy = Math.floor(x / tw); return tpix[fold(copy & 1 ? r + (th >> 1) : r) * tw + (x % tw)]; };
+    const pattern = (r, x) => {
+      let c = x % total, k = 0;
+      while (c >= tiles[k].tw) { c -= tiles[k].tw; k++; }
+      const copy = Math.floor(x / total) * tiles.length + k;
+      return tiles[k].tpix[fold(copy & 1 ? r + (th >> 1) : r) * tiles[k].tw + c];
+    };
     for (let id = 1; id <= 3; id++) {
       const w = 3 + rand(24), h = 3 + rand(22);
       const pixels = Uint8Array.from({ length: w * h }, () => (rand(100) < 30 ? 0 : 1 + rand(15)));

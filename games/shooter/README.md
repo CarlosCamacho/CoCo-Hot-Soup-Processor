@@ -7,7 +7,7 @@ A top-down, vertically scrolling arcade shooter for the TRS-80 Color Computer 3,
 - Controls: arrows move, space fires, BREAK quits. The joystick turns on after its fire button is pressed.
 - Build: `node tools/hsp.js games/shooter/shooter.hsp --bin SHOOTER.BIN --dsk SHOOTER.DSK`, then `CLEAR 200,&H35FF` and `LOADM"SHOOTER":EXEC`.
 - Status: tested only in Core's JavaScript emulator model, not in XRoar or on a real CoCo 3. Work per frame is about 42K model cycles in a light scene and about 50K in a busy one, which is near the 60K limit for 30 fps.
-- Two enemy types: the wraith drifts and fires aimed shots; the talon zigzags fast, fires a fan of three and is worth two points. Enemies explode when destroyed. When the last life goes, GAME OVER shows for 3 seconds and a new game starts. Not yet: more stages, bosses, sound.
+- Two enemy types: the wraith drifts and fires aimed shots; the talon zigzags fast, fires a fan of three and is worth two points. Enemies explode when destroyed. When the last life goes, GAME OVER shows for 3 seconds and you return to the menu. The game opens on a splash screen (press fire), then a menu: START GAME, SOUND ON/OFF, QUIT (up/down and fire, arrows or joystick). Sound effects (shot, explosion, hurt, menu, start, game over) play during the frame wait: they are buzzy, and only checked in the emulator. The terrain is a map of four tiles whose colors change every 20 seconds (three looks). Not yet: more stages, bosses.
 
 The lessons in `../../tutorials/` explain how each part works.
 
@@ -15,4 +15,4 @@ The lessons in `../../tutorials/` explain how each part works.
 
 - Ships, shots and bullets carry a one-pixel black outline (`sprload` flag 4) so they stand out from the terrain, which is muted (`terrain` flag 1). See tutorial 15.
 - The HUD font is bold with a baked outline.
-- The screen is double buffered (tutorial 16): each frame is drawn on a hidden page and `redraw` flips to it at a vertical blank, so a half-drawn picture is never shown. The terrain repeats every 24 rows, which is what lets two pages fit in 128K. Unverified on XRoar and real hardware.
+- The screen is double buffered (tutorial 16): each frame is drawn on a hidden page and `redraw` flips to it at a vertical blank, so a half-drawn picture is never shown. The terrain repeats every 20 rows, which is what lets two pages fit in 128K. Unverified on XRoar and real hardware.
