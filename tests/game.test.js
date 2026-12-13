@@ -26,9 +26,9 @@ const play = (source, keys, extra = {}) => {
     maxCycles: 3_000_000_000,
     setup: m => { m.keyboard = new Set(keys); m.joystick = [32, 32, 32, 32]; },
   });
-  const word = name => {
+  const word = (name, index = 0) => {
     const key = [...r.linked.symbols.keys()].find(k => k.endsWith(`_${name}`));
-    const a = r.linked.symbols.get(key);
+    const a = r.linked.symbols.get(key) + 2 * index;
     return (g.machine.read8(a) << 8) | g.machine.read8(a + 1);
   };
   return { r, g, word, ...extra };
@@ -129,13 +129,11 @@ test('sprite code lives in a bank, and the picture is the same as with everythin
 
 test('losing the last life shows GAME OVER, then a new game starts', { skip }, () => {
   const font = readGif(readFileSync(`${dir}art/hud-font.gif`));
-  const oneLife = n => frames(n).replace('lives=3 : hurt=0', 'lives=1 : hurt=0');
-  let seen = null;
-  for (let n = 40; n <= 400 && !seen; n += 7) {
-    const r = play(oneLife(n), []);
-    if (r.word('over') > 0) seen = { n, r };
-  }
-  assert.ok(seen, 'the idle ship is eventually hit and the game ends');
+  // One life, and at frame 30 an enemy bullet is dropped onto the ship so the game ends at a known moment.
+  const oneLife = n => frames(n).replace('lives=3 : hurt=0', 'lives=1 : hurt=0')
+    .replace('  frame+=1\n', '  frame+=1\n  if frame=30 : bx(0)=plx(0)+10 : by(0)=ply(0)+12 : bvx(0)=0 : bvy(0)=0 : nb=1\n');
+  const seen = { n: 40, r: play(oneLife(40), []) };
+  assert.ok(seen.r.word('over') > 0, 'the hit ends the game');
   const px = seen.r.g.screen.pixels, W = seen.r.g.screen.width;
   // letters G A M E at x = 92, 100, 108, 116 are frames 10..13 of the font row
   for (const [letter, x] of [[10, 92], [11, 100], [12, 108], [13, 116], [14, 132], [15, 140], [16, 156]]) {
@@ -151,4 +149,28 @@ test('losing the last life shows GAME OVER, then a new game starts', { skip }, (
   assert.equal(later.word('over'), 0, 'the freeze is over');
   assert.equal(later.word('lives'), 3, 'a new game has three lives');
   assert.equal(later.word('score'), 0);
+});
+
+test('two kinds of enemy: the talon is fast, fires a fan of three and is worth two', { skip }, () => {
+  let talon = null;
+  for (let n = 100; n <= 260 && !talon; n += 20) {
+    const r = play(frames(n), []);
+    for (let i = 0; i < r.word('ne'); i++) if (r.word('ety', i) === 1) talon = { n, i, r };
+  }
+  assert.ok(talon, 'a talon appears');
+  const { r, i } = talon;
+  assert.equal(r.word('ehp', i) <= 2, true, 'a talon has 2 hit points');
+  assert.equal(Math.abs(r.word('evx', i) << 16 >> 16), 3, 'and zigzags at speed 3');
+  // Its fan: three bullets leave together, so they stay at one height (same downward speed) with sideways speeds -2, 0, 2.
+  let fan = false;
+  for (let n = talon.n; n <= talon.n + 90 && !fan; n += 3) {
+    const q = play(frames(n), []);
+    const speeds = new Map();
+    for (let b = 0; b < q.word('nb'); b++) {
+      const key = q.word("by", b);
+      speeds.set(key, [...(speeds.get(key) ?? []), q.word('bvx', b) << 16 >> 16]);
+    }
+    fan = [...speeds.values()].some(v => v.length === 3 && v.slice().sort((a, b) => a - b).join() === '-2,0,2');
+  }
+  assert.ok(fan, 'three bullets at the same height with sideways speeds -2, 0, 2');
 });
