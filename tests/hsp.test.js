@@ -208,7 +208,7 @@ for (const folder of readdirSync(tutorialRoot).filter(n => /^\d\d-/.test(n)).sor
   const files = readdirSync(new URL(`${folder}/`, tutorialRoot)).filter(n => n.endsWith('.hsp'));
   test(`tutorial ${folder} has a program and expected.txt`, () => {
     assert.equal(files.length, 1);
-    assert.ok(existsSync(new URL(`${folder}/expected.txt`, tutorialRoot)) || existsSync(new URL(`${folder}/expected-screen.txt`, tutorialRoot)));
+    assert.ok(existsSync(new URL(`${folder}/expected.txt`, tutorialRoot)) || existsSync(new URL(`${folder}/expected-screen.txt`, tutorialRoot)) || existsSync(new URL(`${folder}/expected-typed.txt`, tutorialRoot)));
     assert.ok(existsSync(new URL(`${folder}/README.md`, tutorialRoot)));
   });
   for (const file of files.filter(() => existsSync(new URL(`${folder}/expected.txt`, tutorialRoot)))) {

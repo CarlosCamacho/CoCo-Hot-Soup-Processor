@@ -1,0 +1,7 @@
+What is your name?
+Ann
+Hello, Ann!
+Your name has 3 letters.
+Pick a number from 1 to 9:
+5
+You picked 5, twice that is 10.

@@ -13,6 +13,7 @@ import { readGif } from '../gfx/gif.js';
 import { addInput, keys as inputKeys } from './hsp-input.js';
 import { addIntrinsics } from './hsp-intrinsics.js';
 import { addRealRoutines } from './hsp-reals.js';
+import { inputAssembly } from './hsp-console.js';
 
 const I32 = IRType.I32;
 const I8 = IRType.I8;
@@ -554,6 +555,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         return;
       }
       case 'poke': return poke(node);
+      case 'typedinput': return inputStatement(node);
       case 'assign': {
         if (node.index || arrays.has(node.name)) return assignElement(node);
         const valueType = typeOf(node.value);
@@ -1268,6 +1270,29 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       const part = k ? ir.binary(Op.LSHR, I32, value, k32(8 * k)) : value;
       ir.store(ir.convert(Op.TRUNC, I8, part), byteAddress(target, at));
     }
+  }
+
+  // input name: one typed line (text mode only; the ROM is paged out under a screen). A string variable takes the
+  // text; an int variable takes its number (int() rules). A new variable becomes a string.
+  let inputRef = null;
+  function inputStatement(node) {
+    if (graphics) bad("'input' works in text mode only: a program with a screen cannot read a typed line yet.", node);
+    if (!inputRef) {
+      assemblyObjects.push({ name: 'hsp_input.asm', text: inputAssembly() });
+      inputRef = module.addGlobal(new GlobalValue('hsp_input', { isFunction: true }));
+    }
+    const known = variables.get(node.name);
+    if (arrays.has(node.name) || known?.type === 'dbl') bad(`'input' needs a text or integer variable; '${node.name}' is not one.`, node);
+    if (known?.type === 'int') {
+      const buffer = acquire();
+      ir.call(IRType.VOID, inputRef, [buffer, k16(scratchCapacity)]);
+      const value = ir.call(I32, strings().hsp_satoi, [buffer]);
+      release();
+      ir.store(INT === I32 ? value : ir.convert(Op.TRUNC, I16, value), known.global);
+      return;
+    }
+    const target = bindTarget(node.name, 'str', node.token);
+    ir.call(IRType.VOID, inputRef, [target.global, k16(target.capacity)]);
   }
 
   function assignString(node) {

@@ -322,6 +322,13 @@ export function parse(text, options = {}) {
         if (sizes.length > 4) fail("Arrays have at most 4 dimensions.", token);
         return { type: 'dim', name: name.value, sizes, bits: word === 'dim16' ? 16 : 32, real: word === 'ddim', token };
       }
+      case 'input': {
+        next();
+        const name = next();
+        if (name.type !== 'ident') fail("'input' needs a variable name.", name);
+        if (isOp(peek(), ',')) fail("'input' takes only a variable on the CoCo (the box size and limit arguments are for a window).", token);
+        return { type: 'typedinput', name: name.value, token };
+      }
       case 'sdim': {
         next();
         const name = next();

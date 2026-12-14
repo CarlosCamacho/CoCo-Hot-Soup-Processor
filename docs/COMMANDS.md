@@ -29,6 +29,7 @@ Reals: `double`, `sqrt`, `sin`, `cos`, `tan`, `atan` (1 or 2 arguments), `deg2ra
 ## Timing and input
 `vsync`, `await`, `wait`
 `stick`, `getkey`, `cocojoy` **(extension)**
+`input name` (text mode only: one typed line into a text or int variable)
 
 ## Graphics (CoCo 3 GIME, 16 colors)
 `screen`, `cls`, `color`, `palcolor`, `palrgb` **(extension)**, `pset`, `boxf`, `redraw`, `scroll`
@@ -39,4 +40,4 @@ Reals: `double`, `sqrt`, `sin`, `cos`, `tan`, `atan` (1 or 2 arguments), `deg2ra
 `sfx` **(extension)**
 
 ## Not supported yet (each stops the build with a clear message)
-`input`, `pos`, `font`, `line`, `circle`, `gcopy`, `bload`, `bsave`, `exist`, `powf`, `expf`, `logf`, string arrays, recursion in `#deffunc`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`
+`pos`, `font`, `line`, `circle`, `gcopy`, `bload`, `bsave`, `exist`, `powf`, `expf`, `logf`, string arrays, recursion in `#deffunc`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`

@@ -1,0 +1,17 @@
+; Typing: input waits for a line from the keyboard and puts it in a variable.
+sdim name,32
+mes "What is your name?"
+input name
+mes "Hello, "+name+"!"
+mes "Your name has "+strlen(name)+" letters."
+
+; An int variable gets the number that was typed.
+n=0
+mes "Pick a number from 1 to 9:"
+input n
+if n=7 {
+  mes "Lucky seven!"
+} else {
+  mes "You picked "+n+", twice that is "+n*2+"."
+}
+stop

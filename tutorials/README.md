@@ -39,5 +39,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 21 | `21-macros-functions` | `#define`, `#const`, `#enum`, `#ifdef`, `#deffunc`, `#defcfunc` |
 | 22 | `22-strings` | `sdim`, `strlen`, `instr`, `strmid`, `str`, `int`, `strf`, `peek`/`poke` |
 | 23 | `23-reals` | `1.5`, `ddim`, `double`, `int`, `sqrt`, `sin`, `cos`, `atan`, `%f` (16.16 fixed point) |
+| 24 | `24-typing` | `input`: read a typed line into text or a number |
 
 Planned next (each waits on a compiler feature): terrain tiles, reading the joystick, bullets, enemy waves, bosses, sound, and finally the whole game, built up one piece at a time.
