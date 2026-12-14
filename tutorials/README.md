@@ -35,5 +35,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 17 | `17-sound-palette` | `sfx`, `palrgb` |
 | 18 | `18-tile-map` | several `terrain` tiles side by side |
 | 19 | `19-boss` | a boss: state, sweep, fan of bullets, big sprites |
+| 20 | `20-control-flow` | `for`, `while`, `do`/`until`, `switch`, `on gosub`, `return value`, `foreach` |
 
 Planned next (each waits on a compiler feature): terrain tiles, reading the joystick, bullets, enemy waves, bosses, sound, and finally the whole game, built up one piece at a time.

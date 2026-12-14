@@ -1,0 +1,49 @@
+; on n goto / gosub (out of range falls through) and 'return value', read back through stat.
+a=1
+on a goto *l0,*l1,*l2
+mes "fell through"
+stop
+*l0
+mes "l0"
+stop
+*l1
+mes "l1"
+repeat 5
+  i=cnt-1
+  on i gosub *s0,*s1,*s2
+  mes "after "+i
+loop
+gosub *f
+mes stat
+gosub *g
+mes stat
+x=7
+gosub *h
+mes stat
+mes stat+1
+gosub *none
+mes stat
+gosub *f
+gosub *none
+mes stat
+stop
+*l2
+mes "l2"
+stop
+*s0
+mes "s0"
+return
+*s1
+mes "s1"
+return
+*s2
+mes "s2"
+return
+*f
+return 5
+*g
+return -3
+*h
+return x*2+1
+*none
+return

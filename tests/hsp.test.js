@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`));
@@ -105,7 +105,23 @@ test('unsupported string and gosub uses are diagnosed', () => {
   rejected('a="x"\nmes a*2\n', /on strings is not supported/);
   rejected('a=1\nmes 1+"x"\n', /string to an integer is not supported/);
   rejected('a="x"\na-="y"\n', /on strings is not supported/);
-  rejected('gosub *a\n*a\nreturn 5\n', /'return' with a value/);
+  rejected('gosub *a\n*a\nreturn "x"\n', /'return' with a string/);
+  rejected('wend\n', /without a matching 'while'/);
+  rejected('while 1\n', /without a matching 'wend'/);
+  rejected('do\n', /without a matching 'until'/);
+  rejected('for i,0,3\n', /without a matching 'next'/);
+  rejected('_break\n', /outside while, for or do/);
+  rejected('repeat 2\n_continue\nloop\n', /outside while, for or do/);
+  rejected('while 1\nbreak\nwend\n', /'break' outside repeat/);
+  rejected('for 1,0,3\nnext\n', /'for' needs a variable/);
+  rejected('switch 1\n', /without a matching 'swend'/);
+  rejected('case 1\n', /must be directly inside a switch/);
+  rejected('swbreak\n', /'swbreak' outside switch/);
+  rejected('switch 1\nif 1 {\ncase 2\n}\nswend\n', /directly inside a switch/);
+  rejected('switch 1\ncase "a"\nswend\n', /Operator|string/);
+  rejected('foreach q\nloop\n', /needs an array made with dim/);
+  rejected('on 1 goto\n', /Expected a label/);
+  rejected('on 1 mes\n', /'goto' or 'gosub'/);
   rejected('gosub *nowhere\n', /not defined/);
   rejected('dim a,n\n', /constants/);
   rejected('dim a,0\n', /constants/);

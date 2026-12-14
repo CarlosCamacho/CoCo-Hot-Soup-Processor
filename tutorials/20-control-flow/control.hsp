@@ -1,0 +1,51 @@
+; Tutorial 20: more ways to control the flow of a program.
+;
+;   for i,0,5         counts i = 0..4 (the loop runs while i < end; use a negative step to count down)
+;   while cond        repeats while the condition is true, tested BEFORE each pass
+;   do ... until cond runs the body first, then repeats until the condition is true
+;   _break, _continue leave / restart the innermost for, while or do loop  (break and continue are for repeat)
+;   switch x          picks a case. A case without swbreak falls into the next one. default runs if nothing broke out.
+;   on n gosub *a,*b  calls the n-th label (counting from 0); out of range does nothing
+;   return value      hands a number back to the caller, who reads it as stat
+for i,0,10,3
+  mes "for "+i
+next
+n=3
+while n>0
+  mes "while "+n
+  n-=1
+wend
+do
+  n+=1
+  if n=2 : _continue
+  mes "do "+n
+until n>=3
+repeat 4
+  switch cnt
+  case 0
+    mes "zero"
+    swbreak
+  case 1
+    mes "one, and..."
+  case 2
+    mes "two"
+    swbreak
+  default
+    mes "many"
+  swend
+loop
+repeat 4
+  on cnt-1 gosub *low,*mid
+loop
+gosub *square3
+mes "3 squared is "+stat
+stop
+
+*low
+mes "low"
+return
+*mid
+mes "mid"
+return
+*square3
+return 3*3

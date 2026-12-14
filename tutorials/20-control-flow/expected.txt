@@ -1,0 +1,17 @@
+for 0
+for 3
+for 6
+for 9
+while 3
+while 2
+while 1
+do 1
+do 3
+zero
+one, and...
+two
+two
+many
+low
+mid
+3 squared is 9

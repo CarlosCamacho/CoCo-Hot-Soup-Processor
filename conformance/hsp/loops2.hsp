@@ -1,0 +1,78 @@
+; while / wend, do / until, for / next (macros in real HSP). _break and _continue leave or restart the innermost one.
+i=0
+while i<3
+  mes "w"+i
+  i++
+wend
+for i,0,3
+  mes "f"+i
+next
+mes "after for i="+i
+for i,10,0,-3
+  mes "g"+i
+next
+mes "after g i="+i
+i=0
+do
+  mes "d"+i
+  i++
+until i>=2
+for i,0,5
+  if i=1 : _continue
+  if i=3 : _break
+  mes "h"+i
+next
+mes "i="+i
+for i,5,2
+  mes "never"
+next
+for j,0,2
+  for k,0,2
+    mes "n"+j+k
+  next
+next
+i=0
+while 1
+  i++
+  if i=2 : _continue
+  if i>3 : _break
+  mes "x"+i
+wend
+repeat 2
+  k=0
+  while k<2
+    mes "c"+cnt+" k"+k
+    k++
+  wend
+loop
+i=0
+do
+  i++
+  mes "once"+i
+until
+for i,0,3,2
+  mes "s"+i
+next
+n=3
+for i,0,n
+  n=1
+  mes "e"+i
+next
+s=1
+for i,6,0,0-s
+  mes "v"+i
+  if i<=4 : _break
+next
+dim a,4
+foreach a
+  a(cnt)=cnt*cnt
+loop
+foreach a
+  if cnt=1 : continue
+  mes "sq"+a(cnt)
+loop
+dim b,2,3
+foreach b
+  mes "b"+cnt
+loop
+stop

@@ -1,6 +1,7 @@
-// HSP parser for the first compiler slice: integer variables and expressions,
-// mes/print, if/else, repeat/loop/break/continue, goto/gosub/return and labels, end/stop.
-// Everything else is recognized and rejected with a named diagnostic.
+// HSP parser: integer and string variables and expressions, mes/print, if/else, the loops (repeat/loop, foreach,
+// while/wend, do/until, for/next), switch/case, goto/gosub/return (with a value), on goto/gosub, labels, end/stop.
+// In real HSP while, for, do and switch are macros from hspdef.as; here they are built in with the same behavior
+// (tutorial 20). Everything else is recognized and rejected with a named diagnostic.
 import { CompileError, tokenize } from './hsp-lexer.js';
 
 const assignOps = new Set(['=', '+=', '-=', '*=', '/=', '\\=', '&=', '|=', '^=', '++', '--']);
@@ -21,6 +22,7 @@ export function parse(text) {
   const tokens = tokenize(text);
   let pos = 0;
   let depth = 0;
+  let onCount = 0;
 
   const peek = (n = 0) => tokens[Math.min(pos + n, tokens.length - 1)];
   const next = () => tokens[pos < tokens.length - 1 ? pos++ : pos];
@@ -213,10 +215,84 @@ export function parse(text) {
       case 'return': {
         next();
         const after = peek();
-        if (!(after.type === 'nl' || after.type === 'colon' || after.type === 'eof' || isOp(after, '}'))) {
-          fail("'return' with a value is not supported yet.", after);
+        // 'return value' sets the system variable stat, which the caller reads after its gosub.
+        if (after.type === 'nl' || after.type === 'colon' || after.type === 'eof' || isOp(after, '}') || isWord(after, 'else')) return { type: 'return', token };
+        return { type: 'return', value: parseExpression(), token };
+      }
+      case 'while': {
+        next();
+        const args = parseArgs();
+        if (args.length > 1) fail("'while' takes one condition.", token);
+        const body = parseList(t => isWord(t, 'wend'));
+        if (!isWord(peek(), 'wend')) fail("'while' without a matching 'wend'.", token);
+        next();
+        return { type: 'while', cond: args[0] ?? null, body, token };
+      }
+      case 'wend': fail("'wend' without a matching 'while'.", token); break;
+      case 'do': {
+        next();
+        const body = parseList(t => isWord(t, 'until'));
+        if (!isWord(peek(), 'until')) fail("'do' without a matching 'until'.", token);
+        next();
+        const args = parseArgs();
+        if (args.length > 1) fail("'until' takes one condition.", token);
+        return { type: 'dountil', cond: args[0] ?? null, body, token };
+      }
+      case 'until': fail("'until' without a matching 'do'.", token); break;
+      case 'for': {
+        next();
+        const args = parseArgs();
+        if (args.length < 1 || args.length > 4 || args[0].type !== 'var') fail("'for' needs a variable, then an optional start, end and step: for i,0,10,1.", token);
+        const body = parseList(t => isWord(t, 'next'));
+        if (!isWord(peek(), 'next')) fail("'for' without a matching 'next'.", token);
+        next();
+        const zero = { type: 'int', value: 0, token };
+        return { type: 'for', name: args[0].name, start: args[1] ?? zero, end: args[2] ?? zero, step: args[3] ?? { type: 'int', value: 1, token }, body, token };
+      }
+      case 'next': fail("'next' without a matching 'for'.", token); break;
+      case '_break': case '_continue': next(); return { type: word === '_break' ? 'mbreak' : 'mcontinue', token };
+      case 'foreach': {
+        next();
+        const name = next();
+        if (name.type !== 'ident') fail("'foreach' needs an array name.", name);
+        const body = parseList(t => isWord(t, 'loop'));
+        if (!isWord(peek(), 'loop')) fail("'foreach' without a matching 'loop'.", token);
+        next();
+        return { type: 'foreach', name: name.value, body, token };
+      }
+      case 'switch': {
+        next();
+        const args = parseArgs();
+        if (args.length !== 1) fail("'switch' takes one value.", token);
+        const body = parseList(t => isWord(t, 'swend'));
+        if (!isWord(peek(), 'swend')) fail("'switch' without a matching 'swend'.", token);
+        next();
+        return { type: 'switch', value: args[0], body, token };
+      }
+      case 'case': {
+        next();
+        const args = parseArgs();
+        if (args.length !== 1) fail("'case' takes one value.", token);
+        return { type: 'case', value: args[0], token };
+      }
+      case 'default': next(); return { type: 'default', token };
+      case 'swbreak': next(); return { type: 'swbreak', token };
+      case 'swend': fail("'swend' without a matching 'switch'.", token); break;
+      case 'on': {
+        // on n goto *a,*b,*c  /  on n gosub *a,*b,*c: the n-th label (from 0) is taken; out of range falls through.
+        next();
+        const value = parseExpression();
+        const how = next();
+        if (!(isWord(how, 'goto') || isWord(how, 'gosub'))) fail("'on' needs 'goto' or 'gosub' after the number.", how);
+        const labels = [parseLabelRef()];
+        while (isOp(peek(), ',')) { next(); labels.push(parseLabelRef()); }
+        const name = `_on${onCount++}`;
+        const test = i => ({ type: 'binary', op: '==', left: { type: 'var', name, token }, right: { type: 'int', value: i, token }, token });
+        let chain = null;
+        for (let i = labels.length - 1; i >= 0; i--) {
+          chain = { type: 'if', cond: test(i), then: [{ type: how.value, label: labels[i], token }], else: chain ? [chain] : null, token };
         }
-        return { type: 'return', token };
+        return { type: 'seq', body: [{ type: 'assign', name, op: '=', value, token }, chain], token };
       }
       case 'dim': case 'dim16': {
         next();
@@ -246,7 +322,7 @@ export function parse(text) {
         if (!args.length || args[0].type !== 'var') fail(`'${word}' needs a variable to read the result into.`, token);
         return { type: 'input', name: word, target: args[0].name, args: args.slice(1), token };
       }
-      case 'on': case 'onexit': case 'onerror': case 'onkey': case 'oncmd':
+      case 'onexit': case 'onerror': case 'onkey': case 'oncmd':
         fail(`'${word}' is not supported yet.`, token); break;
       case 'stop': case 'end': next(); return { type: 'end', token };
     }

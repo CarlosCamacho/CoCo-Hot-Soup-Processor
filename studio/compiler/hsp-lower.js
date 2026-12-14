@@ -43,7 +43,10 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
 
   const variables = new Map();
   const labels = new Map();
-  const loops = [];
+  const loops = [];            // repeat loops: break, continue and cnt
+  const macroLoops = [];       // while, for and do loops: _break and _continue (they do not change cnt)
+  const switches = [];         // open switch statements: swbreak
+  let switchCount = 0;
   let loopCount = 0;
   let routines = null;
   const fatals = new Map();
@@ -485,8 +488,34 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         ir.setBlock(label.block);
         return;
       }
+      case 'seq': for (const inner of node.body) statementOf(inner); return;
+      case 'while': return whileLoop(node);
+      case 'dountil': return doLoop(node);
+      case 'for': return forLoop(node);
+      case 'mbreak':
+        if (!macroLoops.length) bad("'_break' outside while, for or do.", node);
+        return jump(macroLoops.at(-1).exit);
+      case 'mcontinue':
+        if (!macroLoops.length) bad("'_continue' outside while, for or do.", node);
+        return jump(macroLoops.at(-1).latch);
+      case 'foreach': {
+        const array = arrays.get(node.name);
+        if (!array) bad(`'foreach' needs an array made with dim; '${node.name}' is not one.`, node);
+        // foreach a = repeat length(a): the size of the first dimension.
+        return repeat({ type: 'repeat', count: { type: 'int', value: array.sizes[0], token: node.token }, start: null, body: node.body, token: node.token });
+      }
+      case 'switch': return switchStatement(node);
+      case 'swbreak':
+        if (!switches.length) bad("'swbreak' outside switch.", node);
+        return jump(switches.at(-1).end);
+      case 'case': case 'default': bad(`'${node.type}' must be directly inside a switch (not inside if or a loop).`, node); break;
       case 'gosub': return gosub(node);
       case 'return':
+        if (node.value) {
+          if (typeOf(node.value) !== 'int') bad("'return' with a string value is not supported yet.", node);
+          // The value goes to the system variable stat, which the caller reads after its gosub.
+          statementOf({ type: 'assign', name: 'stat', op: '=', value: node.value, token: node.token });
+        }
         if (nesting === 0) inSubroutine = false;
         returnBlock ??= main.createBlock('return');
         return jump(returnBlock);
@@ -840,6 +869,112 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
 
   // repeat count,start: cnt runs start .. start+count-1. No count, or a negative
   // one, loops forever; a zero count skips the body (documented in HSP's help).
+  // while [cond] ... wend: the condition is tested before every pass (no condition = forever).
+  function whileLoop(node) {
+    const header = main.createBlock('while');
+    const body = main.createBlock('wbody');
+    const exit = main.createBlock('wend');
+    ir.br(header);
+    ir.setBlock(header);
+    if (node.cond) ir.condbr(truth(node.cond), body, exit); else ir.br(body);
+    ir.setBlock(body);
+    macroLoops.push({ exit, latch: header });
+    statements(node.body);
+    macroLoops.pop();
+    ir.br(header);
+    ir.setBlock(exit);
+  }
+
+  // do ... until [cond]: the body runs once, then again until the condition is true (no condition = stop after one pass).
+  function doLoop(node) {
+    const top = main.createBlock('do');
+    const test = main.createBlock('until');
+    const exit = main.createBlock('done');
+    ir.br(top);
+    ir.setBlock(top);
+    macroLoops.push({ exit, latch: test });
+    statements(node.body);
+    macroLoops.pop();
+    ir.br(test);
+    ir.setBlock(test);
+    if (node.cond) ir.condbr(truth(node.cond), exit, top); else ir.br(exit);
+    ir.setBlock(exit);
+  }
+
+  // for v,start,end,step ... next: v = start; before every pass the loop continues while v < end (step >= 0) or
+  // v > end (step < 0), with end and step re-evaluated each time, as in HSP (checked against the real runtime).
+  function forLoop(node) {
+    const constant = n => (n.type === 'int' ? n.value : n.type === 'unary' && n.value.type === 'int' ? -n.value.value : null);
+    statementOf({ type: 'assign', name: node.name, op: '=', value: node.start, token: node.token });
+    const variable = { type: 'var', name: node.name, token: node.token };
+    const header = main.createBlock('for');
+    const body = main.createBlock('fbody');
+    const latch = main.createBlock('next');
+    const exit = main.createBlock('fend');
+    ir.br(header);
+    ir.setBlock(header);
+    const step = constant(node.step);
+    if (step !== null) {
+      const test = ir.icmp(step >= 0 ? 'slt' : 'sgt', expression(variable), expression(node.end));
+      ir.condbr(test, body, exit);
+    } else {
+      const up = main.createBlock('up');
+      const down = main.createBlock('down');
+      ir.condbr(ir.icmp('slt', expression(node.step), imm(0)), down, up);
+      ir.setBlock(up);
+      ir.condbr(ir.icmp('slt', expression(variable), expression(node.end)), body, exit);
+      ir.setBlock(down);
+      ir.condbr(ir.icmp('sgt', expression(variable), expression(node.end)), body, exit);
+    }
+    ir.setBlock(body);
+    macroLoops.push({ exit, latch });
+    statements(node.body);
+    macroLoops.pop();
+    ir.br(latch);
+    ir.setBlock(latch);
+    statementOf({ type: 'assign', name: node.name, op: '+', value: node.step, token: node.token });
+    ir.br(header);
+    ir.setBlock(exit);
+  }
+
+  // switch v / case x / default / swbreak / swend, with HSP's behavior: a body that does not end in swbreak falls through
+  // into the next body (a case's own test is skipped), and 'default' runs whenever control reaches it.
+  function switchStatement(node) {
+    const name = `__switch${switchCount++}`;
+    statementOf({ type: 'assign', name, op: '=', value: node.value, token: node.token });
+    const end = main.createBlock('swend');
+    let test = main.createBlock('swtest');
+    ir.br(test);
+    dead();                                   // statements before the first case can never run
+    switches.push({ end });
+    for (const item of node.body) {
+      if (item.type === 'case') {
+        const body = main.createBlock('case');
+        ir.br(body);                          // falling through from the body above
+        ir.setBlock(test);
+        const next = main.createBlock('swtest');
+        const same = { type: 'binary', op: '==', left: { type: 'var', name, token: item.token }, right: item.value, token: item.token };
+        ir.condbr(truth(same), body, next);
+        test = next;
+        ir.setBlock(body);
+      } else if (item.type === 'default') {
+        const body = main.createBlock('default');
+        ir.br(body);
+        ir.setBlock(test);
+        ir.br(body);
+        test = main.createBlock('swtest');    // a case after default is reached only by falling through
+        ir.setBlock(body);
+      } else {
+        statementOf(item);
+      }
+    }
+    switches.pop();
+    ir.br(end);
+    ir.setBlock(test);
+    ir.br(end);
+    ir.setBlock(end);
+  }
+
   function repeat(node) {
     const id = loopCount++;
     const cnt = module.addGlobal(new GlobalValue(`hsp_cnt_${id}`, { size: intBytes, linkage: 'internal' }));

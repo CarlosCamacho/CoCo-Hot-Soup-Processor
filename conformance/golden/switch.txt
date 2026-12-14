@@ -1,0 +1,18 @@
+zero
+one
+two (and one falls through)
+two (and one falls through)
+other
+other
+seven
+first-default
+three
+after0
+one
+done
+b
+expr ok
+B
+inner
+outer continues
+empty ok

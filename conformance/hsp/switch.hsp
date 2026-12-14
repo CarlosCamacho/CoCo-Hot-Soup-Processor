@@ -1,0 +1,78 @@
+; switch / case / default / swbreak / swend. A body without swbreak falls into the next one;
+; 'default' runs whenever control reaches it; only the first matching case runs.
+repeat 5
+  switch cnt
+  case 0
+    mes "zero"
+    swbreak
+  case 1
+    mes "one"
+  case 2
+    mes "two (and one falls through)"
+    swbreak
+  default
+    mes "other"
+  swend
+loop
+x=7
+switch x
+case 7
+  mes "seven"
+  swbreak
+case 7
+  mes "again"
+  swbreak
+swend
+x=3
+switch x
+default
+  mes "first-default"
+case 3
+  mes "three"
+  swbreak
+swend
+repeat 3
+  switch cnt
+  case 1
+    mes "one"
+    continue
+  case 2
+    break
+  swend
+  mes "after"+cnt
+loop
+mes "done"
+x=2
+switch x
+case 1 : mes "a" : swbreak
+case 2 : mes "b" : swbreak
+swend
+switch x*2
+case 4
+  mes "expr ok"
+swend
+s="b"
+switch s
+case "a"
+  mes "A"
+  swbreak
+case "b"
+  mes "B"
+  swbreak
+swend
+x=1
+switch x
+case 1
+  switch x+1
+  case 2
+    mes "inner"
+    swbreak
+  swend
+  mes "outer continues"
+  if x=1 : swbreak
+  mes "not shown"
+swend
+switch x
+swend
+mes "empty ok"
+stop
