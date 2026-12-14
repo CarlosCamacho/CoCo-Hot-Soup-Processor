@@ -322,6 +322,17 @@ export function parse(text, options = {}) {
         if (sizes.length > 4) fail("Arrays have at most 4 dimensions.", token);
         return { type: 'dim', name: name.value, sizes, bits: word === 'dim16' ? 16 : 32, real: word === 'ddim', token };
       }
+      case 'speed': {
+        // speed fast | speed normal: the CPU speed (1.79 or 0.89 MHz). A CoCo extension; 'speed' is still a fine
+        // variable name in HSP (speed=3, speed(i)), so anything that looks like an assignment is left alone.
+        const mode = peek(1);
+        if (mode.type === 'op' && mode.value !== ',') break;
+        next(); next();
+        const name = mode.type === 'ident' ? String(mode.value).toLowerCase() : '';
+        if (name !== 'fast' && name !== 'normal') fail("'speed' takes 'fast' or 'normal': speed fast.", mode.type ? mode : token);
+        if (isOp(peek(), ',')) fail("'speed' takes only 'fast' or 'normal'.", token);
+        return { type: 'speed', fast: name === 'fast', token };
+      }
       case 'exist': case 'bload': case 'bsave': {
         next();
         const args = [parseExpression()];

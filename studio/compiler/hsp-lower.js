@@ -564,6 +564,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       case 'poke': return poke(node);
       case 'typedinput': return inputStatement(node);
       case 'file': return fileStatement(node);
+      case 'speed': return speedStatement(node);
       case 'assign': {
         if (node.index || arrays.has(node.name)) return assignElement(node);
         const valueType = typeOf(node.value);
@@ -1306,6 +1307,14 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   // exist / bsave / bload on a Disk BASIC disk (text mode only: the disk ROM is paged out under a screen).
   // Sizes and offsets are clamped to what the variable holds, like HSP; a missing file, a full disk or a
   // disk error stops the program with FILE I/O ERROR (HSP's error 12).
+  // speed fast | speed normal: a write to the SAM's speed registers ($FFD9 fast, $FFD8 normal). The disk commands slow
+  // the CPU for each sector and put it back to fast afterwards when the program asked for fast.
+  let speedFlag = null;
+  function speedStatement(node) {
+    speedFlag ??= module.addGlobal(new GlobalValue('hsp_fast', { size: 1, linkage: 'internal' }));
+    ir.asm(node.fast ? '\tSTA\t$FFD9' : '\tSTA\t$FFD8');
+    ir.store(k8(node.fast ? 1 : 0), speedFlag);
+  }
   let diskRefs = null;
   function disk() {
     if (!diskRefs) {
@@ -1335,6 +1344,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     ir.setBlock(done);
     return ir.load(I16, refs.count);
   }
+  const fastNow = () => (speedFlag ? ir.convert(Op.ZEXT, I16, ir.load(I8, speedFlag)) : k16(0));
   function fileStatement(node) {
     const command = node.command;
     if (graphics) bad(`'${command}' works in text mode only: a program with a screen cannot reach the disk ROM yet.`, node);
@@ -1351,7 +1361,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       ir.setBlock(ok);
     };
     if (command === 'exist') {
-      check(ir.call(I16, refs.exist, [refs.ctx, name.pointer, refs.size]));
+      check(ir.call(I16, refs.exist, [refs.ctx, name.pointer, refs.size, fastNow()]));
       if (name.temporary) release();
       const value = ir.load(I32, refs.size);
       ir.store(INT === I32 ? value : ir.convert(Op.TRUNC, I16, value), bindTarget('strsize', 'int', node.token).global);
@@ -1361,10 +1371,10 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       const mask = k16(target.eb - 1);
       if (command === 'bsave') {
         if (node.args[3]) bad("'bsave' with a file offset is not supported.", node.args[3]);
-        check(ir.call(I16, refs.save, [refs.ctx, name.pointer, target.base, count, mask]));
+        check(ir.call(I16, refs.save, [refs.ctx, name.pointer, target.base, count, mask, fastNow()]));
       } else {
         const skip = node.args[3] ? clamped(node.args[3], 65535, refs) : k16(0);
-        check(ir.call(I16, refs.load, [refs.ctx, name.pointer, target.base, count, mask, skip]));
+        check(ir.call(I16, refs.load, [refs.ctx, name.pointer, target.base, count, mask, skip, fastNow()]));
       }
       if (name.temporary) release();
     }

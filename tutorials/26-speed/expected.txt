@@ -1,0 +1,2 @@
+sum of 0..999 = 499500
+back to the normal speed

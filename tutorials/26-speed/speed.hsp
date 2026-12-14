@@ -1,0 +1,10 @@
+; Lesson 26: speed. A CoCo 3 starts at 0.89 MHz; speed fast doubles that to 1.79 MHz.
+speed fast
+total=0
+repeat 1000
+  total+=cnt
+loop
+mes "sum of 0..999 = "+total
+speed normal
+mes "back to the normal speed"
+stop

@@ -29,6 +29,7 @@ Reals: `double`, `sqrt`, `sin`, `cos`, `tan`, `atan` (1 or 2 arguments), `deg2ra
 ## Timing and input
 `vsync`, `await`, `wait`
 `stick`, `getkey`, `cocojoy` **(extension)**
+`speed fast` / `speed normal` **(extension)**: the CPU speed, 1.79 or 0.89 MHz
 `input name` (text mode only: one typed line into a text or int variable)
 
 ## Files (Disk BASIC disk, text mode only)

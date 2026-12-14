@@ -8,12 +8,12 @@
 //
 // Needs the ROM mapped, so it is a text-mode feature (graphics programs run with the ROM paged out).
 // The CoCo 3's disk ROM is timing-locked to 0.89 MHz, so each DSKCON call is made at the slow speed
-// ($FFD8) and the CPU is left there.
+// ($FFD8); `fast` (1 after `speed fast`) puts the CPU back to fast speed ($FFD9) after each call, otherwise it is left slow.
 //
 // The exported routines take a pointer to a context block (CTX_SIZE bytes, owned by the program):
-//   hsp_dexist(ctx, name, out32)                      D = 0 ok (out32 = size, or -1 when missing), 1 error
-//   hsp_dbsave(ctx, name, src, count, mask)           D = 0 ok, 1 error
-//   hsp_dbload(ctx, name, dst, count, mask, skip)     D = 0 ok, 1 error
+//   hsp_dexist(ctx, name, out32, fast)                      D = 0 ok (out32 = size, or -1 when missing), 1 error
+//   hsp_dbsave(ctx, name, src, count, mask, fast)           D = 0 ok, 1 error
+//   hsp_dbload(ctx, name, dst, count, mask, skip, fast)     D = 0 ok, 1 error
 // `mask` is element bytes - 1: HSP's file image is little-endian but the 6809 stores ints big-endian, so
 // byte j of the file is byte (j XOR mask) of the variable.
 
@@ -24,7 +24,7 @@ const LAYOUT = [
   ['DRV', 1], ['DSEC', 1], ['DOFF', 1], ['FIRST', 1], ['FOUND', 1], ['FSEC', 1], ['FOFF', 1],
   ['LASTB', 2], ['SIZE', 4], ['DST', 2], ['MASK', 1], ['NLEFT', 2], ['JX', 2], ['GCNT', 1], ['NEED', 1],
   ['SECS', 2], ['GL', 32], ['TMP', 2], ['OI', 1], ['CG', 1], ['SSEC', 1], ['CNT', 2], ['SLEFT', 2],
-  ['GPTR', 2], ['LASTC', 1],
+  ['GPTR', 2], ['LASTC', 1], ['FAST', 1],
 ];
 const O = {};
 let total = 0;
@@ -56,6 +56,10 @@ export function diskAssembly() {
     '        TFR     A,DP',
     '        JSR     [$C004]',
     '        PULS    DP,Y,U',
+    `        TST     ${f('FAST')}`,
+    '        BEQ     hd_io1',
+    '        STA     $FFD9',
+    'hd_io1',
     '        LDA     $00F0',
     '        RTS',
 
@@ -358,6 +362,8 @@ export function diskAssembly() {
     'hsp_dexist',
     '        PSHS    X,Y,U,DP',
     '        LDU     9,S',
+    '        LDA     16,S',
+    `        STA     ${f('FAST')}`,
     '        LDX     11,S',
     '        LBSR    hd_open',
     '        BEQ     hd_x1',
@@ -385,6 +391,8 @@ export function diskAssembly() {
     'hsp_dbload',
     '        PSHS    X,Y,U,DP',
     '        LDU     9,S',
+    '        LDA     22,S',
+    `        STA     ${f('FAST')}`,
     '        LDX     11,S',
     '        LBSR    hd_open',
     '        BEQ     hd_l1',
@@ -499,6 +507,8 @@ export function diskAssembly() {
     'hsp_dbsave',
     '        PSHS    X,Y,U,DP',
     '        LDU     9,S',
+    '        LDA     20,S',
+    `        STA     ${f('FAST')}`,
     '        LDX     11,S',
     '        LDD     $C000',
     '        CMPD    #$444B',
