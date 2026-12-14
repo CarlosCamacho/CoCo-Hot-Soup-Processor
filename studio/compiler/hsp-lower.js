@@ -12,7 +12,7 @@ import { addGraphics, gimeValue, nearestColor, screenSizes } from './hsp-gime.js
 import { readGif } from '../gfx/gif.js';
 import { addInput, keys as inputKeys } from './hsp-input.js';
 import { addIntrinsics } from './hsp-intrinsics.js';
-import { addRealRoutines } from './hsp-reals.js';
+import { addRealRoutines, realsAssembly } from './hsp-reals.js';
 import { inputAssembly } from './hsp-console.js';
 
 const I32 = IRType.I32;
@@ -208,7 +208,13 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
 
   const strings = () => (routines ??= addStringRoutines(module));
   let realRoutines = null;
-  const reals = () => (realRoutines ??= addRealRoutines(module, strings()));
+  const reals = () => {
+    if (!realRoutines) {
+      realRoutines = addRealRoutines(module, strings());
+      assemblyObjects.push({ name: 'hsp_ffrac.asm', text: realsAssembly() });
+    }
+    return realRoutines;
+  };
   const kind = name => ({ str: 'a string', int: 'an integer', dbl: 'a real' })[name];
 
   // A variable's type is fixed by its first use; reading one first makes it an int.

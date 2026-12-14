@@ -15,8 +15,66 @@ const k32 = v => constInt(I32, v | 0);
 export const REAL_ONE = 65536;
 export const REAL_PI = 205887;       // pi * 65536, rounded
 
+// hsp_ffrac(r, ub): floor(r * 65536 / ub) for r < ub, with r and ub passed by address as 4-byte big-endian ints.
+// A 16-step restoring division kept in the stack frame; the result (16 bits) comes back in D.
+export function realsAssembly() {
+  return [
+    '        SECTION .text',
+    '        EXPORT  hsp_ffrac',
+    'hsp_ffrac',
+    '        PSHS    X,Y,U',
+    '        LDX     8,S',           // X -> r
+    '        LDU     10,S',          // U -> ub
+    '        LEAS    -8,S',          // 0..3 R, 4..5 q, 6 count
+    '        LDD     ,X',
+    '        STD     ,S',
+    '        LDD     2,X',
+    '        STD     2,S',
+    '        CLR     4,S',
+    '        CLR     5,S',
+    '        LDA     #16',
+    '        STA     6,S',
+    'hsp_ff_loop',
+    '        ASL     3,S',
+    '        ROL     2,S',
+    '        ROL     1,S',
+    '        ROL     ,S',
+    '        BCS     hsp_ff_sub',    // R overflowed 32 bits: certainly >= ub
+    '        LDD     ,S',
+    '        CMPD    ,U',
+    '        BHI     hsp_ff_sub',
+    '        BLO     hsp_ff_no',
+    '        LDD     2,S',
+    '        CMPD    2,U',
+    '        BLO     hsp_ff_no',
+    'hsp_ff_sub',
+    '        LDD     2,S',
+    '        SUBD    2,U',
+    '        STD     2,S',
+    '        LDD     ,S',
+    '        SBCB    1,U',
+    '        SBCA    ,U',
+    '        STD     ,S',
+    '        ASL     5,S',
+    '        ROL     4,S',
+    '        INC     5,S',
+    '        BRA     hsp_ff_next',
+    'hsp_ff_no',
+    '        ASL     5,S',
+    '        ROL     4,S',
+    'hsp_ff_next',
+    '        DEC     6,S',
+    '        BNE     hsp_ff_loop',
+    '        LDD     4,S',
+    '        LEAS    8,S',
+    '        PULS    X,Y,U,PC',
+    '',
+  ].join('\n');
+}
+
 export function addRealRoutines(module, strings) {
   const refs = {};
+  refs.hsp_ffrac = module.addGlobal(new GlobalValue('hsp_ffrac', { isFunction: true }));
   const declare = (name, returnType, types) => {
     const params = types.map((type, index) => new Argument(type, `p${index}`, index));
     const fn = module.addFunction(new IRFunction(name, { returnType, params, linkage: 'internal' }));
@@ -82,14 +140,14 @@ export function addRealRoutines(module, strings) {
   }
 
   // hsp_fdiv(a, b): signed 16.16 divide, truncating. The caller checks b != 0.
+  // |a| / |b| = qi + r/|b|: qi by a 32-bit divide, the 16 fraction bits by hsp_ffrac (assembly).
   {
     const { fn, ir, params: [a, b] } = declare('hsp_fdiv', I32, [I32, I32]);
     const ua = ir.alloca(4, 'ua');
     const ub = ir.alloca(4, 'ub');
     const neg = ir.alloca(2, 'neg');
-    const q = ir.alloca(4, 'q');
     const r = ir.alloca(4, 'r');
-    const n = ir.alloca(2, 'n');
+    const q = ir.alloca(4, 'q');
     ir.store(k16(0), neg);
     const aNeg = fn.createBlock('a_neg');
     const aPos = fn.createBlock('a_pos');
@@ -97,11 +155,6 @@ export function addRealRoutines(module, strings) {
     const bNeg = fn.createBlock('b_neg');
     const bPos = fn.createBlock('b_pos');
     const work = fn.createBlock('work');
-    const loop = fn.createBlock('loop');
-    const body = fn.createBlock('body');
-    const nosub = fn.createBlock('nosub');
-    const step = fn.createBlock('step');
-    const done = fn.createBlock('done');
     const flip = fn.createBlock('flip');
     const keep = fn.createBlock('keep');
     ir.condbr(ir.icmp('slt', a, k32(0)), aNeg, aPos);
@@ -124,31 +177,10 @@ export function addRealRoutines(module, strings) {
     ir.setBlock(work);
     const x = ir.load(I32, ua);
     const y = ir.load(I32, ub);
-    ir.store(ir.binary(Op.SHL, I32, ir.binary(Op.UDIV, I32, x, y), k32(16)), q);
-    ir.store(ir.binary(Op.UREM, I32, x, y), r);
-    ir.store(k16(0), n);
-    ir.br(loop);
-    ir.setBlock(loop);
-    ir.condbr(ir.icmp('ult', ir.load(I16, n), k16(16)), body, done);
-    ir.setBlock(body);
-    // r = r * 2 (remembering a carry out of bit 31); take a bit if r >= divisor
-    const carry = ir.binary(Op.LSHR, I32, ir.load(I32, r), k32(31));
-    ir.store(ir.binary(Op.SHL, I32, ir.load(I32, r), k32(1)), r);
-    const take = fn.createBlock('take');
-    const test = fn.createBlock('test');
-    ir.condbr(ir.icmp('ne', carry, k32(0)), take, test);
-    ir.setBlock(test);
-    ir.condbr(ir.icmp('uge', ir.load(I32, r), ir.load(I32, ub)), take, nosub);
-    ir.setBlock(take);
-    ir.store(sub32(ir, ir.load(I32, r), ir.load(I32, ub)), r);
-    ir.store(ir.binary(Op.OR, I32, ir.binary(Op.SHL, I32, ir.load(I32, q), k32(0)), ir.binary(Op.SHL, I32, k32(1), ir.binary(Op.SUB, I32, k32(15), ir.convert(Op.ZEXT, I32, ir.load(I16, n))))), q);
-    ir.br(step);
-    ir.setBlock(nosub);
-    ir.br(step);
-    ir.setBlock(step);
-    ir.store(ir.binary(Op.ADD, I16, ir.load(I16, n), k16(1)), n);
-    ir.br(loop);
-    ir.setBlock(done);
+    const qi = ir.binary(Op.UDIV, I32, x, y);
+    ir.store(sub32(ir, x, mul32(ir, qi, y)), r);
+    const f = ir.call(I16, refs.hsp_ffrac, [r, ub]);
+    ir.store(ir.binary(Op.OR, I32, ir.binary(Op.SHL, I32, qi, k32(16)), ir.convert(Op.ZEXT, I32, f)), q);
     ir.condbr(ir.icmp('ne', ir.load(I16, neg), k16(0)), flip, keep);
     ir.setBlock(flip);
     ir.ret(ir.unary(Op.NEG, I32, ir.load(I32, q)));

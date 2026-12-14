@@ -18,6 +18,6 @@ A CoCo real is **16.16 fixed point** in a 32-bit int: 16 bits for the whole part
 - A real constant outside the range is refused when you build. A result that goes out of range wraps around.
 - A variable keeps one kind. `a=1.5` then `a=2` is refused (HSP would quietly change `a` into a whole number). A `ddim` array refuses `p(0)=2`; write `2.0` (HSP refuses this too).
 - Reals need 32-bit ints, so they cannot be used with `#int16`.
-- **Speed** (Core emulator cycles): add 100, multiply about 1,400, divide about 9,700, sin about 13,000, sqrt about 40,000, atan about 70,000. For per-bullet code in a game, whole numbers are much cheaper; use reals where the convenience matters more than the speed.
+- **Speed** (Core emulator cycles): add 100, multiply about 1,400, divide about 3,700, sin about 13,000, sqrt about 18,000, atan about 37,000. For per-bullet code in a game, whole numbers are much cheaper; use reals where the convenience matters more than the speed.
 
 Try it: change the ball's starting height to `11.5`, bounce with `*(-0.75)`, or print a circle's points with `sin` and `cos`.
