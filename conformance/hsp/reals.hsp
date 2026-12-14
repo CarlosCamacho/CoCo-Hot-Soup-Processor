@@ -1,0 +1,103 @@
+a=1.5
+mes a
+b=0.25
+mes a+b
+mes a*b
+mes 10/4
+mes 10/4.0
+mes 7\2.5
+x=3
+y=x/2
+mes y
+y=x/2.0
+mes y
+mes 2.0
+mes 100.0
+mes -2.5
+mes int(2.7)
+mes int(-2.7)
+mes double(3)
+mes 5+0.5
+mes 1.5=1.5
+mes 1.5<2
+mes 2>1.5
+mes abs(-2.5)
+mes sqrt(16)
+mes sin(0)
+mes absf(-2.5)
+mes limitf(2.5,0,1)
+mes str(1.5)
+mes strf("%f",1.5)
+mes strf("%.2f",3.5)
+mes strf("%5.1f|%-7.2f|",2.25,2.5)
+mes 1.0*1000
+mes 1.5+1.5
+a+=1
+mes a
+a+=0.25
+mes a
+a*=2
+mes a
+a-=0.5
+mes a
+a/=4
+mes a
+a++
+mes a
+a--
+mes a
+mes -a
+mes a>1
+mes a=1.25
+mes a!1.25
+d=a
+mes d
+mes d+1
+mes 1+d
+x=2
+mes x*a
+mes a*x
+mes a/2
+mes a\0.5
+mes int(a*100)
+mes strlen(str(a))
+mes "v="+a
+mes "v="+a*2
+mes sin(a)*0
+mes abs(a)
+mes abs(-3)
+mes 1.5+-1
+mes 2*1.5
+mes 2+1.5*2
+mes 3/2
+mes 3.0/2
+mes strf("%d",1.5)
+mes strf("%f",3)
+mes strf("%8.3f|%-8.3f|%08.3f|%+.1f|% .1f",1.5,1.5,-1.5,2.25,2.25)
+mes strf("%.0f %.0f %.0f %.1f",0.5,1.5,2.5,0.05)
+mes strf("%x",1.5)
+mes strf("%s",1.5)
+ddim da,3
+da(0)=1.5
+da(1)=0.25
+da(2)=da(0)*da(1)
+mes da(2)
+da(1)+=1
+mes da(1)
+mes da(0)/4
+a=1.5
+if a : mes "nonzero"
+b=0.25
+if b : mes "b true"
+repeat 2.9
+mes cnt
+loop
+mes 7.5\2
+mes -a
+mes 1.0-a
+n=3
+mes n+a
+mes double(n)/2
+mes 1/3.0
+mes 32767.5
+stop

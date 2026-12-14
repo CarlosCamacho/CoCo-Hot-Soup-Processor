@@ -117,8 +117,22 @@ export function tokenize(text) {
       } else {
         const from = i;
         while (isDigit(source[i] ?? '')) i++;
-        if (source[i] === '.' && isDigit(source[i + 1] ?? '') || source[i] === 'e' || source[i] === 'E') {
-          throw new CompileError('Real numbers are not supported yet.', start);
+        const fraction = source[i] === '.' && isDigit(source[i + 1] ?? '');
+        let end = i;
+        if (fraction) { end++; while (isDigit(source[end] ?? '')) end++; }
+        const exponent = /^[eE][+-]?\d/.test(source.slice(end, end + 3));
+        if (fraction || exponent) {
+          // A real constant: stored as a 16.16 fixed-point number (see hsp-reals.js).
+          i = end;
+          if (exponent) { i += 2; while (isDigit(source[i] ?? '')) i++; }
+          if (isIdent(source[i] ?? '')) throw new CompileError('Malformed number.', start);
+          const real = Number(source.slice(from, i));
+          const raw = Math.round(real * 65536);
+          if (!(raw >= -2147483648 && raw <= 2147483647)) {
+            throw new CompileError('This real constant is too large: a CoCo real holds about -32768 to 32767.99998.', start);
+          }
+          emit('real', raw, start);
+          continue;
         }
         value = parseInt(source.slice(from, i), 10);
       }

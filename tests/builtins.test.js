@@ -53,7 +53,7 @@ test('built-in diagnostics', () => {
   rejects('mes rnd()\n', /Expected an expression/);
   rejects('mes rnd(1,2)\n', /'rnd' takes 1 argument/);
   rejects('mes limit(1,2)\n', /'limit' takes 3/);
-  rejects('s="a"\nmes abs(s)\n', /needs integers/);
+  rejects('s="a"\nmes abs(s)\n', /needs numbers/);
   rejects('wait 1,2\n', /'wait' takes one number/);
   rejects('vsync 1\n', /'vsync' takes no arguments/);
   rejects('randomize 1,2\n', /optional seed/);

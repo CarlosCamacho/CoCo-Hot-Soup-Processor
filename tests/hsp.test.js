@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -121,15 +121,15 @@ test('retyping a variable is diagnosed', () => {
   rejected('a="x"\nmes strf(a)\n', /format written as a string in quotes/);
   rejected('mes strf("%d")\n', /1 value\(s\)|0 value/);
   rejected('mes strf("%d",1,2)\n', /2 were given/);
-  rejected('mes strf("%f",1)\n', /floating point/);
+  rejected('mes strf("%e",1.5)\n', /not supported \(use %f\)/);
   rejected('mes strf("%ld",1)\n', /not understood|not supported/);
-  rejected('mes strf("%d","a")\n', /needs an integer/);
+  rejected('mes strf("%d","a")\n', /needs a number/);
   rejected('mes strf("%s",5)\n', /needs a string/);
   rejected('mes strf("%.3s","abcd")\n', /precision on '%s'/);
   rejected('mes strlen(5)\n', /needs a string/);
   rejected('mes instr("a","b","c")\n', /needs an integer/);
   rejected('mes strmid("abc",1)\n', /takes 3 argument/);
-  rejected('mes str("a")\n', /needs an integer/);
+  rejected('mes str("a")\n', /needs a number/);
   rejected('mes peek(5,0)\n', /variable name first/);
   rejected('mes peek(q,0)\n', /has not been given a value/);
   rejected('sdim s,2\nlpoke s,0,1\n', /at least 4 bytes/);

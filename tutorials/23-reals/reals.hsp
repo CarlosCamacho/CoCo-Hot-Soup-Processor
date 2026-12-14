@@ -1,0 +1,41 @@
+; Reals: numbers with a fraction. Write them with a point (1.5, not 1).
+x=1.5
+y=0.25
+mes x+y
+mes x*y
+mes x/y
+mes 7.5\2
+
+; The LEFT side decides the kind of answer, so 10/4 is still a whole number.
+mes 10/4
+mes 10/4.0
+mes 2*1.5
+mes 1.5*2
+
+; int() cuts off the fraction; double() makes a real out of a whole number.
+mes int(2.75)
+mes int(-2.75)
+n=3
+mes double(n)/2
+
+; A ball that falls and bounces. A real array is made with ddim.
+ddim ball,2
+ddim speed,2
+ball(1)=10.0
+speed(1)=0.0
+repeat 6
+  speed(1)+=0.5
+  ball(1)+=speed(1)
+  if ball(1)>14 : speed(1)=speed(1)*(-0.5)
+  mes strf("t=%d  y=%.3f  vy=%.3f",cnt,ball(1),speed(1))
+loop
+
+; Math functions give reals.
+mes sqrt(16)
+mes sin(0)
+mes absf(-2.5)
+mes limitf(7.5,0,5)
+
+; strf has %f for reals: width, precision and flags work as usual.
+mes strf("[%8.2f] [%-8.1f] [%08.3f] [%+.1f]",3.14159,2.25,-1.5,0.5)
+stop

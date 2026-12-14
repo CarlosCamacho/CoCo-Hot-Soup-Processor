@@ -12,6 +12,7 @@ import { addGraphics, gimeValue, nearestColor, screenSizes } from './hsp-gime.js
 import { readGif } from '../gfx/gif.js';
 import { addInput, keys as inputKeys } from './hsp-input.js';
 import { addIntrinsics } from './hsp-intrinsics.js';
+import { addRealRoutines } from './hsp-reals.js';
 
 const I32 = IRType.I32;
 const I8 = IRType.I8;
@@ -105,7 +106,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       }
       return size.value;
     });
-    const bits = intBits === 16 ? 16 : node.bits;
+    const bits = intBits === 16 ? 16 : node.bits;      // ddim: node.bits is 32
     const elements = sizes.reduce((a, b) => a * b, 1);
     const bytes = elements * (bits / 8);
     if (bytes > 0xfffe) throw new CompileError(`Array '${node.name}' needs ${bytes} bytes; the limit is 65534.`, node.token);
@@ -116,8 +117,10 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       }
       return;
     }
+    if (node.real && intBits !== 32) throw new CompileError('Real numbers need 32-bit ints (not #int16).', node.token);
+    if (old && old.real !== !!node.real) throw new CompileError(`Array '${node.name}' is dimensioned twice with different types.`, node.token);
     arrays.set(node.name, {
-      sizes, bits, bytes,
+      sizes, bits, bytes, real: !!node.real,
       global: module.addGlobal(new GlobalValue(`hsp_arr_${arrays.size}_${node.name}`, { size: bytes, linkage: 'internal' })),
     });
   }
@@ -131,7 +134,11 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   let intrinsicRefs = null;
   const intrinsics = { rnd: 1, abs: 1, limit: 3 };
   // String and memory functions. strmid, str and strf give strings; the rest give ints.
-  const builtins = { strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2 };
+  const builtins = {
+    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2,
+    double: 1, sin: 1, cos: 1, tan: 1, atan: -1, sqrt: 1, deg2rad: 1, rad2deg: 1, absf: 1, limitf: 3, powf: -1, expf: -1, logf: -1,
+  };
+  const realFunctions = new Set(['double', 'sin', 'cos', 'tan', 'atan', 'sqrt', 'deg2rad', 'rad2deg', 'absf', 'limitf']);
   const isBuiltin = node => Object.hasOwn(builtins, node.name) && !arrays.has(node.name);
   const peekWidths = { peek: 1, wpeek: 2, lpeek: 4 };
   const isIntrinsic = node => Object.hasOwn(intrinsics, node.name) && !arrays.has(node.name);
@@ -199,6 +206,9 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   let nesting = 0;
 
   const strings = () => (routines ??= addStringRoutines(module));
+  let realRoutines = null;
+  const reals = () => (realRoutines ??= addRealRoutines(module, strings()));
+  const kind = name => ({ str: 'a string', int: 'an integer', dbl: 'a real' })[name];
 
   // A variable's type is fixed by its first use; reading one first makes it an int.
   const declare = (name, type) => {
@@ -217,7 +227,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   const bindTarget = (name, type, token) => {
     const variable = declare(name, type);
     if (variable.type !== type) {
-      throw new CompileError(`Variable '${name}' would change from ${variable.type === 'str' ? 'a string' : 'an integer'} to ${type === 'str' ? 'a string' : 'an integer'}; that is not supported.`, token);
+      throw new CompileError(`Variable '${name}' would change from ${kind(variable.type)} to ${kind(type)}; that is not supported.`, token);
     }
     return variable;
   };
@@ -239,20 +249,23 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     switch (node.type) {
       case 'str': return 'str';
       case 'int': case 'cnt': return 'int';
-      case 'var': return arrays.has(node.name) ? 'int' : declare(node.name, 'int').type;
+      case 'real':
+        if (INT !== I32) bad('Real numbers need 32-bit ints (not #int16).', node);
+        return 'dbl';
+      case 'var': return arrays.has(node.name) ? (arrays.get(node.name).real ? 'dbl' : 'int') : declare(node.name, 'int').type;
       case 'index': {
         if (isIntrinsic(node)) {
           if (node.args.length !== intrinsics[node.name]) bad(`'${node.name}' takes ${intrinsics[node.name]} argument(s).`, node);
-          node.args.forEach(arg => { if (typeOf(arg) !== 'int') bad(`'${node.name}' needs integers.`, arg); });
+          node.args.forEach(arg => { if (typeOf(arg) === 'str') bad(`'${node.name}' needs numbers.`, arg); });
           return 'int';
         }
         if (isBuiltin(node)) return builtinType(node);
         arrayOf(node);
         node.args.forEach(arg => { if (typeOf(arg) !== 'int') bad('Array subscripts must be integers.', arg); });
-        return 'int';
+        return arrays.get(node.name).real ? 'dbl' : 'int';
       }
       case 'call': return bad(`A call to '${node.name}(...)' cannot be used here (loop conditions and case values are tested again and again); assign the result to a variable first.`, node);
-      case 'unary': return typeOf(node.value) === 'str' ? bad('Strings cannot be negated.', node) : 'int';
+      case 'unary': return typeOf(node.value) === 'str' ? bad('Strings cannot be negated.', node) : typeOf(node.value);
       case 'binary': {
         const left = typeOf(node.left);
         const right = typeOf(node.right);
@@ -262,6 +275,12 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
           return bad(left === 'int' && node.op === '+'
             ? 'Adding a string to an integer is not supported yet.'
             : `Operator '${node.op}' on strings is not supported yet.`, node);
+        }
+        if (left === 'dbl') {
+          // HSP: the left operand decides the type; a real on the left keeps the math real.
+          if (Object.hasOwn(comparisons, node.op)) return 'int';
+          if (!'+-*/\\'.includes(node.op)) bad(`Operator '${node.op}' is not supported on reals.`, node);
+          return 'dbl';
         }
         return 'int';
       }
@@ -343,7 +362,9 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   const storeElement = (array, value, pointer) => ir.store(array.bits === intBits ? value : ir.convert(Op.TRUNC, I16, value), pointer);
 
   function expression(node) {
-    if (typeOf(node) !== 'int') bad('A string cannot be used where an integer is needed.', node);
+    const type = typeOf(node);
+    if (type === 'str') bad('A string cannot be used where an integer is needed.', node);
+    if (type === 'dbl') return truncReal(realValue(node));      // a real where an int is needed: cut off the fraction
     switch (node.type) {
       case 'int':
         if (intBits === 16 && (node.value < -32768 || node.value > 65535)) bad('This constant does not fit in a 16-bit int (#int16).', node);
@@ -364,6 +385,9 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       case 'unary': return ir.unary(Op.NEG, INT, expression(node.value));
       case 'binary': {
         if (typeOf(node.left) === 'str') return compareStrings(node);
+        if (typeOf(node.left) === 'dbl') {
+          return ir.convert(Op.ZEXT, INT, ir.icmp(comparisons[node.op], realValue(node.left), realOf(node.right)));
+        }
         const left = expression(node.left);
         const right = expression(node.right);
         if (Object.hasOwn(comparisons, node.op)) {
@@ -403,10 +427,11 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
 
   function parts(node) {
     if (typeOf(node) === 'int') return [{ value: node }];
+    if (typeOf(node) === 'dbl') return [{ real: node }];
     if (node.type === 'str') return [{ text: node.value }];
     if (node.type === 'var') return [{ variable: node.name }];
     if (node.type === 'index') return [{ call: node }];
-    const right = typeOf(node.right) === 'str' ? parts(node.right) : [{ value: node.right }];
+    const right = typeOf(node.right) === 'str' ? parts(node.right) : typeOf(node.right) === 'dbl' ? [{ real: node.right }] : [{ value: node.right }];
     return [...parts(node.left), ...right];
   }
 
@@ -419,6 +444,8 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         ir.call(IRType.VOID, strings().hsp_sappend, [buffer, variables.get(part.variable).global, k16(cap)]);
       } else if (part.call !== undefined) {
         appendCall(buffer, part.call, cap);
+      } else if (part.real !== undefined) {
+        ir.call(IRType.VOID, reals().hsp_sfix, [buffer, realOf(part.real), k16(6), k16(1), k16(0), k16(cap)]);
       } else {
         ir.call(IRType.VOID, strings().hsp_sint, [buffer, wide(expression(part.value)), k16(cap)]);
       }
@@ -506,9 +533,10 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
           out.text(pending);
           pending = '';
           if (part.variable !== undefined) out.string(variables.get(part.variable).global);
-          else if (part.call !== undefined) {
+          else if (part.call !== undefined || part.real !== undefined) {
             const buffer = acquire();
-            appendCall(buffer, part.call, scratchCapacity);
+            if (part.call !== undefined) appendCall(buffer, part.call, scratchCapacity);
+            else ir.call(IRType.VOID, reals().hsp_sfix, [buffer, realOf(part.real), k16(6), k16(1), k16(0), k16(scratchCapacity)]);
             out.string(buffer);
             release();
           } else out.integer(wide(expression(part.value)));
@@ -528,7 +556,11 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       case 'poke': return poke(node);
       case 'assign': {
         if (node.index || arrays.has(node.name)) return assignElement(node);
-        if (typeOf(node.value) === 'str') return assignString(node);
+        const valueType = typeOf(node.value);
+        if (valueType === 'str') return assignString(node);
+        const known = variables.get(node.name);
+        if (known ? known.type === 'dbl' : (node.op === '=' && valueType === 'dbl')) return assignReal(node, valueType);
+        if (valueType === 'dbl' && node.op === '=') bad(`Variable '${node.name}' would change from an integer to a real; that is not supported.`, node);
         const target = bindTarget(node.name, 'int', node.token).global;
         let value = expression(node.value);
         if (node.op !== '=') {
@@ -900,11 +932,96 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     ir.call(IRType.VOID, zeroRoutine, [array.global, k16(array.bytes)]);
   }
 
+  // ---- reals: 16.16 fixed point in an int (see hsp-reals.js) ----
+  const truncReal = raw => {
+    const bias = ir.binary(Op.LSHR, I32, ir.binary(Op.ASHR, I32, raw, k32(31)), k32(16));   // 0xFFFF when negative
+    return ir.binary(Op.ASHR, I32, ir.binary(Op.ADD, I32, raw, bias), k32(16));
+  };
+  // The raw 16.16 value of any numeric expression (an int is shifted up).
+  const realOf = node => (typeOf(node) === 'dbl' ? realValue(node) : ir.binary(Op.SHL, I32, expression(node), k32(16)));
+  const realMath = (op, left, right) => {
+    switch (op) {
+      case '+': return ir.binary(Op.ADD, I32, left, right);
+      case '-': return ir.binary(Op.SUB, I32, left, right);
+      case '*': return ir.call(I32, reals().hsp_fmul, [left, right]);
+      case '/': guardDivisor(right); return ir.call(I32, reals().hsp_fdiv, [left, right]);
+      case '\\': guardDivisor(right); return ir.binary(Op.SREM, I32, left, right);
+    }
+    throw new CompileError(`Operator '${op}' is not supported on reals.`, null);
+  };
+
+  function realValue(node) {
+    switch (node.type) {
+      case 'real': return constInt(I32, node.value);
+      case 'var': {
+        if (arrays.has(node.name)) { const array = arrays.get(node.name); return loadElement(array, elementAddress(array, [])); }
+        return ir.load(I32, variables.get(node.name).global);
+      }
+      case 'index': {
+        if (isBuiltin(node)) return realFunction(node);
+        const array = arrayOf(node);
+        return loadElement(array, elementAddress(array, node.args));
+      }
+      case 'unary': return ir.unary(Op.NEG, I32, realOf(node.value));
+      case 'binary': {
+        const left = realValue(node.left);
+        return realMath(node.op, left, realOf(node.right));
+      }
+    }
+    return bad(`Unsupported expression '${node.type}'.`, node);
+  }
+
+  function realFunction(node) {
+    const r = reals();
+    const args = node.args.map(arg => realOf(arg));
+    switch (node.name) {
+      case 'double': return args[0];
+      case 'sin': return ir.call(I32, r.hsp_fsin, [args[0]]);
+      case 'cos': return ir.call(I32, r.hsp_fcos, [args[0]]);
+      case 'tan': {
+        const cosine = ir.call(I32, r.hsp_fcos, [args[0]]);
+        guardDivisor(cosine);
+        return ir.call(I32, r.hsp_fdiv, [ir.call(I32, r.hsp_fsin, [args[0]]), cosine]);
+      }
+      case 'atan': return args.length === 1 ? ir.call(I32, r.hsp_fatan, [args[0]]) : ir.call(I32, r.hsp_fatan2, [args[0], args[1]]);
+      case 'sqrt': return ir.call(I32, r.hsp_fsqrt, [args[0]]);
+      case 'deg2rad': return ir.binary(Op.SDIV, I32, ir.call(I32, r.hsp_fmul, [args[0], k32(205887)]), k32(180));
+      case 'rad2deg': return ir.call(I32, r.hsp_fdiv, [ir.binary(Op.MUL, I32, args[0], k32(180)), k32(205887)]);
+      case 'absf': {
+        const mask = ir.binary(Op.ASHR, I32, args[0], k32(31));
+        return ir.binary(Op.SUB, I32, ir.binary(Op.XOR, I32, args[0], mask), mask);
+      }
+      case 'limitf': return ir.call(I32, r.hsp_flimit, args);
+    }
+    return bad(`'${node.name}' does not give a real.`, node);
+  }
+
+  function assignReal(node, valueType) {
+    if (node.op === '=' && valueType !== 'dbl') bad(`Variable '${node.name}' would change from a real to an integer; that is not supported.`, node);
+    if (!'=+-*/\\'.includes(node.op)) bad(`Operator '${node.op}=' is not supported on reals.`, node);
+    const target = bindTarget(node.name, 'dbl', node.token).global;
+    let value = realOf(node.value);
+    if (node.op !== '=') value = realMath(node.op, ir.load(I32, target), value);
+    ir.store(value, target);
+  }
+
+  function assignRealElement(node, array, valueType) {
+    if (node.op === '=' && valueType !== 'dbl') bad('A ddim array holds reals; write 2.0 instead of 2 (HSP refuses this too).', node.value);
+    if (!'=+-*/\\'.includes(node.op)) bad(`Operator '${node.op}=' is not supported on reals.`, node);
+    let value = realOf(node.value);
+    const pointer = elementAddress(array, node.index ?? []);
+    if (node.op !== '=') value = realMath(node.op, loadElement(array, pointer), value);
+    storeElement(array, value, pointer);
+  }
+
   function assignElement(node) {
     const array = arrays.get(node.name);
     if (node.index) arrayOf({ name: node.name, args: node.index, token: node.token });
-    if (typeOf(node.value) !== 'int') bad('Arrays hold integers; string arrays are not supported yet.', node.value);
+    const valueType = typeOf(node.value);
+    if (valueType === 'str') bad('Arrays hold numbers; string arrays are not supported yet.', node.value);
     node.index?.forEach(arg => { if (typeOf(arg) !== 'int') bad('Array subscripts must be integers.', arg); });
+    if (array.real) return assignRealElement(node, array, valueType);
+    if (valueType === 'dbl') bad("This array holds integers; use ddim for reals (HSP refuses this too).", node.value);
     let value = expression(node.value);
     const pointer = elementAddress(array, node.index ?? []);
     if (node.op !== '=') {
@@ -929,8 +1046,8 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       const [all, flags, width, precision, type] = match;
       if (type === '%') { literal += '%'; i += all.length - 1; continue; }
       if (flags.includes('#')) throw new CompileError("strf: the '#' flag is not supported.", token);
-      if ('feEgGa'.includes(type)) throw new CompileError('strf: floating point is not supported yet.', token);
-      if (!'diuxXocs'.includes(type)) throw new CompileError(`strf: '%${type}' is not supported.`, token);
+      if ('eEgGa'.includes(type)) throw new CompileError("strf: '%" + type + "' is not supported (use %f).", token);
+      if (!'diuxXocsf'.includes(type)) throw new CompileError(`strf: '%${type}' is not supported.`, token);
       if (type === 's' && precision !== undefined) throw new CompileError("strf: a precision on '%s' is not supported.", token);
       if (literal) items.push({ literal });
       literal = '';
@@ -950,8 +1067,8 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     const specs = items.filter(item => item.type);
     if (specs.length !== args.length) bad(`strf: the format has ${specs.length} value(s) but ${args.length} were given.`, node);
     specs.forEach((spec, k) => {
-      const kind = typeOf(args[k]);
-      if (spec.type === 's' ? kind !== 'str' : kind !== 'int') bad(`strf: '%${spec.type}' needs ${spec.type === 's' ? 'a string' : 'an integer'}.`, args[k]);
+      const given = typeOf(args[k]);
+      if (spec.type === 's' ? given === 'int' : given === 'str') bad(`strf: '%${spec.type}' needs ${spec.type === 's' ? 'a string' : 'a number'}.`, args[k]);
       if (spec.width > 255) bad('strf: widths above 255 are not supported.', node);
     });
     return { items, args };
@@ -965,8 +1082,21 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       case 'strlen': want(node.args[0], 'str'); return 'int';
       case 'instr': want(node.args[0], 'str'); want(node.args[1], 'int'); want(node.args[2], 'str'); return 'int';
       case 'strmid': want(node.args[0], 'str'); want(node.args[1], 'int'); want(node.args[2], 'int'); return 'str';
-      case 'str': want(node.args[0], 'int'); return 'str';
+      case 'str': if (typeOf(node.args[0]) === 'str') bad("'str' needs a number here.", node.args[0]); return 'str';
       case 'int': typeOf(node.args[0]); return 'int';
+      case 'powf': case 'expf': case 'logf': return bad(`'${node.name}' is not supported yet (reals have sin, cos, tan, atan, sqrt, double, absf, limitf, deg2rad and rad2deg).`, node);
+      case 'atan':
+        if (node.args.length < 1 || node.args.length > 2) bad("'atan' takes one or two arguments.", node);
+        node.args.forEach(arg => { if (typeOf(arg) === 'str') bad("'atan' needs numbers.", arg); });
+        return 'dbl';
+      case 'double':
+        if (INT !== I32) bad('Real numbers need 32-bit ints (not #int16).', node);
+        if (typeOf(node.args[0]) === 'str') bad("double() of text is not supported yet.", node.args[0]);
+        return 'dbl';
+      case 'sin': case 'cos': case 'tan': case 'sqrt': case 'deg2rad': case 'rad2deg': case 'absf': case 'limitf':
+        if (INT !== I32) bad('Real numbers need 32-bit ints (not #int16).', node);
+        node.args.forEach(arg => { if (typeOf(arg) === 'str') bad(`'${node.name}' needs numbers.`, arg); });
+        return 'dbl';
       case 'strf': if (!node.args.length) bad("'strf' needs a format string.", node); formatOf(node); return 'str';
       default: peekTarget(node.args[0], node.name); want(node.args[1], 'int'); return 'int';
     }
@@ -991,7 +1121,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         return fromI16(at, true);
       }
       case 'int': {
-        if (typeOf(node.args[0]) === 'int') return expression(node.args[0]);
+        if (typeOf(node.args[0]) !== 'str') return expression(node.args[0]);
         const text = addressOf(node.args[0]);
         const value = ir.call(I32, strings().hsp_satoi, [text.pointer]);
         if (text.temporary) release();
@@ -1005,7 +1135,8 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   function appendCall(buffer, node, cap) {
     typeOf(node);
     if (node.name === 'str') {
-      ir.call(IRType.VOID, strings().hsp_sint, [buffer, wide(expression(node.args[0])), k16(cap)]);
+      if (typeOf(node.args[0]) === 'dbl') ir.call(IRType.VOID, reals().hsp_sfix, [buffer, realValue(node.args[0]), k16(6), k16(1), k16(0), k16(cap)]);
+      else ir.call(IRType.VOID, strings().hsp_sint, [buffer, wide(expression(node.args[0])), k16(cap)]);
     } else if (node.name === 'strmid') {
       const text = addressOf(node.args[0]);
       const start = toI16(expression(node.args[1]));
@@ -1040,6 +1171,18 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         const text = addressOf(arg);
         field(text.pointer, item);
         if (text.temporary) release();
+      } else if (item.type === 'f') {
+        const raw = realOf(arg);
+        const sign = item.plus ? 2 : item.space ? 3 : 1;
+        const zeroWidth = item.zero && !item.left ? item.width : 0;
+        const call = target => ir.call(IRType.VOID, reals().hsp_sfix, [target, raw, k16(item.precision ?? 6), k16(sign), k16(zeroWidth), k16(target === buffer ? cap : scratchCapacity)]);
+        if (!item.width) call(buffer);
+        else {
+          const holder = acquire();
+          call(holder);
+          field(holder, item);
+          release();
+        }
       } else if (item.type === 'c') {
         const holder = acquire();
         ir.call(IRType.VOID, strings().hsp_sputc, [holder, ir.convert(Op.TRUNC, I8, wide(expression(arg))), k16(scratchCapacity)]);
@@ -1074,6 +1217,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     if (array) return { base: array.global, bytes: array.bytes, eb: array.bits / 8 };
     const variable = variables.get(node.name);
     if (!variable) bad(`'${command}': '${node.name}' has not been given a value yet.`, node);
+    if (variable.type === 'dbl') bad(`'${command}' on reals is not supported.`, node);
     return variable.type === 'str'
       ? { base: variable.global, bytes: variable.capacity, eb: 1, text: true }
       : { base: variable.global, bytes: intBytes, eb: intBytes };

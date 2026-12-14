@@ -70,6 +70,7 @@ export function parse(text, options = {}) {
     const token = next();
     switch (token.type) {
       case 'int': return { type: 'int', value: token.value, token };
+      case 'real': return { type: 'real', value: token.value, token };
       case 'string': return { type: 'str', value: token.value, token };
       case 'ident': {
         if (functions.has(token.value) && isOp(peek(), '(')) {
@@ -311,7 +312,7 @@ export function parse(text, options = {}) {
         }
         return { type: 'seq', body: [{ type: 'assign', name, op: '=', value, token }, chain], token };
       }
-      case 'dim': case 'dim16': {
+      case 'dim': case 'dim16': case 'ddim': {
         next();
         const name = next();
         if (name.type !== 'ident') fail(`'${word}' needs an array name.`, name);
@@ -319,7 +320,7 @@ export function parse(text, options = {}) {
         while (isOp(peek(), ',')) { next(); sizes.push(parseExpression()); }
         if (!sizes.length) fail(`'${word}' needs at least one size.`, token);
         if (sizes.length > 4) fail("Arrays have at most 4 dimensions.", token);
-        return { type: 'dim', name: name.value, sizes, bits: word === 'dim16' ? 16 : 32, token };
+        return { type: 'dim', name: name.value, sizes, bits: word === 'dim16' ? 16 : 32, real: word === 'ddim', token };
       }
       case 'sdim': {
         next();

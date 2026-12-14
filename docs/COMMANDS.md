@@ -1,0 +1,42 @@
+# Supported commands
+
+Everything the CoCo HSP compiler accepts today. Anything else stops the build with a message naming it. Lines marked **(extension)** are CoCo additions that real HSP does not have.
+
+## Program flow
+`goto`, `gosub`, `return` (with a value: read it back as `stat`), `on n goto|gosub`, `stop`, `end`, labels `*name`
+`if` / `else` (one line or block), `repeat` / `loop` / `break` / `continue` (`cnt`), `foreach`
+`while` / `wend`, `do` / `until`, `for` / `next`, `_break`, `_continue`
+`switch` / `case` / `default` / `swbreak` / `swend`
+
+## Variables and arrays
+`dim`, `ddim` (reals), `dim16` **(extension: 16-bit elements)**, `sdim name,size` (text buffer, up to 2048)
+`= += -= *= /= \= &= |= ^= ++ --`
+Operators: `+ - * / \ & | ^ << >> = ! < <= > >=`
+Numbers: whole numbers (32-bit; 16-bit with `#int16` **extension**), reals `1.5` (16.16 fixed point), text `"abc"`, `$hex`, `%binary`, `'c'`
+
+## Text and numbers
+`mes` / `print`
+`strlen`, `instr`, `strmid`, `str`, `int`, `strf` (`%d %i %u %x %X %o %c %s %f %%`)
+`peek`, `wpeek`, `lpeek`, `poke`, `wpoke`, `lpoke`
+`abs`, `limit`, `rnd` (own generator, not HSP's), `randomize`
+Reals: `double`, `sqrt`, `sin`, `cos`, `tan`, `atan` (1 or 2 arguments), `deg2rad`, `rad2deg`, `absf`, `limitf`
+
+## Preprocessor
+`#define` (plain, command-style and `ctype`), `#undef`, `#const`, `#enum`, `#include`, `#addition`
+`#ifdef`, `#ifndef`, `#if`, `#else`, `#endif`, `#deffunc`, `#defcfunc`
+`#int16` **(extension)**
+
+## Timing and input
+`vsync`, `await`, `wait`
+`stick`, `getkey`, `cocojoy` **(extension)**
+
+## Graphics (CoCo 3 GIME, 16 colors)
+`screen`, `cls`, `color`, `palcolor`, `palrgb` **(extension)**, `pset`, `boxf`, `redraw`, `scroll`
+`sprload`, `sprput`, `tileload`, `tilerow`, `terrain`
+`objdef`, `objput`, `objerase`, `objsync`, `objclear`, `objdraw`
+
+## Sound
+`sfx` **(extension)**
+
+## Not supported yet (each stops the build with a clear message)
+`input`, `pos`, `font`, `line`, `circle`, `gcopy`, `bload`, `bsave`, `exist`, `powf`, `expf`, `logf`, string arrays, recursion in `#deffunc`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`
