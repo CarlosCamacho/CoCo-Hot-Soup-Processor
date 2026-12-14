@@ -1,0 +1,8 @@
+lives: 3
+SQ(1+2) = 9
+width: 12
+colors: 1 2 3
+LIVES is defined
+*** CoCo ***
+average: 15
+cube: 27

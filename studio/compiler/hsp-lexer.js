@@ -26,6 +26,7 @@ export function tokenize(text) {
   const source = text.replace(/\r\n?/g, '\n');
   const tokens = [];
   let i = 0, line = 1, lineStart = 0;
+  let directive = false;                           // inside a '#' line, where %1..%9 are macro parameters
 
   const begin = () => ({ line, column: i - lineStart + 1, offset: i });
   const emit = (type, value, start, extra = {}) => {
@@ -39,7 +40,7 @@ export function tokenize(text) {
     const c = source[i];
     const start = begin();
     if (c === ' ' || c === '\t') { i++; continue; }
-    if (c === '\n') { i++; emit('nl', '\n', start); line++; lineStart = i; continue; }
+    if (c === '\n') { i++; emit('nl', '\n', start); line++; lineStart = i; directive = false; continue; }
     if (c === '\\') {                                // line continuation: backslash then end of line
       let j = i + 1;
       while (source[j] === ' ' || source[j] === '\t') j++;
@@ -93,6 +94,13 @@ export function tokenize(text) {
       emit('int', value, start);
       continue;
     }
+    if (directive && c === '%' && /[1-9tipos]/.test(source[i + 1] ?? '') && !isDigit(source[i + 2] ?? '')) {
+      // macro parameter %1..%9, or a tag (%t %i %o %p %s: not supported, reported by the preprocessor)
+      const d = source[i + 1];
+      i += 2;
+      emit(isDigit(d) ? 'param' : 'tag', isDigit(d) ? Number(d) : d, start);
+      continue;
+    }
     if (isDigit(c) || c === '$' || (c === '%' && /[01]/.test(source[i + 1] ?? ''))) {
       let value;
       if (c === '$' || (c === '0' && (source[i + 1] === 'x' || source[i + 1] === 'X'))) {
@@ -127,7 +135,7 @@ export function tokenize(text) {
       emit('ident', word.toLowerCase(), start, { text: word });
       continue;
     }
-    if (c === '#') throw new CompileError('Preprocessor commands are not supported yet.', start);
+    if (c === '#') { i++; directive = true; emit('hash', '#', start); continue; }
     const pair = source.slice(i, i + 2);
     if (twoChar.has(pair)) { i += 2; emit('op', pair, start); continue; }
     if (c === ':') { i++; emit('colon', ':', start); continue; }

@@ -1,0 +1,31 @@
+5
+N stays inside a string
+pp
+hello
+9
+9
+11
+3
+4
+1 7
+1 2
+loop0
+loop1
+7
+14
+-3
+18
+18
+10
+twice
+twice
+40
+42
+201
+N undefined
+ZZZ undefined
+nested ok
+if1
+else of if0
+K is 7
+18

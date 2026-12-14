@@ -3,6 +3,7 @@
 // In real HSP while, for, do and switch are macros from hspdef.as; here they are built in with the same behavior
 // (tutorial 20). Everything else is recognized and rejected with a named diagnostic.
 import { CompileError, tokenize } from './hsp-lexer.js';
+import { preprocess } from './hsp-preproc.js';
 
 const assignOps = new Set(['=', '+=', '-=', '*=', '/=', '\\=', '&=', '|=', '^=', '++', '--']);
 // Binary operators, lowest to highest. Verified against the real OpenHSP runtime:
@@ -18,8 +19,9 @@ const levels = [
 const canonical = { '=': '==', '!': '!=' };
 const maxDepth = 64;
 
-export function parse(text) {
-  const tokens = tokenize(text);
+export function parse(text, options = {}) {
+  const tokens = preprocess(tokenize(text), options);
+  const functions = tokens.functions;
   let pos = 0;
   let depth = 0;
   let onCount = 0;
@@ -70,6 +72,21 @@ export function parse(text) {
       case 'int': return { type: 'int', value: token.value, token };
       case 'string': return { type: 'str', value: token.value, token };
       case 'ident': {
+        if (functions.has(token.value) && isOp(peek(), '(')) {
+          next();
+          const args = [];
+          if (isOp(peek(), ')')) next();
+          else {
+            for (;;) {
+              args.push(parseExpression());
+              if (isOp(peek(), ',')) { next(); continue; }
+              if (!isOp(peek(), ')')) fail(`Expected ')' but found ${describe(peek())}.`);
+              next();
+              break;
+            }
+          }
+          return { type: 'call', name: token.value, args, token };
+        }
         if (isOp(peek(), '(')) return { type: 'index', name: token.value, args: parseIndex(), token };
         if (token.value === 'cnt') return { type: 'cnt', token };
         return { type: 'var', name: token.value, token };
@@ -350,5 +367,5 @@ export function parse(text) {
 
   const body = parseList(() => false);
   if (peek().type !== 'eof') fail(`Unexpected ${describe(peek())}.`);
-  return { type: 'program', body };
+  return { type: 'program', body, functions };
 }

@@ -1,0 +1,43 @@
+; #deffunc / #defcfunc: subroutines with parameters and locals; a function may be called before its definition.
+mes "start"
+greet "world"
+add 3,4
+mes stat
+mes twice(5)+twice(6)
+mes add3(1,2,3)
+mes add3(twice(1),2)
+x=7
+mes twice(x)*2
+repeat twice(1)
+  mes "r"+cnt
+loop
+hello
+mes stat
+mes cube(3)
+mes poly(2,5)
+mes "end"
+end
+
+#deffunc greet str name
+mes "hello "+name
+return
+
+#deffunc add int a,int b
+return a+b
+
+#deffunc hello local t
+t=9
+mes "hello"+t
+return
+
+#defcfunc twice int v
+return v*2
+
+#defcfunc add3 int a,int b,int c
+return a+b+c
+
+#defcfunc cube int n
+return n*n*n
+
+#defcfunc poly int p, int q
+return p*p*q-q*p+3

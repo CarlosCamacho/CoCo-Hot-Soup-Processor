@@ -1,0 +1,40 @@
+; Tutorial 21: macros, constants and your own functions.
+;
+;   #define NAME text         replace NAME by text everywhere it appears (not inside "strings")
+;   #define ctype SQ(%1) ((%1)*(%1))   a macro with parameters that you use like a function: SQ(3)
+;   #define SHOW(%1) mes %1             without ctype it is used like a command: SHOW "hi"
+;   #const NAME 3+4       a constant number, worked out when it is defined (here 7)
+;   #enum NAME = 5        constants that count up: the next #enum is 6
+;   #ifdef / #ifndef / #if / #else / #endif    leave parts of the program out when the program is built
+;   #deffunc name int a   your own command:    name 3
+;   #defcfunc name int a  your own function:   x = name(3)   ('return value' is what it gives back)
+; A function may be defined after the line that uses it, but the lines after a #deffunc belong to that function,
+; so put the main program first and finish it with end.
+#define LIVES 3
+#define ctype SQ(%1) ((%1)*(%1))
+#define SHOW(%1) mes %1
+#const WIDE 6*2
+#enum RED = 1
+#enum GREEN
+#enum BLUE
+SHOW "lives: "+LIVES
+SHOW "SQ(1+2) = "+SQ(1+2)
+SHOW "width: "+WIDE
+SHOW "colors: "+RED+" "+GREEN+" "+BLUE
+#ifdef LIVES
+SHOW "LIVES is defined"
+#endif
+banner "CoCo"
+SHOW "average: "+average(10,20)
+SHOW "cube: "+cube(3)
+end
+
+#deffunc banner str text
+mes "*** "+text+" ***"
+return
+
+#defcfunc average int a,int b
+return (a+b)/2
+
+#defcfunc cube int x
+return x*x*x

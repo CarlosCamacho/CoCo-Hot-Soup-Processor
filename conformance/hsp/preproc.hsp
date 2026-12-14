@@ -1,0 +1,73 @@
+; The preprocessor: #define (object and parameter macros, ctype), #const, #enum, #undef, #include, #ifdef/#ifndef/#if/#else/#endif.
+#include "preproc_inc.as"
+#define N 5
+#define NAME "pp"
+#define GREET "hello"
+#define ctype SQ(%1) ((%1)*(%1))
+#define ctype ADD(%1,%2=10) (%1+%2)
+#define SHOW(%1,%2=7) mes ""+%1+" "+%2
+#define LOOPN(%1) repeat %1
+#define EMPTYM
+#define CHAIN N+N
+#define TWICE(%1) %1 : %1
+#const K 3+4
+#const M K*2
+#const NEG -3
+#const SHIFT 1<<4|2
+#enum E0 = 5
+#enum E1
+#enum E2
+mes N
+mes "N stays inside a string"
+mes NAME
+mes GREET
+mes SQ(3)
+mes SQ(1+2)
+mes ADD(1)
+mes ADD(1,2)
+mes SQ(ADD(1,1))
+SHOW 1
+SHOW 1,2
+LOOPN 2
+  mes "loop"+cnt
+loop
+mes K
+mes M
+mes NEG
+mes SHIFT
+mes E0+E1+E2
+EMPTYM mes CHAIN
+TWICE mes "twice"
+mes INC_VALUE
+mes INC_CONST
+mes INC_A+INC_B
+#undef N
+#ifdef N
+mes "N defined"
+#else
+mes "N undefined"
+#endif
+#ifndef ZZZ
+mes "ZZZ undefined"
+#endif
+#ifdef K
+#ifndef M
+mes "bad"
+#else
+mes "nested ok"
+#endif
+#endif
+#if 1
+mes "if1"
+#endif
+#if 0
+mes "if0"
+#else
+mes "else of if0"
+#endif
+#if K=7
+mes "K is 7"
+#endif
+#define N 9
+mes N*2
+stop

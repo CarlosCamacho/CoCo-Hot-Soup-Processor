@@ -56,10 +56,13 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   // 'cnt' is dynamic in HSP: a subroutine sees the innermost loop of its caller.
   // That is not modeled yet, so 'cnt' is refused where a subroutine is being lowered.
   const subroutines = new Set();
+  const functions = program.functions ?? new Map();   // #defcfunc functions: called as name(args) inside expressions
+  let callCount = 0;
   const scan = value => {
     if (Array.isArray(value)) value.forEach(scan);
     else if (value && typeof value === 'object') {
       if (value.type === 'gosub') subroutines.add(value.label.name);
+      if (value.type === 'call') subroutines.add(functions.get(value.name).label);
       for (const [key, child] of Object.entries(value)) if (key !== 'token') scan(child);
     }
   };
@@ -224,6 +227,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         node.args.forEach(arg => { if (typeOf(arg) !== 'int') bad('Array subscripts must be integers.', arg); });
         return 'int';
       }
+      case 'call': return bad(`A call to '${node.name}(...)' cannot be used here (loop conditions and case values are tested again and again); assign the result to a variable first.`, node);
       case 'unary': return typeOf(node.value) === 'str' ? bad('Strings cannot be negated.', node) : 'int';
       case 'binary': {
         const left = typeOf(node.left);
@@ -424,7 +428,48 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     nesting--;
   }
 
+  // A #defcfunc call inside an expression is done BEFORE the statement that uses it: its arguments go into the function's
+  // parameter variables, the body is run by gosub, and the result (stat) is copied to a temporary variable that takes the
+  // call's place. (A gosub in the middle of an expression would lose the values computed so far.) Calls in a loop condition
+  // or a case value would run once instead of every time, so those are refused.
+  const containsCall = value => {
+    if (Array.isArray(value)) return value.some(containsCall);
+    if (!value || typeof value !== 'object') return false;
+    if (value.type === 'call') return true;
+    return Object.entries(value).some(([key, child]) => key !== 'token' && containsCall(child));
+  };
+  const statementLists = new Set(['body', 'then', 'else']);
+  function hoistCalls(node, skip = []) {
+    const visit = value => {
+      if (Array.isArray(value)) { value.forEach(visit); return; }
+      if (!value || typeof value !== 'object') return;
+      for (const [key, child] of Object.entries(value)) {
+        if (key === 'token' || (value === node && (statementLists.has(key) || skip.includes(key)))) continue;
+        visit(child);
+      }
+      if (value.type !== 'call') return;
+      const fn = functions.get(value.name);
+      if (value.args.length > fn.params.length) bad(`'${value.name}' takes ${fn.params.length} argument(s).`, value);
+      fn.params.forEach((param, k) => {
+        const given = value.args[k] ?? (param.str ? { type: 'str', value: '', token: value.token } : { type: 'int', value: 0, token: value.token });
+        statementOf({ type: 'assign', name: param.mangled, op: '=', value: given, token: value.token });
+      });
+      statementOf({ type: 'gosub', label: { name: fn.label, token: value.token }, token: value.token });
+      const temp = `__call${callCount++}`;
+      statementOf({ type: 'assign', name: temp, op: '=', value: { type: 'var', name: 'stat', token: value.token }, token: value.token });
+      for (const key of Object.keys(value)) delete value[key];
+      Object.assign(value, { type: 'var', name: temp, token: node.token });
+    };
+    visit(node);
+  }
+
   function statementOf(node) {
+    if (functions.size) {
+      const repeated = { while: ['cond'], dountil: ['cond'], for: ['end', 'step'] }[node.type];
+      if (repeated) for (const key of repeated) if (containsCall(node[key])) typeOf({ type: 'call', name: 'a function', token: node.token });
+      if (node.type === 'switch') for (const item of node.body) if (item.type === 'case' && containsCall(item.value)) typeOf({ type: 'call', name: 'a function', token: item.token });
+      hoistCalls(node, repeated ?? []);
+    }
     switch (node.type) {
       case 'mes': {
         let pending = '';

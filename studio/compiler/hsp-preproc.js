@@ -1,0 +1,392 @@
+// HSP preprocessor, working on tokens between the lexer and the parser (so strings and comments are never touched
+// and every token keeps the line and column where it was written).
+//   #define [global] [ctype] NAME [(%1[=default],...)] body    object macros and macros with parameters
+//   #undef NAME
+//   #const [global] [int] NAME expr    a constant, evaluated when it is defined (checked against real OpenHSP)
+//   #enum NAME [= expr]                    consecutive constants
+//   #include "file"                        (also #addition)
+//   #ifdef / #ifndef / #if expr / #else / #endif
+// A macro without 'ctype' is used like a command: its arguments are the rest of the statement (SHOW 1,2).
+// A 'ctype' macro is used like a function: SQ(3). Parameters %1..%9 are replaced by the argument tokens as text.
+//   #deffunc name [int|str|local] p, ...   a subroutine with parameters, called like a command: name 1,2
+//   #defcfunc name [int|str|local] p, ...  the same, called in an expression: name(1,2); 'return value' hands the result back
+// A function is compiled as a gosub subroutine: its parameters and locals become variables of their own (renamed
+// __name_p), the call assigns them and does the gosub, and a result comes back in stat. Because they are static, a
+// function must not call itself (recursion would overwrite its own parameters). The body runs from the #deffunc line to
+// the next #deffunc or #defcfunc (or the end of the program), so put the main program first and end it with 'end'.
+// Not supported yet, with a named diagnostic: the %t tag macros of hspdef.as, var/array parameters and #module.
+import { CompileError, tokenize } from './hsp-lexer.js';
+
+const ignored = new Set(['pack', 'epack', 'packopt', 'cmpopt', 'runtime', 'bootopt', 'regcmd', 'cmd', 'usecom', 'ahtmodel', 'ahtman', 'aht', 'version', 'pragma']);
+const unsupported = {
+  uselib: 'DLL imports are not supported (there are no DLLs on a CoCo).', func: 'DLL imports are not supported.', cfunc: 'DLL imports are not supported.',
+  comfunc: 'COM is not supported.', module: '#module is not supported yet.', global: '#global is not supported yet.',
+  modfunc: '#modfunc is not supported yet.', modcfunc: '#modcfunc is not supported yet.', modinit: '#modinit is not supported yet.', modterm: '#modterm is not supported yet.',
+};
+const maxDepth = 32, maxOutput = 20000;
+
+const isIdentTok = t => t.type === 'ident';
+const isOpTok = (t, v) => t.type === 'op' && t.value === v;
+
+export function preprocess(tokens, { readFile = null } = {}) {
+  const macros = new Map();
+  const out = [];
+  const stack = [];       // open #if blocks: { active, parent, taken }
+  const cfunctions = new Map();   // #defcfunc name -> { label, params: [{ mangled, str }] }, handed to the parser
+  let renames = null;     // inside a #deffunc body: parameter and local names -> their own variable names
+  const fail = (message, token) => { throw new CompileError(message, token); };
+
+  const push = token => {
+    out.push(token);
+    if (out.length > maxOutput) fail('Macro expansion made the program too large.', token);
+  };
+  const active = () => stack.length === 0 || stack.at(-1).active;
+
+  // Copies a macro body to a call site: every token gets a position near the call, with the body's own spacing, so errors
+  // point at the place the macro was used and adjacent tokens (the '*' and name of a label) stay adjacent.
+  const place = (body, site) => {
+    if (!body.length) return [];
+    const base = body[0].offset;
+    return body.map(t => ({ ...t, line: site.line, column: site.column + (t.offset - base), offset: site.offset + (t.offset - base), end: site.offset + (t.end - base) }));
+  };
+
+  // Splits tokens (starting just after an opening parenthesis or at the start of a statement's arguments) into arguments
+  // at top-level commas. Returns the arguments and the index after the last token used.
+  function takeArgs(list, from, closing) {
+    const args = [[]];
+    let depth = 0, i = from;
+    for (; i < list.length; i++) {
+      const t = list[i];
+      if (t.type === 'nl' || t.type === 'eof') { if (closing) fail("Missing ')' in a macro call.", t); break; }
+      if (!closing && t.type === 'colon' && depth === 0) break;
+      if (!closing && isOpTok(t, '}') && depth === 0) break;
+      if (isOpTok(t, '(')) depth++;
+      if (isOpTok(t, ')')) {
+        if (depth === 0 && closing) { i++; return { args, next: i }; }
+        depth--;
+      }
+      if (isOpTok(t, ',') && depth === 0) { args.push([]); continue; }
+      args.at(-1).push(t);
+    }
+    if (closing) fail("Missing ')' in a macro call.", list[Math.min(from, list.length - 1)]);
+    return { args, next: i };
+  }
+
+  function substitute(macro, args, site, name) {
+    const values = macro.params.map((param, k) => {
+      const given = args[k] ?? [];
+      return given.length ? given : (param.default ? place(param.default, site) : []);
+    });
+    const body = [];
+    for (const t of place(macro.body, site)) {
+      if (t.type !== 'param') { body.push(t); continue; }
+      if (t.value > macro.params.length) fail(`Macro '${name}' uses %${t.value} but has ${macro.params.length} parameter(s).`, site);
+      body.push(...values[t.value - 1]);
+    }
+    return body;
+  }
+
+  // Expands macros in a token list. 'guard' holds the macros being expanded, so a macro never expands inside itself.
+  function expand(list, guard = new Set()) {
+    const result = [];
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      const macro = isIdentTok(t) && !guard.has(t.value) ? macros.get(t.value) : null;
+      if (!macro) { result.push(t); continue; }
+      let produced;
+      if (!macro.params) {
+        produced = place(macro.body, t);
+      } else if (macro.ctype) {
+        if (!isOpTok(list[i + 1] ?? {}, '(')) { result.push(t); continue; }
+        const { args, next } = takeArgs(list, i + 2, true);
+        produced = substitute(macro, args, t, t.value);
+        i = next - 1;
+      } else {
+        const { args, next } = takeArgs(list, i + 1, false);
+        produced = substitute(macro, args.length === 1 && args[0].length === 0 ? [] : args, t, t.value);
+        i = next - 1;
+      }
+      result.push(...expand(produced, new Set([...guard, t.value])));
+    }
+    return result;
+  }
+
+  // ---- constant expressions (#const, #enum, #if) ----
+  function evaluate(list, where) {
+    let k = 0;
+    const peek = () => list[k] ?? { type: 'eof', value: '' };
+    const levels = [['&', '|', '^'], ['==', '=', '!=', '!', '<', '>', '<=', '>='], ['<<', '>>'], ['+', '-'], ['*', '/', '\\']];
+    const apply = (op, a, b, token) => {
+      switch (op) {
+        case '&': return a & b; case '|': return a | b; case '^': return a ^ b;
+        case '==': case '=': return +(a === b); case '!=': case '!': return +(a !== b);
+        case '<': return +(a < b); case '>': return +(a > b); case '<=': return +(a <= b); case '>=': return +(a >= b);
+        case '<<': return a << b; case '>>': return a >> b;
+        case '+': return (a + b) | 0; case '-': return (a - b) | 0; case '*': return Math.imul(a, b);
+        case '/': case '\\':
+          if (b === 0) fail('Division by zero in a constant expression.', token);
+          return op === '/' ? (a / b) | 0 : a % b;
+      }
+      return fail(`Bad operator '${op}'.`, token);
+    };
+    function binary(level) {
+      if (level === levels.length) return unary();
+      let left = binary(level + 1);
+      while (peek().type === 'op' && levels[level].includes(peek().value)) {
+        const op = list[k++];
+        left = apply(op.value, left, binary(level + 1), op);
+      }
+      return left;
+    }
+    function unary() {
+      const t = list[k++] ?? where;
+      if (isOpTok(t, '-')) return -unary() | 0;
+      if (isOpTok(t, '+')) return unary();
+      if (t.type === 'int') return t.value;
+      if (isOpTok(t, '(')) {
+        const v = binary(0);
+        if (!isOpTok(peek(), ')')) fail("Expected ')' in a constant expression.", peek().type === 'eof' ? where : peek());
+        k++;
+        return v;
+      }
+      if (t.type === 'ident') return fail(`'${t.text ?? t.value}' is not a constant (only numbers and #const names are allowed here).`, t);
+      return fail('Expected a constant expression.', t.type ? t : where);
+    }
+    if (!list.length) fail('Expected a constant expression.', where);
+    const value = binary(0);
+    if (k < list.length) fail(`Unexpected '${list[k].text ?? list[k].value}' in a constant expression.`, list[k]);
+    return value;
+  }
+
+  function intToken(value, site) {
+    return { type: 'int', value, line: site.line, column: site.column, offset: site.offset, end: site.end };
+  }
+
+  // ---- directives ----
+  function define(line, hash) {
+    let k = 1;                                          // line[0] is the directive name
+    const skipWord = w => { if (line[k] && isIdentTok(line[k]) && line[k].value === w) { k++; return true; } return false; };
+    skipWord('global');
+    const ctype = skipWord('ctype');
+    const name = line[k++];
+    if (!name || !isIdentTok(name)) fail('#define needs a name.', hash);
+    let params = null;
+    if (line[k] && isOpTok(line[k], '(') && line[k].offset === name.end) {
+      k++;
+      params = [];
+      for (;;) {
+        const p = line[k++];
+        if (p && isOpTok(p, ')') && params.length === 0) break;
+        if (!p || p.type !== 'param') fail('#define parameters are written %1, %2, ... (with an optional =default).', p ?? name);
+        if (p.value !== params.length + 1) fail('#define parameters must be %1, %2, ... in order.', p);
+        let def = null;
+        if (line[k] && isOpTok(line[k], '=')) {
+          k++;
+          def = [];
+          while (line[k] && !isOpTok(line[k], ',') && !isOpTok(line[k], ')')) def.push(line[k++]);
+        }
+        params.push({ default: def });
+        const sep = line[k++];
+        if (sep && isOpTok(sep, ')')) break;
+        if (!sep || !isOpTok(sep, ',')) fail("Expected ',' or ')' in the #define parameter list.", sep ?? name);
+      }
+    }
+    const body = line.slice(k);
+    for (const t of body) if (t.type === 'tag') fail(`The macro tag %${t.value} is not supported yet.`, t);
+    macros.set(name.value, { body, params, ctype: ctype && params !== null });
+  }
+
+  function constant(line, hash, counter) {
+    let k = 1;
+    const skip = w => { if (line[k] && isIdentTok(line[k]) && line[k].value === w) { k++; return true; } return false; };
+    skip('global');
+    if (skip('double')) fail('Real constants are not supported yet.', hash);
+    skip('int');
+    const name = line[k++];
+    if (!name || !isIdentTok(name)) fail('#const needs a name.', hash);
+    const expr = expand(line.slice(k));
+    if (expr.some(t => t.type === 'string')) fail('A #const holds a number; use #define for text.', name);
+    macros.set(name.value, { body: [intToken(evaluate(expr, name), name)], params: null, ctype: false });
+  }
+
+  let enumNext = 0;
+  function enumeration(line, hash) {
+    let k = 1;
+    if (line[k] && isIdentTok(line[k]) && line[k].value === 'global') k++;
+    const name = line[k++];
+    if (!name || !isIdentTok(name)) fail('#enum needs a name.', hash);
+    let value = enumNext;
+    if (line[k] && isOpTok(line[k], '=')) value = evaluate(expand(line.slice(k + 1)), name);
+    else if (k < line.length) fail("Expected '=' after the #enum name.", line[k]);
+    enumNext = value + 1;
+    macros.set(name.value, { body: [intToken(value, name)], params: null, ctype: false });
+  }
+
+  // A function may be called before the line that defines it (as in HSP), so every #deffunc / #defcfunc is declared in a first
+  // pass over the tokens; the body itself is entered when the directive is reached.
+  const declared = new Map();
+  function declare(line, hash, isC) {
+    const kind = isC ? '#defcfunc' : '#deffunc';
+    const nameToken = line[1];
+    if (!nameToken || !isIdentTok(nameToken)) fail(`${kind} needs a function name.`, hash);
+    const name = nameToken.value;
+    if (declared.has(name)) fail(`'${nameToken.text}' is defined twice.`, nameToken);
+    const label = `__f_${name}`;
+    const params = [];
+    const names = new Map();
+    for (let k = 2; k < line.length;) {
+      const type = line[k];
+      if (!isIdentTok(type)) fail(`${kind} parameters are written like: int a, str b, local t.`, type);
+      if (!['int', 'str', 'local'].includes(type.value)) fail(`Parameter type '${type.text}' is not supported yet (int, str and local are).`, type);
+      const pname = line[k + 1];
+      if (!pname || !isIdentTok(pname)) fail(`${kind} needs a name after '${type.text}'.`, type);
+      const mangled = `__${name}_${pname.value}`;
+      names.set(pname.value, mangled);
+      if (type.value !== 'local') params.push({ mangled, str: type.value === 'str' });
+      k += 2;
+      if (k < line.length) {
+        if (!isOpTok(line[k], ',')) fail(`Expected ',' between ${kind} parameters.`, line[k]);
+        k++;
+      }
+    }
+    const info = { name, label, names, params };
+    declared.set(name, info);
+    if (isC) { cfunctions.set(name, { label, params }); return info; }
+    // The command form: assign the arguments to the parameters, then gosub the body.
+    let at = 0;
+    const tok = (type, value, extra = {}) => { const t = { type, value, line: 0, column: 0, offset: at, end: at + 1, ...extra }; at += 2; return t; };
+    const body = [];
+    params.forEach((p, k) => {
+      body.push(tok('ident', p.mangled, { text: p.mangled }), tok('op', '='), tok('param', k + 1), tok('colon', ':'));
+    });
+    body.push(tok('ident', 'gosub', { text: 'gosub' }));
+    const star = tok('op', '*'); star.end = star.offset + 1;
+    const lab = tok('ident', label, { text: label }); lab.offset = star.end;
+    body.push(star, lab);
+    macros.set(name, { body, params: params.map(p => ({ default: [{ type: p.str ? 'string' : 'int', value: p.str ? '' : 0, line: 0, column: 0, offset: 0, end: 1 }] })), ctype: false });
+    return info;
+  }
+
+  function prescan(list) {
+    let atStart = true;
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      if (t.type === 'nl') { atStart = true; continue; }
+      if (atStart && t.type === 'hash' && list[i + 1] && isIdentTok(list[i + 1]) && (list[i + 1].value === 'deffunc' || list[i + 1].value === 'defcfunc')) {
+        let end = i + 1;
+        while (end < list.length && list[end].type !== 'nl' && list[end].type !== 'eof') end++;
+        declare(list.slice(i + 1, end), t, list[i + 1].value === 'defcfunc');
+      }
+      atStart = false;
+    }
+  }
+
+  function definition(line, hash, isC) {
+    const nameToken = line[1];
+    const info = (nameToken && isIdentTok(nameToken) && declared.get(nameToken.value)) || declare(line, hash, isC);
+    renames = info.names;
+    // The body starts with its label. (The label is written to the output here; the newline after the directive follows.)
+    push({ type: 'op', value: '*', line: hash.line, column: hash.column, offset: hash.offset, end: hash.offset + 1 });
+    push({ type: 'ident', value: info.label, text: info.label, line: hash.line, column: hash.column + 1, offset: hash.offset + 1, end: hash.offset + 1 + info.label.length });
+  }
+
+  function run(list, depth, files) {
+    let atLineStart = true;
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      if (t.type === 'hash' && atLineStart) {
+        let end = i + 1;
+        while (end < list.length && list[end].type !== 'nl' && list[end].type !== 'eof') end++;
+        const line = list.slice(i + 1, end);
+        i = end - 1;
+        directive(line, t, depth, files);
+        continue;
+      }
+      if (t.type === 'hash') fail("'#' must be the first thing on a line.", t);
+      if (t.type === 'nl') { atLineStart = true; push(t); continue; }
+      if (t.type === 'eof') { push(t); continue; }
+      atLineStart = false;
+      if (!active()) continue;
+      // Expand just this statement's worth of tokens, so a command macro sees the rest of its own line.
+      let end = i;
+      while (end < list.length && list[end].type !== 'nl' && list[end].type !== 'eof') end++;
+      let statement = list.slice(i, end);
+      if (renames) {
+        // A name after '*' that starts a statement or follows goto, gosub, a comma or a colon is a label, not a parameter
+        // (x*x is a multiplication).
+        const isLabelName = at => at > 0 && isOpTok(statement[at - 1], '*') && statement[at - 1].end === statement[at].offset
+          && (at === 1 || statement[at - 2].type === 'colon' || isOpTok(statement[at - 2], ',') || (isIdentTok(statement[at - 2]) && (statement[at - 2].value === 'goto' || statement[at - 2].value === 'gosub')));
+        statement = statement.map((x, at) => (isIdentTok(x) && renames.has(x.value) && !isLabelName(at)
+          ? { ...x, value: renames.get(x.value), text: renames.get(x.value) } : x));
+      }
+      const stray = statement.find(x => x.type === 'hash');
+      if (stray) fail("'#' must be the first thing on a line.", stray);
+      for (const e of expand(statement)) push(e);
+      i = end - 1;
+    }
+  }
+
+  function directive(line, hash, depth, files) {
+    const nameToken = line[0];
+    if (!nameToken || !isIdentTok(nameToken)) fail('Expected a directive name after #.', nameToken ?? hash);
+    const name = nameToken.value;
+    // conditionals are tracked even inside a skipped block
+    if (name === 'ifdef' || name === 'ifndef' || name === 'if') {
+      const parent = active();
+      let cond = false;
+      if (parent) {
+        if (name === 'if') cond = evaluate(expand(line.slice(1)), nameToken) !== 0;
+        else {
+          if (!line[1] || !isIdentTok(line[1])) fail(`#${name} needs a name.`, nameToken);
+          cond = macros.has(line[1].value) === (name === 'ifdef');
+        }
+      }
+      stack.push({ active: parent && cond, parent, taken: cond });
+      return;
+    }
+    if (name === 'else') {
+      const top = stack.at(-1);
+      if (!top) fail('#else without #if.', nameToken);
+      top.active = top.parent && !top.taken;
+      top.taken = true;
+      return;
+    }
+    if (name === 'endif') {
+      if (!stack.pop()) fail('#endif without #if.', nameToken);
+      return;
+    }
+    if (!active()) return;
+    if (name === 'define') return define(line, hash);
+    if (name === 'undef') {
+      if (!line[1] || !isIdentTok(line[1])) fail('#undef needs a name.', nameToken);
+      macros.delete(line[1].value);
+      return;
+    }
+    if (name === 'const') return constant(line, hash);
+    if (name === 'enum') return enumeration(line, hash);
+    if (name === 'include' || name === 'addition') {
+      const file = line[1];
+      if (!file || file.type !== 'string') fail(`#${name} needs a file name in quotes.`, nameToken);
+      if (depth >= 16) fail('#include is nested too deeply.', file);
+      if (files.includes(file.value)) fail(`#include "${file.value}" includes itself.`, file);
+      if (!readFile) fail(`#include needs a way to read files (build through tools/hsp.js).`, file);
+      let text;
+      try { text = readFile(file.value); } catch (error) { fail(`Cannot read '${file.value}': ${error.message}`, file); }
+      const inner = tokenize(String(text));
+      inner.pop();                                        // the included file's end marker
+      prescan(inner);
+      run(inner, depth + 1, [...files, file.value]);
+      return;
+    }
+    if (ignored.has(name)) return;
+    if (Object.hasOwn(unsupported, name)) fail(unsupported[name], nameToken);
+    if (name === 'deffunc' || name === 'defcfunc') return definition(line, hash, name === 'defcfunc');
+    fail(`Unknown preprocessor command '#${nameToken.text ?? name}'.`, nameToken);
+  }
+
+  prescan(tokens);
+  run(tokens, 0, []);
+  if (stack.length) fail('#if without #endif.', tokens.at(-1));
+  out.functions = cfunctions;
+  return out;
+}

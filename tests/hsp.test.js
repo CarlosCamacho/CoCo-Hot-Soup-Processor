@@ -11,10 +11,10 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
-    const r = buildHsp(read(`../conformance/hsp/${name}.hsp`));
+    const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
     assert.ok(r.ok, JSON.stringify(r.diagnostics));
     const out = runImage(emu, r.linked);
     assert.equal(norm(out.text), norm(read(`../conformance/golden/${name}.txt`)));
@@ -122,6 +122,33 @@ test('unsupported string and gosub uses are diagnosed', () => {
   rejected('foreach q\nloop\n', /needs an array made with dim/);
   rejected('on 1 goto\n', /Expected a label/);
   rejected('on 1 mes\n', /'goto' or 'gosub'/);
+  rejected('#frobnicate\n', /Unknown preprocessor command/);
+  rejected('#deffunc f var x\n', /Parameter type 'var' is not supported/);
+  rejected('#deffunc f x\n', /not supported yet \(int, str and local/);
+  rejected('#deffunc\n', /needs a function name/);
+  rejected('#deffunc f int a\n#deffunc f int b\n', /defined twice/);
+  rejected('#uselib "user32"\n', /DLL imports/);
+  rejected('#module\n', /#module is not supported yet/);
+  rejected('#defcfunc f int a\nreturn a\n#global\n', /#global is not supported yet/);
+  rejected('mes f(1,2)\nstop\n#defcfunc f int a\nreturn a\n', /takes 1 argument/);
+  rejected('while f(1)\nwend\nstop\n#defcfunc f int a\nreturn a\n', /cannot be used here/);
+  rejected('i=0\nfor i,0,f(3)\nnext\nstop\n#defcfunc f int a\nreturn a\n', /cannot be used here/);
+  rejected('switch 1\ncase f(1)\nswend\nstop\n#defcfunc f int a\nreturn a\n', /cannot be used here/);
+  rejected('#if 1\nmes 1\n', /without #endif/);
+  rejected('#endif\n', /#endif without #if/);
+  rejected('#else\n', /#else without #if/);
+  rejected('#define\n', /needs a name/);
+  rejected('#define F(%1,%3) %1\n', /in order/);
+  rejected('#define F(%1) %t%1\n', /tag %t is not supported/);
+  rejected('#const X y+1\n', /'y' is not a constant/);
+  rejected('#const X 1/0\n', /Division by zero/);
+  rejected('#const X "s"\n', /holds a number/);
+  rejected('#const double X 1\n', /Real constants/);
+  rejected('#enum\n', /needs a name/);
+  rejected('#include "nothing.as"\n', /Cannot read|needs a way/);
+  rejected('#define ctype SQ(%1) ((%1)*(%1))\nmes SQ(2\n', /Missing '\)'/);
+  rejected('#define ONE(%1) %2\nONE 1\n', /uses %2/);
+  rejected('mes 1 #define X 1\n', /must be the first thing on a line/);
   rejected('gosub *nowhere\n', /not defined/);
   rejected('dim a,n\n', /constants/);
   rejected('dim a,0\n', /constants/);
