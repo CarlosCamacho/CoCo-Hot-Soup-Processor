@@ -1,0 +1,32 @@
+; Strings: lengths, searching, slicing, converting, formatting and raw bytes.
+sdim msg,100
+msg="HSP on the CoCo 3"
+mes msg
+mes "length: "+strlen(msg)
+
+; instr(text, start, find) counts from start and gives -1 when nothing is found.
+mes "'CoCo' is at "+instr(msg,0,"CoCo")
+mes "'o' after 5: "+instr(msg,5,"o")
+mes "'zzz': "+instr(msg,0,"zzz")
+
+; strmid(text, start, length); a negative start takes the end of the text.
+mes "["+strmid(msg,0,3)+"]"
+mes "["+strmid(msg,-1,6)+"]"
+
+; str() makes text from a number and int() reads a number from text.
+n=int("42 apples")
+mes str(n+8)+"!"
+mes int("$ff")+1
+
+; strf() formats like C's printf: %d %x %o %c %s with flags, width and precision.
+mes strf("[%5d] [%-5d] [%05d] [%x] [%02X]",42,42,42,255,10)
+mes strf("%s scored %d (%c)","Ann",7,65)
+
+; poke and peek reach single bytes; a string is its text, an int is little-endian.
+poke msg,0,104
+mes msg
+x=$01020304
+mes peek(x,0)
+wpoke x,2,$ABCD
+mes x
+stop

@@ -18,6 +18,7 @@ const I8 = IRType.I8;
 const I16 = IRType.I16;
 const k8 = value => constInt(I8, value);
 const k16 = value => constInt(I16, value);
+const k32 = value => constInt(I32, value | 0);
 const stringCapacity = 64;
 const gosubDepth = 16;
 const arithmetic = { '+': Op.ADD, '-': Op.SUB, '*': Op.MUL, '/': Op.SDIV, '\\': Op.SREM, '&': Op.AND, '|': Op.OR, '^': Op.XOR, '<<': Op.SHL, '>>': Op.ASHR };
@@ -68,6 +69,23 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   };
   scan(program);
 
+  // sdim sizes are constants, so every string buffer can be allocated before lowering.
+  const sdimCaps = new Map();
+  const findSdims = value => {
+    if (Array.isArray(value)) value.forEach(findSdims);
+    else if (value && typeof value === 'object') {
+      if (value.type === 'sdim') {
+        if (value.size.type !== 'int' || value.size.value < 1 || value.size.value > 2048) {
+          throw new CompileError("'sdim' sizes must be constants from 1 to 2048; run-time sizes are not supported yet.", value.size.token ?? value.token);
+        }
+        sdimCaps.set(value.name, Math.max(sdimCaps.get(value.name) ?? 0, value.size.value));
+      }
+      for (const [key, child] of Object.entries(value)) if (key !== 'token') findSdims(child);
+    }
+  };
+  findSdims(program);
+  const scratchCapacity = Math.max(stringCapacity, ...sdimCaps.values());
+
   // Arrays are sized by constant 'dim' statements, so every array can be
   // allocated before any code is lowered (HSP runs dim at run time; we also
   // clear the array when the dim statement executes).
@@ -112,6 +130,10 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   let inputRefs = null;
   let intrinsicRefs = null;
   const intrinsics = { rnd: 1, abs: 1, limit: 3 };
+  // String and memory functions. strmid, str and strf give strings; the rest give ints.
+  const builtins = { strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2 };
+  const isBuiltin = node => Object.hasOwn(builtins, node.name) && !arrays.has(node.name);
+  const peekWidths = { peek: 1, wpeek: 2, lpeek: 4 };
   const isIntrinsic = node => Object.hasOwn(intrinsics, node.name) && !arrays.has(node.name);
   let sprites = () => new Map();
   let assemblyObjects = [];
@@ -176,15 +198,16 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   let inSubroutine = false;
   let nesting = 0;
 
-  const strings = () => (routines ??= addStringRoutines(module, stringCapacity));
+  const strings = () => (routines ??= addStringRoutines(module));
 
   // A variable's type is fixed by its first use; reading one first makes it an int.
   const declare = (name, type) => {
     if (arrays.has(name)) throw new CompileError(`'${name}' is an array; use a different name for a plain variable.`, null);
     if (!variables.has(name)) {
-      const size = type === 'str' ? stringCapacity : intBytes;
+      const capacity = type === 'str' ? (sdimCaps.get(name) ?? stringCapacity) : 0;
+      const size = type === 'str' ? capacity : intBytes;
       variables.set(name, {
-        type,
+        type, capacity,
         global: module.addGlobal(new GlobalValue(`hsp_var_${variables.size}_${name}`, { size, linkage: 'internal' })),
       });
     }
@@ -204,7 +227,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   let scratchDepth = 0;
   const acquire = () => {
     if (scratchDepth === scratch.length) {
-      scratch.push(module.addGlobal(new GlobalValue(`hsp_scratch_${scratch.length}`, { size: stringCapacity, linkage: 'internal' })));
+      scratch.push(module.addGlobal(new GlobalValue(`hsp_scratch_${scratch.length}`, { size: scratchCapacity, linkage: 'internal' })));
     }
     const buffer = scratch[scratchDepth++];
     ir.store(k8(0), buffer);
@@ -223,6 +246,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
           node.args.forEach(arg => { if (typeOf(arg) !== 'int') bad(`'${node.name}' needs integers.`, arg); });
           return 'int';
         }
+        if (isBuiltin(node)) return builtinType(node);
         arrayOf(node);
         node.args.forEach(arg => { if (typeOf(arg) !== 'int') bad('Array subscripts must be integers.', arg); });
         return 'int';
@@ -329,6 +353,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         return ir.load(INT, slot(node.name));
       case 'index': {
         if (isIntrinsic(node)) return intrinsic(node);
+        if (isBuiltin(node)) return builtinValue(node);
         const array = arrayOf(node);
         return loadElement(array, elementAddress(array, node.args));
       }
@@ -380,19 +405,22 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     if (typeOf(node) === 'int') return [{ value: node }];
     if (node.type === 'str') return [{ text: node.value }];
     if (node.type === 'var') return [{ variable: node.name }];
+    if (node.type === 'index') return [{ call: node }];
     const right = typeOf(node.right) === 'str' ? parts(node.right) : [{ value: node.right }];
     return [...parts(node.left), ...right];
   }
 
-  // Appends the text of a string-typed expression to a buffer.
-  function appendTo(buffer, node) {
+  // Appends the text of a string-typed expression to a buffer holding cap bytes.
+  function appendTo(buffer, node, cap) {
     for (const part of parts(node)) {
       if (part.text !== undefined) {
-        if (part.text.replaceAll('\n', '')) ir.call(IRType.VOID, strings().hsp_sappend, [buffer, out.constant(part.text)]);
+        if (part.text.replaceAll('\n', '')) ir.call(IRType.VOID, strings().hsp_sappend, [buffer, out.constant(part.text), k16(cap)]);
       } else if (part.variable !== undefined) {
-        ir.call(IRType.VOID, strings().hsp_sappend, [buffer, variables.get(part.variable).global]);
+        ir.call(IRType.VOID, strings().hsp_sappend, [buffer, variables.get(part.variable).global, k16(cap)]);
+      } else if (part.call !== undefined) {
+        appendCall(buffer, part.call, cap);
       } else {
-        ir.call(IRType.VOID, strings().hsp_sint, [buffer, wide(expression(part.value))]);
+        ir.call(IRType.VOID, strings().hsp_sint, [buffer, wide(expression(part.value)), k16(cap)]);
       }
     }
   }
@@ -402,7 +430,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     if (node.type === 'var') return { pointer: variables.get(node.name).global, temporary: false };
     if (node.type === 'str') return { pointer: out.constant(node.value), temporary: false };
     const buffer = acquire();
-    appendTo(buffer, node);
+    appendTo(buffer, node, scratchCapacity);
     return { pointer: buffer, temporary: true };
   }
 
@@ -478,7 +506,12 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
           out.text(pending);
           pending = '';
           if (part.variable !== undefined) out.string(variables.get(part.variable).global);
-          else out.integer(wide(expression(part.value)));
+          else if (part.call !== undefined) {
+            const buffer = acquire();
+            appendCall(buffer, part.call, scratchCapacity);
+            out.string(buffer);
+            release();
+          } else out.integer(wide(expression(part.value)));
         }
         out.text(pending + '\r');
         return;
@@ -488,6 +521,11 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         zeroArray(array);
         return;
       }
+      case 'sdim': {
+        ir.store(k8(0), bindTarget(node.name, 'str', node.token).global);
+        return;
+      }
+      case 'poke': return poke(node);
       case 'assign': {
         if (node.index || arrays.has(node.name)) return assignElement(node);
         if (typeOf(node.value) === 'str') return assignString(node);
@@ -876,6 +914,218 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     storeElement(array, value, pointer);
   }
 
+  const toI16 = value => (INT === I16 ? value : ir.convert(Op.TRUNC, I16, value));
+  const fromI16 = (value, signed) => (INT === I16 ? value : ir.convert(signed ? Op.SEXT : Op.ZEXT, INT, value));
+
+  // strf's format is parsed at build time: %[flags][width][.precision]type with
+  // type d i u x X o c s, or %%. Anything else is refused with a clear message.
+  function parseFormat(text, token) {
+    const items = [];
+    let literal = '';
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] !== '%') { literal += text[i]; continue; }
+      const match = /^%([-+ 0#]*)(\d*)(?:\.(\d*))?([a-zA-Z%])/.exec(text.slice(i));
+      if (!match) throw new CompileError('strf: this format specifier is not understood.', token);
+      const [all, flags, width, precision, type] = match;
+      if (type === '%') { literal += '%'; i += all.length - 1; continue; }
+      if (flags.includes('#')) throw new CompileError("strf: the '#' flag is not supported.", token);
+      if ('feEgGa'.includes(type)) throw new CompileError('strf: floating point is not supported yet.', token);
+      if (!'diuxXocs'.includes(type)) throw new CompileError(`strf: '%${type}' is not supported.`, token);
+      if (type === 's' && precision !== undefined) throw new CompileError("strf: a precision on '%s' is not supported.", token);
+      if (literal) items.push({ literal });
+      literal = '';
+      items.push({
+        type, left: flags.includes('-'), zero: flags.includes('0'), plus: flags.includes('+'), space: flags.includes(' '),
+        width: width ? Number(width) : 0, precision: precision === undefined ? null : Number(precision || 0),
+      });
+      i += all.length - 1;
+    }
+    if (literal) items.push({ literal });
+    return items;
+  }
+  function formatOf(node) {
+    const [format, ...args] = node.args;
+    if (format.type !== 'str') bad('strf needs its format written as a string in quotes.', node);
+    const items = parseFormat(format.value, node.token);
+    const specs = items.filter(item => item.type);
+    if (specs.length !== args.length) bad(`strf: the format has ${specs.length} value(s) but ${args.length} were given.`, node);
+    specs.forEach((spec, k) => {
+      const kind = typeOf(args[k]);
+      if (spec.type === 's' ? kind !== 'str' : kind !== 'int') bad(`strf: '%${spec.type}' needs ${spec.type === 's' ? 'a string' : 'an integer'}.`, args[k]);
+      if (spec.width > 255) bad('strf: widths above 255 are not supported.', node);
+    });
+    return { items, args };
+  }
+
+  function builtinType(node) {
+    const arity = builtins[node.name];
+    if (arity >= 0 && node.args.length !== arity) bad(`'${node.name}' takes ${arity} argument(s).`, node);
+    const want = (arg, kind) => { if (typeOf(arg) !== kind) bad(`'${node.name}' needs ${kind === 'str' ? 'a string' : 'an integer'} here.`, arg); };
+    switch (node.name) {
+      case 'strlen': want(node.args[0], 'str'); return 'int';
+      case 'instr': want(node.args[0], 'str'); want(node.args[1], 'int'); want(node.args[2], 'str'); return 'int';
+      case 'strmid': want(node.args[0], 'str'); want(node.args[1], 'int'); want(node.args[2], 'int'); return 'str';
+      case 'str': want(node.args[0], 'int'); return 'str';
+      case 'int': typeOf(node.args[0]); return 'int';
+      case 'strf': if (!node.args.length) bad("'strf' needs a format string.", node); formatOf(node); return 'str';
+      default: peekTarget(node.args[0], node.name); want(node.args[1], 'int'); return 'int';
+    }
+  }
+
+  function builtinValue(node) {
+    typeOf(node);
+    switch (node.name) {
+      case 'strlen': {
+        const text = addressOf(node.args[0]);
+        const length = ir.call(I16, strings().hsp_slen, [text.pointer]);
+        if (text.temporary) release();
+        return fromI16(length, false);
+      }
+      case 'instr': {
+        const text = addressOf(node.args[0]);
+        const start = toI16(expression(node.args[1]));
+        const pattern = addressOf(node.args[2]);
+        const at = ir.call(I16, strings().hsp_sinstr, [text.pointer, start, pattern.pointer]);
+        if (pattern.temporary) release();
+        if (text.temporary) release();
+        return fromI16(at, true);
+      }
+      case 'int': {
+        if (typeOf(node.args[0]) === 'int') return expression(node.args[0]);
+        const text = addressOf(node.args[0]);
+        const value = ir.call(I32, strings().hsp_satoi, [text.pointer]);
+        if (text.temporary) release();
+        return INT === I32 ? value : ir.convert(Op.TRUNC, I16, value);
+      }
+      default: return peek(node);
+    }
+  }
+
+  // Appends the text of a string function (strmid, str, strf) to a buffer.
+  function appendCall(buffer, node, cap) {
+    typeOf(node);
+    if (node.name === 'str') {
+      ir.call(IRType.VOID, strings().hsp_sint, [buffer, wide(expression(node.args[0])), k16(cap)]);
+    } else if (node.name === 'strmid') {
+      const text = addressOf(node.args[0]);
+      const start = toI16(expression(node.args[1]));
+      const length = toI16(expression(node.args[2]));
+      ir.call(IRType.VOID, strings().hsp_smid, [buffer, text.pointer, start, length, k16(cap)]);
+      if (text.temporary) release();
+    } else if (node.name === 'strf') {
+      appendFormat(buffer, node, cap);
+    } else {
+      bad(`'${node.name}' does not give a string.`, node);
+    }
+  }
+
+  function appendFormat(buffer, node, cap) {
+    const { items, args } = formatOf(node);
+    let next = 0;
+    // Appends a ready-made field, padded with spaces to the width.
+    const field = (pointer, item) => {
+      if (!item.width) { ir.call(IRType.VOID, strings().hsp_sappend, [buffer, pointer, k16(cap)]); return; }
+      const gap = ir.binary(Op.SUB, I16, k16(item.width), ir.call(I16, strings().hsp_slen, [pointer]));
+      if (!item.left) ir.call(IRType.VOID, strings().hsp_spad, [buffer, gap, k8(32), k16(cap)]);
+      ir.call(IRType.VOID, strings().hsp_sappend, [buffer, pointer, k16(cap)]);
+      if (item.left) ir.call(IRType.VOID, strings().hsp_spad, [buffer, gap, k8(32), k16(cap)]);
+    };
+    for (const item of items) {
+      if (item.literal !== undefined) {
+        ir.call(IRType.VOID, strings().hsp_sappend, [buffer, out.constant(item.literal), k16(cap)]);
+        continue;
+      }
+      const arg = args[next++];
+      if (item.type === 's') {
+        const text = addressOf(arg);
+        field(text.pointer, item);
+        if (text.temporary) release();
+      } else if (item.type === 'c') {
+        const holder = acquire();
+        ir.call(IRType.VOID, strings().hsp_sputc, [holder, ir.convert(Op.TRUNC, I8, wide(expression(arg))), k16(scratchCapacity)]);
+        field(holder, item);
+        release();
+      } else {
+        const signed = item.type === 'd' || item.type === 'i';
+        const radix = { d: 10, i: 10, u: 10, x: 16, X: 16, o: 8 }[item.type];
+        const raw = expression(arg);
+        const value = !signed && INT === I16 ? ir.convert(Op.ZEXT, I32, raw) : wide(raw);
+        const sign = signed ? (item.plus ? 2 : item.space ? 3 : 1) : 0;
+        const precision = item.precision ?? 0;
+        const zeroWidth = item.precision === null && item.zero && !item.left ? item.width : 0;
+        const call = target => ir.call(IRType.VOID, strings().hsp_snum, [target, value, k16(radix), k16(item.type === 'X' ? 1 : 0), k16(sign), k16(precision), k16(zeroWidth), k16(target === buffer ? cap : scratchCapacity)]);
+        if (!item.width) call(buffer);
+        else {
+          const holder = acquire();
+          call(holder);
+          field(holder, item);
+          release();
+        }
+      }
+    }
+  }
+
+  // peek/poke address a variable's bytes the way HSP lays them out: a string is its
+  // text, an int or array is its little-endian image. The 6809 stores ints big-endian,
+  // so each byte offset is mapped into its element (eb bytes per element).
+  function peekTarget(node, command) {
+    if (node.type !== 'var') bad(`'${command}' needs a variable name first.`, node);
+    const array = arrays.get(node.name);
+    if (array) return { base: array.global, bytes: array.bytes, eb: array.bits / 8 };
+    const variable = variables.get(node.name);
+    if (!variable) bad(`'${command}': '${node.name}' has not been given a value yet.`, node);
+    return variable.type === 'str'
+      ? { base: variable.global, bytes: variable.capacity, eb: 1, text: true }
+      : { base: variable.global, bytes: intBytes, eb: intBytes };
+  }
+  function byteAddress(target, offset) {
+    if (target.eb === 1) return ir.binary(Op.ADD, IRType.PTR, target.base, offset);
+    const within = ir.binary(Op.AND, I16, offset, k16(target.eb - 1));
+    const swapped = ir.binary(Op.SUB, I16, ir.binary(Op.ADD, I16, offset, k16(target.eb - 1)), ir.binary(Op.SHL, I16, within, k16(1)));
+    return ir.binary(Op.ADD, IRType.PTR, target.base, swapped);
+  }
+  function checkedOffset(target, indexNode, width, command) {
+    if (target.bytes < width) bad(`'${command}' needs at least ${width} bytes; this variable has ${target.bytes}.`, indexNode);
+    const raw = expression(indexNode);
+    const ok = main.createBlock('offset_ok');
+    ir.condbr(ir.icmp('ult', raw, imm(target.bytes - width + 1)), ok, fatal('ARRAY OVERFLOW'));
+    ir.setBlock(ok);
+    return toI16(raw);
+  }
+  function peek(node) {
+    const width = peekWidths[node.name];
+    const target = peekTarget(node.args[0], node.name);
+    const offset = checkedOffset(target, node.args[1], width, node.name);
+    let total = null;
+    for (let k = 0; k < width; k++) {
+      const at = k ? ir.binary(Op.ADD, I16, offset, k16(k)) : offset;
+      let byte = ir.convert(Op.ZEXT, I32, ir.load(I8, byteAddress(target, at)));
+      if (k) byte = ir.binary(Op.SHL, I32, byte, k32(8 * k));
+      total = total ? ir.binary(Op.OR, I32, total, byte) : byte;
+    }
+    return INT === I32 ? total : ir.convert(Op.TRUNC, I16, total);
+  }
+  function poke(node) {
+    const command = { 1: 'poke', 2: 'wpoke', 4: 'lpoke' }[node.width];
+    const target = peekTarget({ type: 'var', name: node.name, token: node.token }, command);
+    if (typeOf(node.value) === 'str') {
+      if (node.width !== 1 || !target.text) bad("Only 'poke' into a string variable can take a string value.", node.value);
+      const offset = checkedOffset(target, node.index, 1, command);
+      const text = addressOf(node.value);
+      const room = ir.binary(Op.SUB, I16, k16(target.bytes), offset);
+      ir.call(IRType.VOID, strings().hsp_spoke, [byteAddress(target, offset), text.pointer, room]);
+      if (text.temporary) release();
+      return;
+    }
+    const offset = checkedOffset(target, node.index, node.width, command);
+    const value = wide(expression(node.value));
+    for (let k = 0; k < node.width; k++) {
+      const at = k ? ir.binary(Op.ADD, I16, offset, k16(k)) : offset;
+      const part = k ? ir.binary(Op.LSHR, I32, value, k32(8 * k)) : value;
+      ir.store(ir.convert(Op.TRUNC, I8, part), byteAddress(target, at));
+    }
+  }
+
   function assignString(node) {
     const target = bindTarget(node.name, 'str', node.token).global;
     if (node.op !== '=' && node.op !== '+') bad(`Operator '${node.op}=' on strings is not supported.`, node);
@@ -883,7 +1133,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     if (node.op === '=' && value.type === 'var' && variables.get(value.name).global === target) return;
     const source = addressOf(value);
     if (node.op === '=') ir.store(k8(0), target);
-    ir.call(IRType.VOID, strings().hsp_sappend, [target, source.pointer]);
+    ir.call(IRType.VOID, strings().hsp_sappend, [target, source.pointer, k16(variables.get(node.name).capacity)]);
     if (source.temporary) release();
   }
 

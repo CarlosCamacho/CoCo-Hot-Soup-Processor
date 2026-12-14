@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -50,6 +50,23 @@ test('array subscripts out of range stop with a message', { skip }, () => {
   assert.equal(runs('dim a,2,3\nmes "x"\nmes a(2,0)\n'), 'x\nARRAY OVERFLOW\n');
   assert.equal(runs('dim a,2,3\nmes "x"\nmes a(0,3)\n'), 'x\nARRAY OVERFLOW\n');
   assert.equal(runs('dim a,2,3\nmes a(1,2)\n'), '0\n');
+});
+test('sdim sets the buffer size; text past it is cut off (HSP would grow the buffer)', { skip }, () => {
+  assert.equal(runs('sdim s,6\ns="abcdefghij"\nmes s\nmes strlen(s)\n'), 'abcde\n5\n');
+  assert.equal(runs('sdim s,200\ns="' + 'a'.repeat(63) + '"\nt=s+s+s\nmes strlen(t)\ns+=s+s\nmes strlen(s)\n'), '63\n189\n');
+});
+test('strf, strmid and str results longer than a buffer are cut off, not overrun', { skip }, () => {
+  assert.equal(runs('s=strf("%70d",5)\nmes strlen(s)\nsdim t,300\nt=strf("%70d",5)\nmes strlen(t)\n'), '63\n70\n');
+});
+test('peek and poke outside the variable stop with a message', { skip }, () => {
+  assert.equal(runs('a=1\nmes "x"\nmes lpeek(a,1)\nmes "y"\n'), 'x\nARRAY OVERFLOW\n');
+  assert.equal(runs('a=1\nmes "x"\nmes peek(a,0-1)\n'), 'x\nARRAY OVERFLOW\n');
+  assert.equal(runs('sdim s,4\nmes "x"\npoke s,4,1\nmes "y"\n'), 'x\nARRAY OVERFLOW\n');
+  assert.equal(runs('sdim s,4\nmes "x"\npoke s,3,"ab"\nmes s\n'), 'x\n\n');
+  assert.equal(runs('dim a,2\nmes "x"\nmes wpeek(a,7)\n'), 'x\nARRAY OVERFLOW\n');
+});
+test('#int16: peek and poke see the 16-bit image; int() and strlen wrap at 16 bits', { skip }, () => {
+  assert.equal(runs('#int16\nx=$1234\nmes peek(x,0)\nmes peek(x,1)\nmes wpeek(x,0)\nmes int("70000")\nmes strlen("abc")\nmes strf("%x",0-1)\n'), '52\n18\n4660\n4464\n3\nffff\n');
 });
 test('dim16 stores 16-bit elements (an extension to HSP)', { skip }, () => {
   assert.equal(runs('dim16 a,3\na(0)=70000\na(1)=0-5\na(2)=32767\na(2)++\nmes a(0)\nmes a(1)\nmes a(2)\n'), '4464\n-5\n-32768\n');
@@ -97,6 +114,27 @@ const rejected = (source, pattern) => {
   assert.ok(r.diagnostics[0].line > 0);
 };
 test('retyping a variable is diagnosed', () => {
+  rejected('sdim a,0\n', /sdim' sizes must be constants/);
+  rejected('n=4\nsdim a,n\n', /sdim' sizes must be constants/);
+  rejected('sdim a,10,3\n', /String arrays/);
+  rejected('sdim a\n', /needs a size/);
+  rejected('a="x"\nmes strf(a)\n', /format written as a string in quotes/);
+  rejected('mes strf("%d")\n', /1 value\(s\)|0 value/);
+  rejected('mes strf("%d",1,2)\n', /2 were given/);
+  rejected('mes strf("%f",1)\n', /floating point/);
+  rejected('mes strf("%ld",1)\n', /not understood|not supported/);
+  rejected('mes strf("%d","a")\n', /needs an integer/);
+  rejected('mes strf("%s",5)\n', /needs a string/);
+  rejected('mes strf("%.3s","abcd")\n', /precision on '%s'/);
+  rejected('mes strlen(5)\n', /needs a string/);
+  rejected('mes instr("a","b","c")\n', /needs an integer/);
+  rejected('mes strmid("abc",1)\n', /takes 3 argument/);
+  rejected('mes str("a")\n', /needs an integer/);
+  rejected('mes peek(5,0)\n', /variable name first/);
+  rejected('mes peek(q,0)\n', /has not been given a value/);
+  rejected('sdim s,2\nlpoke s,0,1\n', /at least 4 bytes/);
+  rejected('a=1\npoke a,0,"x"\n', /string value/);
+  rejected('sdim s,8\nwpoke s,0,"x"\n', /string value/);
   rejected('a=1\na="x"\n', /would change from an integer to a string/);
   rejected('a="x"\na=1\n', /would change from a string to an integer/);
   rejected('mes a\na="x"\n', /would change from an integer to a string/);

@@ -321,6 +321,28 @@ export function parse(text, options = {}) {
         if (sizes.length > 4) fail("Arrays have at most 4 dimensions.", token);
         return { type: 'dim', name: name.value, sizes, bits: word === 'dim16' ? 16 : 32, token };
       }
+      case 'sdim': {
+        next();
+        const name = next();
+        if (name.type !== 'ident') fail("'sdim' needs a variable name.", name);
+        if (!isOp(peek(), ',')) fail("'sdim' needs a size: sdim name,size.", token);
+        next();
+        const size = parseExpression();
+        if (isOp(peek(), ',')) fail("String arrays (sdim name,size,count) are not supported yet.", token);
+        return { type: 'sdim', name: name.value, size, token };
+      }
+      case 'poke': case 'wpoke': case 'lpoke': {
+        next();
+        const name = next();
+        if (name.type !== 'ident') fail(`'${word}' needs a variable name.`, name);
+        if (!isOp(peek(), ',')) fail(`'${word}' needs an offset and a value: ${word} name,offset,value.`, token);
+        next();
+        const index = parseExpression();
+        if (!isOp(peek(), ',')) fail(`'${word}' needs a value after the offset.`, token);
+        next();
+        const value = parseExpression();
+        return { type: 'poke', width: word === 'poke' ? 1 : word === 'wpoke' ? 2 : 4, name: name.value, index, value, token };
+      }
       case 'screen': case 'cls': case 'color': case 'palcolor': case 'pset': case 'boxf': case 'redraw': case 'sprload': case 'sprput': case 'scroll': case 'objdef': case 'objput': case 'objerase': case 'objsync': case 'objclear': case 'objdraw': case 'tileload': case 'tilerow': case 'terrain': case 'sfx': case 'palrgb': {
         next();
         return { type: 'gfx', name: word, args: parseArgs(), token };

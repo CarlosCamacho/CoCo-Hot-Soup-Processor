@@ -1,0 +1,51 @@
+mes strf("[%d]",-1)
+mes strf("[%x]",-1)
+mes strf("[%u]",-1)
+mes strf("[%.2d]",5)
+mes strf("[%5.1d]",5)
+mes strf("%d items",3)
+a="xyz"
+mes strf("[%s]",a)
+mes strf("[%6s|%-6s]",a,a)
+n=7
+mes strf("[%d,%4d]",n,n*2)
+mes strf("[%5c]",65)
+mes strf("[%08x]",3054)
+mes strf("%s=%d","k",9)
+sdim b,100
+b="hello"
+mes b
+mes strlen(b)
+sdim c,16
+mes "["+c+"]"
+c="abc"
+sdim c,16
+mes "["+c+"]"
+poke b,0,72
+mes b
+poke b,1,"EY"
+mes b
+mes peek(b,0)
+mes peek(b,4)
+mes peek(b,5)
+poke b,5,0
+mes strlen(b)
+dim v,2
+v(0)=$01020304
+mes peek(v,0)
+mes peek(v,3)
+mes wpeek(v,0)
+mes lpeek(v,0)
+poke v,0,255
+mes v(0)
+wpoke v,2,$ABCD
+mes v(0)
+lpoke v,4,$11223344
+mes v(1)
+mes lpeek(b,0)
+mes wpeek(b,1)
+x=$12345678
+mes peek(x,0)
+mes peek(x,1)
+mes lpeek(x,0)
+stop

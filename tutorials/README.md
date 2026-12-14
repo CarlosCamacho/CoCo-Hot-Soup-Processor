@@ -37,5 +37,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 19 | `19-boss` | a boss: state, sweep, fan of bullets, big sprites |
 | 20 | `20-control-flow` | `for`, `while`, `do`/`until`, `switch`, `on gosub`, `return value`, `foreach` |
 | 21 | `21-macros-functions` | `#define`, `#const`, `#enum`, `#ifdef`, `#deffunc`, `#defcfunc` |
+| 22 | `22-strings` | `sdim`, `strlen`, `instr`, `strmid`, `str`, `int`, `strf`, `peek`/`poke` |
 
 Planned next (each waits on a compiler feature): terrain tiles, reading the joystick, bullets, enemy waves, bosses, sound, and finally the whole game, built up one piece at a time.

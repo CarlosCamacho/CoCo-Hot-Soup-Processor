@@ -1,0 +1,14 @@
+HSP on the CoCo 3
+length: 17
+'CoCo' is at 11
+'o' after 5: 7
+'zzz': -1
+[HSP]
+[CoCo 3]
+50!
+256
+[   42] [42   ] [00042] [ff] [0A]
+Ann scored 7 (A)
+hSP on the CoCo 3
+4
+-1412627708
