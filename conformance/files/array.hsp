@@ -1,0 +1,11 @@
+dim q,3
+q(0)=1
+q(2)=3
+bsave "q.dat",q
+exist "q.dat"
+mes strsize
+dim r,3
+bload "q.dat",r
+mes r(0)
+mes r(2)
+stop

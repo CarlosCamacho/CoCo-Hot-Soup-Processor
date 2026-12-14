@@ -1,0 +1,5 @@
+a="Hello world"
+bsave "bad.dat",a,200
+exist "bad.dat"
+mes strsize
+stop

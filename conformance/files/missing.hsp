@@ -1,0 +1,4 @@
+dim q,2
+bload "none.dat",q
+mes "after"
+stop

@@ -1,0 +1,21 @@
+a="Hello world"
+bsave "s.dat",a,5
+exist "s.dat"
+mes strsize
+sdim b,64
+b="XXXXXXXXXX"
+bload "s.dat",b
+mes b
+bload "s.dat",b,3,1
+mes b
+bload "s.dat",b,100
+mes b
+mes b
+dim q,3
+bsave "q.dat",q
+exist "q.dat"
+mes strsize
+bsave "bad.dat",a,200
+exist "bad.dat"
+mes strsize
+stop

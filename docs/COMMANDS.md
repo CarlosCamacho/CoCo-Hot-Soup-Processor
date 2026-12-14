@@ -31,6 +31,10 @@ Reals: `double`, `sqrt`, `sin`, `cos`, `tan`, `atan` (1 or 2 arguments), `deg2ra
 `stick`, `getkey`, `cocojoy` **(extension)**
 `input name` (text mode only: one typed line into a text or int variable)
 
+## Files (Disk BASIC disk, text mode only)
+`exist "f"` (sets `strsize`: the size, or -1), `bsave "f",var[,size]`, `bload "f",var[,size[,fileoffset]]`; `stat` is 0 afterwards
+Names are `NAME.EXT[:drive]`; ints are saved as HSP's little-endian image. A missing file, full disk or disk error stops with `FILE I/O ERROR`. `bsave` with a file offset is not supported.
+
 ## Graphics (CoCo 3 GIME, 16 colors)
 `screen`, `cls`, `color`, `palcolor`, `palrgb` **(extension)**, `pset`, `boxf`, `redraw`, `scroll`
 `sprload`, `sprput`, `tileload`, `tilerow`, `terrain`
@@ -40,4 +44,4 @@ Reals: `double`, `sqrt`, `sin`, `cos`, `tan`, `atan` (1 or 2 arguments), `deg2ra
 `sfx` **(extension)**
 
 ## Not supported yet (each stops the build with a clear message)
-`pos`, `font`, `line`, `circle`, `gcopy`, `bload`, `bsave`, `exist`, `powf`, `expf`, `logf`, string arrays, recursion in `#deffunc`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`
+`pos`, `font`, `line`, `circle`, `gcopy`, `powf`, `expf`, `logf`, string arrays, recursion in `#deffunc`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`

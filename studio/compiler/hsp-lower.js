@@ -14,6 +14,7 @@ import { addInput, keys as inputKeys } from './hsp-input.js';
 import { addIntrinsics } from './hsp-intrinsics.js';
 import { addRealRoutines, realsAssembly } from './hsp-reals.js';
 import { inputAssembly } from './hsp-console.js';
+import { diskAssembly, DISK_CTX_SIZE } from './hsp-disk.js';
 
 const I32 = IRType.I32;
 const I8 = IRType.I8;
@@ -562,6 +563,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       }
       case 'poke': return poke(node);
       case 'typedinput': return inputStatement(node);
+      case 'file': return fileStatement(node);
       case 'assign': {
         if (node.index || arrays.has(node.name)) return assignElement(node);
         const valueType = typeOf(node.value);
@@ -1299,6 +1301,74 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     }
     const target = bindTarget(node.name, 'str', node.token);
     ir.call(IRType.VOID, inputRef, [target.global, k16(target.capacity)]);
+  }
+
+  // exist / bsave / bload on a Disk BASIC disk (text mode only: the disk ROM is paged out under a screen).
+  // Sizes and offsets are clamped to what the variable holds, like HSP; a missing file, a full disk or a
+  // disk error stops the program with FILE I/O ERROR (HSP's error 12).
+  let diskRefs = null;
+  function disk() {
+    if (!diskRefs) {
+      assemblyObjects.push({ name: 'hsp_disk.asm', text: diskAssembly() });
+      const routine = name => module.addGlobal(new GlobalValue(name, { isFunction: true }));
+      const data = (name, size) => module.addGlobal(new GlobalValue(name, { size, linkage: 'internal' }));
+      diskRefs = {
+        ctx: data('hsp_dctx', DISK_CTX_SIZE), size: data('hsp_dsize', 4), count: data('hsp_dcount', 2),
+        exist: routine('hsp_dexist'), save: routine('hsp_dbsave'), load: routine('hsp_dbload'),
+      };
+    }
+    return diskRefs;
+  }
+  // A count or offset expression kept between 0 and `limit`, as an I16.
+  function clamped(node, limit, refs) {
+    const value = wide(expression(node));
+    const negative = main.createBlock('file_neg');
+    const check = main.createBlock('file_chk');
+    const big = main.createBlock('file_big');
+    const fits = main.createBlock('file_fit');
+    const done = main.createBlock('file_done');
+    ir.condbr(ir.icmp('slt', value, k32(0)), negative, check);
+    ir.setBlock(negative); ir.store(k16(0), refs.count); ir.br(done);
+    ir.setBlock(check); ir.condbr(ir.icmp('sgt', value, k32(limit)), big, fits);
+    ir.setBlock(big); ir.store(k16(limit), refs.count); ir.br(done);
+    ir.setBlock(fits); ir.store(ir.convert(Op.TRUNC, I16, value), refs.count); ir.br(done);
+    ir.setBlock(done);
+    return ir.load(I16, refs.count);
+  }
+  function fileStatement(node) {
+    const command = node.command;
+    if (graphics) bad(`'${command}' works in text mode only: a program with a screen cannot reach the disk ROM yet.`, node);
+    const [low, high] = { exist: [1, 1], bload: [2, 4], bsave: [2, 4] }[command];
+    if (node.args.length < low || node.args.length > high) {
+      bad(command === 'exist' ? "'exist' takes one file name." : `'${command}' takes a file name, a variable, a size${command === 'bload' ? ' and a file offset' : ''}.`, node);
+    }
+    if (typeOf(node.args[0]) !== 'str') bad(`'${command}' needs the file name as text.`, node.args[0]);
+    const refs = disk();
+    const name = addressOf(node.args[0]);
+    const check = result => {
+      const ok = main.createBlock('file_ok');
+      ir.condbr(ir.icmp('ne', result, k16(0)), fatal('FILE I/O ERROR'), ok);
+      ir.setBlock(ok);
+    };
+    if (command === 'exist') {
+      check(ir.call(I16, refs.exist, [refs.ctx, name.pointer, refs.size]));
+      if (name.temporary) release();
+      const value = ir.load(I32, refs.size);
+      ir.store(INT === I32 ? value : ir.convert(Op.TRUNC, I16, value), bindTarget('strsize', 'int', node.token).global);
+    } else {
+      const target = node.args[1].type === 'var' ? peekTarget(node.args[1], command) : bad(`'${command}' needs a variable to ${command === 'bsave' ? 'save' : 'load into'}.`, node.args[1]);
+      const count = node.args[2] ? clamped(node.args[2], target.bytes, refs) : k16(target.bytes);
+      const mask = k16(target.eb - 1);
+      if (command === 'bsave') {
+        if (node.args[3]) bad("'bsave' with a file offset is not supported.", node.args[3]);
+        check(ir.call(I16, refs.save, [refs.ctx, name.pointer, target.base, count, mask]));
+      } else {
+        const skip = node.args[3] ? clamped(node.args[3], 65535, refs) : k16(0);
+        check(ir.call(I16, refs.load, [refs.ctx, name.pointer, target.base, count, mask, skip]));
+      }
+      if (name.temporary) release();
+    }
+    statementOf({ type: 'assign', name: 'stat', op: '=', value: { type: 'int', value: 0, token: node.token }, token: node.token });
   }
 
   function assignString(node) {

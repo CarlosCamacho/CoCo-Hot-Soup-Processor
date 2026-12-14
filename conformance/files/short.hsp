@@ -1,0 +1,9 @@
+a="Hi"
+bsave "h.dat",a,2
+dim v,1
+bload "h.dat",v
+mes v(0)
+mes lpeek(v,0)
+exist "h.dat"
+mes strsize
+stop

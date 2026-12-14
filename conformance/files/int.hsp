@@ -1,0 +1,10 @@
+x=5
+bsave "x.dat",x
+exist "x.dat"
+mes strsize
+y=0
+bload "x.dat",y
+mes y
+exist ""
+mes strsize
+stop

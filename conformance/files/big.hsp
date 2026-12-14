@@ -1,0 +1,27 @@
+dim a,1250
+repeat 5000
+  poke a,cnt,(cnt*7+3)&255
+loop
+bsave "big.dat",a
+exist "big.dat"
+mes strsize
+dim b,1250
+bload "big.dat",b
+s=0
+repeat 5000
+  s+=peek(b,cnt)*(cnt+1)
+loop
+mes s
+dim c,75
+bload "big.dat",c,100,2300
+mes peek(c,0)
+mes peek(c,99)
+mes peek(c,100)
+bload "big.dat",c,300,4900
+mes peek(c,0)
+mes peek(c,99)
+mes peek(c,100)
+bload "big.dat",c,50,2304
+mes peek(c,0)
+mes peek(c,49)
+stop

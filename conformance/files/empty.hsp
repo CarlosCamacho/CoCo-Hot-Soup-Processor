@@ -1,0 +1,11 @@
+sdim a,100
+a="Hello"
+bsave "z.dat",a
+exist "z.dat"
+mes strsize
+bsave "z.dat",a,0
+exist "z.dat"
+mes strsize
+exist "z.dat"
+mes stat
+stop

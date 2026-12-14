@@ -1,0 +1,41 @@
+exist "a.dat"
+mes strsize
+a="Hello"
+bsave "a.dat",a
+mes stat
+exist "a.dat"
+mes strsize
+sdim b,32
+bload "a.dat",b
+mes stat
+mes b
+mes strlen(b)
+dim v,4
+v(0)=$01020304
+v(1)=-1
+v(2)=7
+bsave "v.dat",v,8
+exist "v.dat"
+mes strsize
+dim w,4
+bload "v.dat",w
+mes stat
+mes w(0)
+mes w(1)
+mes w(2)
+bload "v.dat",w,4,4
+mes stat
+mes w(0)
+mes w(1)
+mes w(0)
+mes w(1)
+x=5
+bsave "x.dat",x
+exist "x.dat"
+mes strsize
+y=0
+bload "x.dat",y
+mes y
+exist ""
+mes strsize
+stop

@@ -1,0 +1,22 @@
+dim v,4
+v(0)=$01020304
+v(1)=$05060708
+v(2)=$090A0B0C
+bsave "p.dat",v,6
+dim w,4
+bload "p.dat",w
+mes w(0)
+mes w(1)
+mes w(2)
+exist "p.dat"
+mes strsize
+bsave "p.dat",v,3
+exist "p.dat"
+mes strsize
+bload "p.dat",w,2,1
+mes w(0)
+mes w(1)
+bsave "q.dat",v,0
+exist "q.dat"
+mes strsize
+stop

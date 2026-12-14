@@ -322,6 +322,12 @@ export function parse(text, options = {}) {
         if (sizes.length > 4) fail("Arrays have at most 4 dimensions.", token);
         return { type: 'dim', name: name.value, sizes, bits: word === 'dim16' ? 16 : 32, real: word === 'ddim', token };
       }
+      case 'exist': case 'bload': case 'bsave': {
+        next();
+        const args = [parseExpression()];
+        while (isOp(peek(), ',')) { next(); args.push(parseExpression()); }
+        return { type: 'file', command: word, args, token };
+      }
       case 'input': {
         next();
         const name = next();

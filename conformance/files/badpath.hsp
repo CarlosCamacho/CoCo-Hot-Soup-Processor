@@ -1,0 +1,4 @@
+dim q,2
+bsave "dir/x.dat",q
+mes "after"
+stop

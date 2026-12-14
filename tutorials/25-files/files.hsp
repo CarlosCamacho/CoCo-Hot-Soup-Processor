@@ -1,0 +1,29 @@
+; Lesson 25: files. exist asks whether a file is there, bsave writes a variable
+; to disk, bload reads it back.
+dim score,4
+score(0)=1200
+score(1)=950
+score(2)=300
+
+exist "hi.dat"
+if strsize<0 : mes "no save file yet"
+
+bsave "hi.dat",score
+exist "hi.dat"
+mes "saved "+strsize+" bytes"
+
+dim again,4
+bload "hi.dat",again
+mes "best score: "+again(0)
+mes "third: "+again(2)
+
+; text goes the same way; the size says how many bytes to move
+sdim note,32
+note="CoCo 3 shooter"
+bsave "note.dat",note,14
+exist "note.dat"
+mes "note file is "+strsize+" bytes"
+sdim back,32
+bload "note.dat",back
+mes back
+stop
