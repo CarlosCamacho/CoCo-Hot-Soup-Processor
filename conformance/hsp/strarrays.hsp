@@ -1,0 +1,39 @@
+; String arrays: sdim name,size,count[,count2...] (checked against real OpenHSP)
+sdim a,16,3
+mes "["+a(0)+"]"
+a(0)="hello"
+a(1)="world"
+a(2)=a(0)+" "+a(1)
+mes a(2)
+mes strlen(a(2))
+a(1)+="!!"
+mes a(1)
+mes a
+i=1
+mes a(i)
+if a(0)="hello" : mes "eq"
+if a(0)!a(1) : mes "differ"
+a(0)=a(0)
+mes a(0)
+a(1)+=a(1)
+mes a(1)
+a(2)=strmid(a(1),0,3)+str(strlen(a(0)))
+mes a(2)
+; a 2-D table
+sdim b,8,2,2
+b(1,1)="x"
+b(0,1)="y"
+b(1,0)="z"
+mes b(1,1)+b(0,1)+b(1,0)+"["+b(0,0)+"]"
+; fill and print in a loop
+sdim n,8,4
+repeat 4
+  n(cnt)="n"+cnt
+loop
+repeat 4
+  mes n(3-cnt)
+loop
+; sdim again clears the array
+sdim a,16,3
+mes "["+a(0)+"]"
+stop

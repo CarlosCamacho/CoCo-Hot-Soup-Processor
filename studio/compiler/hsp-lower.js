@@ -79,6 +79,28 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
 
   // sdim sizes are constants, so every string buffer can be allocated before lowering.
   const sdimCaps = new Map();
+  // String arrays (sdim name,size,n1[,n2...]): n elements of 'size' bytes each, text cut off at size-1 characters.
+  const sarrays = new Map();
+  function defineStringArray(node) {
+    const sizes = node.dims.map(size => {
+      if (size.type !== 'int' || size.value < 1 || size.value > 32767) {
+        throw new CompileError('String array sizes must be constants from 1 to 32767; run-time sizes are not supported yet.', size.token ?? node.token);
+      }
+      return size.value;
+    });
+    const cap = node.size.value;
+    const old = sarrays.get(node.name);
+    if (old) {
+      if (old.sizes.join() !== sizes.join() || old.cap !== cap) throw new CompileError(`String array '${node.name}' is dimensioned twice with different shapes.`, node.token);
+      return;
+    }
+    const bytes = cap * sizes.reduce((a, b) => a * b, 1);
+    if (bytes > 0xfffe) throw new CompileError(`String array '${node.name}' needs ${bytes} bytes; the limit is 65534.`, node.token);
+    sarrays.set(node.name, {
+      sizes, cap, bytes, str: true,
+      global: module.addGlobal(new GlobalValue(`hsp_sarr_${sarrays.size}_${node.name}`, { size: bytes, linkage: 'internal' })),
+    });
+  }
   const findSdims = value => {
     if (Array.isArray(value)) value.forEach(findSdims);
     else if (value && typeof value === 'object') {
@@ -87,6 +109,8 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
           throw new CompileError("'sdim' sizes must be constants from 1 to 2048; run-time sizes are not supported yet.", value.size.token ?? value.token);
         }
         sdimCaps.set(value.name, Math.max(sdimCaps.get(value.name) ?? 0, value.size.value));
+        if (value.dims) defineStringArray(value);
+        else if (sarrays.has(value.name)) throw new CompileError(`'${value.name}' is a string array; it cannot also be a plain sdim variable.`, value.token);
       }
       for (const [key, child] of Object.entries(value)) if (key !== 'token') findSdims(child);
     }
@@ -117,6 +141,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     const elements = sizes.reduce((a, b) => a * b, 1);
     const bytes = elements * (bits / 8);
     if (bytes > 0xfffe) throw new CompileError(`Array '${node.name}' needs ${bytes} bytes; the limit is 65534.`, node.token);
+    if (sarrays.has(node.name)) throw new CompileError(`'${node.name}' is a string array; use a different name for a numeric array.`, node.token);
     const old = arrays.get(node.name);
     if (old) {
       if (old.sizes.join() !== sizes.join() || old.bits !== bits) {
@@ -146,9 +171,9 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     double: 1, sin: 1, cos: 1, tan: 1, atan: -1, sqrt: 1, deg2rad: 1, rad2deg: 1, absf: 1, limitf: 3, powf: -1, expf: -1, logf: -1,
   };
   const realFunctions = new Set(['double', 'sin', 'cos', 'tan', 'atan', 'sqrt', 'deg2rad', 'rad2deg', 'absf', 'limitf']);
-  const isBuiltin = node => Object.hasOwn(builtins, node.name) && !arrays.has(node.name);
+  const isBuiltin = node => Object.hasOwn(builtins, node.name) && !arrays.has(node.name) && !sarrays.has(node.name);
   const peekWidths = { peek: 1, wpeek: 2, lpeek: 4 };
-  const isIntrinsic = node => Object.hasOwn(intrinsics, node.name) && !arrays.has(node.name);
+  const isIntrinsic = node => Object.hasOwn(intrinsics, node.name) && !arrays.has(node.name) && !sarrays.has(node.name);
   let sprites = () => new Map();
   let assemblyObjects = [];
   let screenNode = null;
@@ -224,8 +249,8 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   const kind = name => ({ str: 'a string', int: 'an integer', dbl: 'a real' })[name];
 
   // A variable's type is fixed by its first use; reading one first makes it an int.
-  const declare = (name, type) => {
-    if (arrays.has(name)) throw new CompileError(`'${name}' is an array; use a different name for a plain variable.`, null);
+  const declare = (name, type, token = null) => {
+    if (arrays.has(name) || sarrays.has(name)) throw new CompileError(`'${name}' is an array; use a different name for a plain variable.`, token);
     if (!variables.has(name)) {
       const capacity = type === 'str' ? (sdimCaps.get(name) ?? stringCapacity) : 0;
       const size = type === 'str' ? capacity : intBytes;
@@ -238,7 +263,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   };
   const slot = name => declare(name, 'int').global;
   const bindTarget = (name, type, token) => {
-    const variable = declare(name, type);
+    const variable = declare(name, type, token);
     if (variable.type !== type) {
       throw new CompileError(`Variable '${name}' would change from ${kind(variable.type)} to ${kind(type)}; that is not supported.`, token);
     }
@@ -265,8 +290,15 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       case 'real':
         if (INT !== I32) bad('Real numbers need 32-bit ints (not #int16).', node);
         return 'dbl';
-      case 'var': return arrays.has(node.name) ? (arrays.get(node.name).real ? 'dbl' : 'int') : declare(node.name, 'int').type;
+      case 'var':
+        if (sarrays.has(node.name)) return 'str';
+        return arrays.has(node.name) ? (arrays.get(node.name).real ? 'dbl' : 'int') : declare(node.name, 'int').type;
       case 'index': {
+        if (sarrays.has(node.name)) {
+          stringArrayOf(node);
+          node.args.forEach(arg => { if (typeOf(arg) !== 'int') bad('Array subscripts must be integers.', arg); });
+          return 'str';
+        }
         if (isIntrinsic(node)) {
           if (node.args.length !== intrinsics[node.name]) bad(`'${node.name}' takes ${intrinsics[node.name]} argument(s).`, node);
           node.args.forEach(arg => { if (typeOf(arg) === 'str') bad(`'${node.name}' needs numbers.`, arg); });
@@ -341,6 +373,14 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     return array;
   }
 
+  function stringArrayOf(node) {
+    const array = sarrays.get(node.name);
+    if (node.args && node.args.length > array.sizes.length) bad(`String array '${node.name}' has ${array.sizes.length} dimension(s), but ${node.args.length} subscripts were given.`, node);
+    return array;
+  }
+  const stringElement = node => elementAddress(sarrays.get(node.name), node.args ?? []);
+  const isStringElement = node => (node.type === 'var' || node.type === 'index') && sarrays.has(node.name);
+
   // The address of an element. Each subscript is checked against its own size
   // (HSP stops with 'Array overflow'); missing trailing subscripts are zero.
   // offset = i0 + d0 * (i1 + d1 * (i2 + ...)), then scaled by the element size.
@@ -366,6 +406,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       offset = offset === null ? value : ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, offset, k16(array.sizes[k])), value);
     }
     offset ??= k16(0);
+    if (array.str) return ir.binary(Op.ADD, IRType.PTR, array.global, ir.binary(Op.MUL, I16, offset, k16(array.cap)));
     const scaled = array.bits === 32 ? ir.binary(Op.SHL, I16, offset, k16(2)) : ir.binary(Op.SHL, I16, offset, k16(1));
     return ir.binary(Op.ADD, IRType.PTR, array.global, scaled);
   }
@@ -442,6 +483,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     if (typeOf(node) === 'int') return [{ value: node }];
     if (typeOf(node) === 'dbl') return [{ real: node }];
     if (node.type === 'str') return [{ text: node.value }];
+    if (isStringElement(node)) return [{ element: node }];
     if (node.type === 'var') return [{ variable: node.name }];
     if (node.type === 'index') return [{ call: node }];
     const right = typeOf(node.right) === 'str' ? parts(node.right) : typeOf(node.right) === 'dbl' ? [{ real: node.right }] : [{ value: node.right }];
@@ -455,6 +497,8 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         if (part.text.replaceAll('\n', '')) ir.call(IRType.VOID, strings().hsp_sappend, [buffer, out.constant(part.text), k16(cap)]);
       } else if (part.variable !== undefined) {
         ir.call(IRType.VOID, strings().hsp_sappend, [buffer, variables.get(part.variable).global, k16(cap)]);
+      } else if (part.element !== undefined) {
+        ir.call(IRType.VOID, strings().hsp_sappend, [buffer, stringElement(part.element), k16(cap)]);
       } else if (part.call !== undefined) {
         appendCall(buffer, part.call, cap);
       } else if (part.real !== undefined) {
@@ -467,6 +511,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
 
   // The address of a string expression's text; temporary buffers are released by the caller.
   function addressOf(node) {
+    if (isStringElement(node)) return { pointer: stringElement(node), temporary: false };
     if (node.type === 'var') return { pointer: variables.get(node.name).global, temporary: false };
     if (node.type === 'str') return { pointer: out.constant(node.value), temporary: false };
     const buffer = acquire();
@@ -546,6 +591,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
           out.text(pending);
           pending = '';
           if (part.variable !== undefined) out.string(variables.get(part.variable).global);
+          else if (part.element !== undefined) out.string(stringElement(part.element));
           else if (part.call !== undefined || part.real !== undefined) {
             const buffer = acquire();
             if (part.call !== undefined) appendCall(buffer, part.call, scratchCapacity);
@@ -563,6 +609,12 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         return;
       }
       case 'sdim': {
+        if (node.dims) {
+          const array = sarrays.get(node.name);
+          zeroRoutine ??= addZeroRoutine(module);
+          ir.call(IRType.VOID, zeroRoutine, [array.global, k16(array.bytes)]);
+          return;
+        }
         ir.store(k8(0), bindTarget(node.name, 'str', node.token).global);
         return;
       }
@@ -571,6 +623,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       case 'file': return fileStatement(node);
       case 'speed': return speedStatement(node);
       case 'assign': {
+        if (sarrays.has(node.name)) return assignStringElement(node);
         if (node.index || arrays.has(node.name)) return assignElement(node);
         const valueType = typeOf(node.value);
         if (valueType === 'str') return assignString(node);
@@ -1229,6 +1282,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   // so each byte offset is mapped into its element (eb bytes per element).
   function peekTarget(node, command) {
     if (node.type !== 'var') bad(`'${command}' needs a variable name first.`, node);
+    if (sarrays.has(node.name)) bad(`'${command}' on a string array is not supported; use a plain sdim variable.`, node);
     const array = arrays.get(node.name);
     if (array) return { base: array.global, bytes: array.bytes, eb: array.bits / 8 };
     const variable = variables.get(node.name);
@@ -1296,7 +1350,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       inputRef = module.addGlobal(new GlobalValue('hsp_input', { isFunction: true }));
     }
     const known = variables.get(node.name);
-    if (arrays.has(node.name) || known?.type === 'dbl') bad(`'input' needs a text or integer variable; '${node.name}' is not one.`, node);
+    if (arrays.has(node.name) || sarrays.has(node.name) || known?.type === 'dbl') bad(`'input' needs a text or integer variable; '${node.name}' is not one.`, node);
     if (known?.type === 'int') {
       const buffer = acquire();
       ir.call(IRType.VOID, inputRef, [buffer, k16(scratchCapacity)]);
@@ -1401,11 +1455,30 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     statementOf({ type: 'assign', name: 'stat', op: '=', value: { type: 'int', value: 0, token: node.token }, token: node.token });
   }
 
+  function assignStringElement(node) {
+    const array = sarrays.get(node.name);
+    if (node.index) stringArrayOf({ name: node.name, args: node.index, token: node.token });
+    node.index?.forEach(arg => { if (typeOf(arg) !== 'int') bad('Array subscripts must be integers.', arg); });
+    if (typeOf(node.value) !== 'str') bad('String arrays hold text; this value is not text.', node.value);
+    if (node.op !== '=' && node.op !== '+') bad(`Operator '${node.op}=' on strings is not supported.`, node);
+    // A value that is itself an element could be the very element being changed, so it goes through a temporary copy.
+    let source;
+    if (isStringElement(node.value)) {
+      const buffer = acquire();
+      appendTo(buffer, node.value, scratchCapacity);
+      source = { pointer: buffer, temporary: true };
+    } else source = addressOf(node.value);
+    const target = elementAddress(array, node.index ?? []);
+    if (node.op === '=') ir.store(k8(0), target);
+    ir.call(IRType.VOID, strings().hsp_sappend, [target, source.pointer, k16(array.cap)]);
+    if (source.temporary) release();
+  }
+
   function assignString(node) {
     const target = bindTarget(node.name, 'str', node.token).global;
     if (node.op !== '=' && node.op !== '+') bad(`Operator '${node.op}=' on strings is not supported.`, node);
     const value = node.value;
-    if (node.op === '=' && value.type === 'var' && variables.get(value.name).global === target) return;
+    if (node.op === '=' && value.type === 'var' && !sarrays.has(value.name) && variables.get(value.name).global === target) return;
     const source = addressOf(value);
     if (node.op === '=') ir.store(k8(0), target);
     ir.call(IRType.VOID, strings().hsp_sappend, [target, source.pointer, k16(variables.get(node.name).capacity)]);

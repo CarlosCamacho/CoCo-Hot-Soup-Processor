@@ -9,7 +9,7 @@ Everything the CoCo HSP compiler accepts today. Anything else stops the build wi
 `switch` / `case` / `default` / `swbreak` / `swend`
 
 ## Variables and arrays
-`dim`, `ddim` (reals), `dim16` **(extension: 16-bit elements)**, `sdim name,size` (text buffer, up to 2048)
+`dim`, `ddim` (reals), `dim16` **(extension: 16-bit elements)**, `sdim name,size` (text buffer, up to 2048), `sdim name,size,n1[,n2,n3,n4]` (string array; each element is its own buffer, text is cut off at size-1; no `peek`/`poke`/`bsave`/`bload`/`input`/`foreach` on it)
 `= += -= *= /= \= &= |= ^= ++ --`
 Operators: `+ - * / \ & | ^ << >> = ! < <= > >=`
 Numbers: whole numbers (32-bit; 16-bit with `#int16` **extension**), reals `1.5` (16.16 fixed point), text `"abc"`, `$hex`, `%binary`, `'c'`
@@ -45,4 +45,4 @@ Names are `NAME.EXT[:drive]`; ints are saved as HSP's little-endian image. A mis
 `sfx` **(extension)**
 
 ## Not supported yet (each stops the build with a clear message)
-`pos`, `font`, `line`, `circle`, `gcopy`, `powf`, `expf`, `logf`, string arrays, recursion in `#deffunc`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`
+`pos`, `font`, `line`, `circle`, `gcopy`, `powf`, `expf`, `logf`, recursion in `#deffunc`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`

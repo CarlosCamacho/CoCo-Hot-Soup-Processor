@@ -1,0 +1,22 @@
+; 27 String arrays: a table of names.
+sdim name,12,4          ; 4 names, each up to 11 characters
+sdim grid,4,2,3         ; a 2 x 3 table of short words
+
+name(0)="Ada"
+name(1)="Grace"
+name(2)="Linus"
+name(3)=name(0)+" & "+name(1)
+
+repeat 4
+  mes "name "+cnt+" = "+name(cnt)+" ("+strlen(name(cnt))+")"
+loop
+
+; two subscripts: grid(column,row), the first subscript changes fastest
+grid(0,0)="a" : grid(1,0)="b"
+grid(0,2)="x" : grid(1,2)="y"
+mes grid(0,0)+grid(1,0)+grid(0,1)+"-"+grid(0,2)+grid(1,2)
+
+; sdim again empties the whole array
+sdim name,12,4
+mes "["+name(3)+"]"
+stop

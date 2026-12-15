@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -116,7 +116,8 @@ const rejected = (source, pattern) => {
 test('retyping a variable is diagnosed', () => {
   rejected('sdim a,0\n', /sdim' sizes must be constants/);
   rejected('n=4\nsdim a,n\n', /sdim' sizes must be constants/);
-  rejected('sdim a,10,3\n', /String arrays/);
+  rejected('n=3\nsdim a,10,n\n', /String array sizes must be constants/);
+  rejected('sdim a,10,0\n', /String array sizes must be constants/);
   rejected('sdim a\n', /needs a size/);
   rejected('a="x"\nmes strf(a)\n', /format written as a string in quotes/);
   rejected('mes strf("%d")\n', /1 value\(s\)|0 value/);
@@ -219,3 +220,32 @@ for (const folder of readdirSync(tutorialRoot).filter(n => /^\d\d-/.test(n)).sor
     });
   }
 }
+
+test('string arrays: bounds, cut-off, aliasing and clearing', { skip }, () => {
+  assert.equal(runs('sdim a,8,3\nmes "x"\na(3)="y"\nmes "z"\n'), 'x\nARRAY OVERFLOW\n');
+  assert.equal(runs('sdim a,8,3\ni=3\nmes "x"\nmes a(i)\n'), 'x\nARRAY OVERFLOW\n');
+  assert.equal(runs('sdim a,8,2,2\nmes "x"\nmes a(0,2)\n'), 'x\nARRAY OVERFLOW\n');
+  // text that does not fit an element is cut off at size-1 and never spills into the next element
+  assert.equal(runs('sdim a,4,2\na(1)="keep"\na(0)="abcdefgh"\nmes a(0)\nmes a(1)\n'), 'abc\nkee\n');
+  // an element used as its own value
+  assert.equal(runs('sdim a,16,2\na(0)="ab"\na(0)+=a(0)\nmes a(0)\na(1)=a(0)\nmes a(1)\ni=1\na(i)=a(i)\nmes a(i)\n'), 'abab\nabab\nabab\n');
+  // sdim again clears every element, and elements start empty
+  assert.equal(runs('sdim a,8,3\na(2)="x"\nsdim a,8,3\nmes "["+a(2)+"]"\n'), '[]\n');
+  // the elements are independent buffers laid out one after another
+  assert.equal(runs('sdim a,8,3\nrepeat 3\na(cnt)=str(cnt*11)\nloop\nmes a(0)+a(1)+a(2)\nmes strlen(a(1))\n'), '01122\n2\n');
+  // a bare array name means element 0
+  assert.equal(runs('sdim a,8,2\na(0)="zero"\nb=a\nmes b\na="new"\nmes a(0)\n'), 'zero\nnew\n');
+  // works under #int16
+  assert.equal(runs('#int16\nsdim a,8,2\na(1)="hi"\nmes a(1)+str(strlen(a(1)))\n'), 'hi2\n');
+});
+test('string arrays: diagnostics', () => {
+  rejected('sdim a,8,2\na(0)=5\n', /String arrays hold text/);
+  rejected('sdim a,8,2\na(0,1)="x"\n', /1 dimension/);
+  rejected('sdim a,8,2\nsdim a,8,3\n', /different shapes/);
+  rejected('sdim a,8\nsdim a,8,2\n', /is an array|string array/);
+  rejected('sdim a,8,2\ndim a,3\n', /string array/);
+  rejected('sdim a,8,2\na=1\n', /array/);
+  rejected('sdim a,8,2\nmes peek(a,0)\n', /string array/);
+  rejected('sdim a,8,2\ninput a\n', /needs a text or integer variable/);
+  rejected('sdim a,8,2\nforeach a\nloop\n', /foreach/);
+});

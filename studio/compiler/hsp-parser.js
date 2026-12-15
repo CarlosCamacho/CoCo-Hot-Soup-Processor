@@ -353,8 +353,10 @@ export function parse(text, options = {}) {
         if (!isOp(peek(), ',')) fail("'sdim' needs a size: sdim name,size.", token);
         next();
         const size = parseExpression();
-        if (isOp(peek(), ',')) fail("String arrays (sdim name,size,count) are not supported yet.", token);
-        return { type: 'sdim', name: name.value, size, token };
+        const dims = [];
+        while (isOp(peek(), ',')) { next(); dims.push(parseExpression()); }
+        if (dims.length > 4) fail("String arrays have at most 4 dimensions.", token);
+        return dims.length ? { type: 'sdim', name: name.value, size, dims, token } : { type: 'sdim', name: name.value, size, token };
       }
       case 'poke': case 'wpoke': case 'lpoke': {
         next();
