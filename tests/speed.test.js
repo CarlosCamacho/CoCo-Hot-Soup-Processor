@@ -33,7 +33,7 @@ const rejected = (source, pattern) => {
 };
 
 test('speed fast and speed normal write the SAM speed registers', { skip }, () => {
-  assert.deepEqual(speedLog('speed fast\nmes "a"\nspeed normal\nspeed FAST\n').log, ['fast', 'normal', 'fast']);
+  assert.deepEqual(speedLog('speed fast\nmes "a"\nspeed normal\nspeed FAST\n').log, ['fast', 'normal', 'fast', 'normal']);   // the last one hands the machine back at exit
   assert.deepEqual(speedLog('mes "no speed command"\n').log, []);
 });
 
@@ -46,7 +46,8 @@ test('disk commands slow the CPU for each sector and restore fast only when the 
   const fast = speedLog('speed fast\na=1\nbsave "a.dat",a\nexist "a.dat"\nbload "a.dat",a\nstop\n', { disk: true }).log;
   const calls = fast.filter(x => x === 'D').length;
   assert.ok(calls >= 8);
-  const body = fast.slice(1);
+  assert.equal(fast.at(-1), 'normal', 'and the program ends at the normal speed');
+  const body = fast.slice(1, -1);
   for (let i = 0; i < body.length; i += 3) assert.deepEqual(body.slice(i, i + 3), ['normal', 'D', 'fast'], `sector call ${i / 3}`);
   assert.equal(fast[0], 'fast');
 
@@ -58,8 +59,20 @@ test('speed works under a screen and is diagnosed when misused', { skip }, () =>
   assert.ok(buildHsp('screen 0,256,200\nspeed fast\n').ok);
   // 'speed' stays a usable variable name, as in HSP
   assert.equal(speedLog('speed=3\nmes speed*2\ndim speed2,2\nspeed2(1)=5\nspeed2(1)+=1\nmes speed2(1)\n').text, '6\n6\n');
-  assert.deepEqual(speedLog('speed=3\nspeed fast\nmes speed\n').log, ['fast']);
+  assert.deepEqual(speedLog('speed=3\nspeed fast\nmes speed\n').log, ['fast', 'normal']);
   rejected('speed turbo\n', /takes 'fast' or 'normal'/);
   rejected('speed 1\n', /takes 'fast' or 'normal'/);
   rejected('speed fast,1\n', /takes only/);
+});
+
+test('a program that uses speed hands the machine back at the normal speed however it ends', { skip }, () => {
+  assert.deepEqual(speedLog('speed fast\nmes "x"\nend\n').log, ['fast', 'normal']);
+  assert.deepEqual(speedLog('speed fast\nmes "x"\n').log, ['fast', 'normal'], 'falling off the end');
+  assert.deepEqual(speedLog('speed fast\nstop\n').log, ['fast', 'normal']);
+  // an error stops the program: FILE I/O ERROR (no disk in this machine) is printed, then the speed goes back
+  const err = speedLog('speed fast\nexist "a.dat"\nmes "not reached"\nend\n');
+  assert.equal(err.text, 'FILE I/O ERROR\n');
+  assert.equal(err.log[err.log.length - 1], 'normal');
+  assert.deepEqual(speedLog('mes "no speed command"\nend\n').log, [], 'a program that never uses speed is not touched');
+  assert.deepEqual(speedLog('#deffunc go\nspeed fast\nreturn\ngo\nend\n').log, ['fast', 'normal'], 'speed used only inside a #deffunc still counts');
 });

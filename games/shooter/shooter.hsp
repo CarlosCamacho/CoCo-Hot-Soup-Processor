@@ -13,6 +13,8 @@
 ;  Layout of this file: setup, then one main loop that calls a subroutine per job.
 ; ===========================================================================
 
+speed fast                     ; 1.79 MHz: the frame budget and the sound pitch were worked out for it (a CoCo 3 starts at 0.89).
+                               ; The program hands the machine back at the normal speed when it ends.
 maxframes = 0                  ; 0 = play until BREAK. (The tests set a limit here.)
 mode = 0                       ; 0 splash, 1 menu, 2 playing. (The tests start at 2.)
 

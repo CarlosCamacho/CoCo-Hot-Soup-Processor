@@ -14,9 +14,12 @@ what real HSP prints with the two `speed` lines taken out.
 - **The disk is slower than the CPU can go.** Disk BASIC's disk routines are timed for 0.89 MHz, so `exist`, `bsave` and
   `bload` slow the CPU for every sector and, after `speed fast`, put it back to fast when they finish. Without `speed fast`
   they simply leave it at normal.
-- **Not checked on hardware yet.** Timing loops in the runtime (the joystick comparator wait, the sound routines)
-  were written for 0.89 MHz and have not been tried at the fast speed, so check them before shipping a game with
-  `speed fast`.
+- **It hands the machine back.** A program that uses `speed` ends at the normal speed, whether it finishes, stops, or
+  stops on an error, because BASIC and the disk ROM expect it.
+- **Compiled code is not "full speed" by itself.** The CPU clock is a hardware setting, the same `POKE 65497,0` BASIC
+  programmers use. A compiled program is much faster per clock than BASIC, but it starts at 0.89 MHz like everything else.
+- **Not checked on hardware yet.** The joystick comparator wait and the sound routines are timed for 1.79 MHz (the sound engine's
+  sample rate assumes it), but none of it has been heard or felt on a real machine.
 
 ```
 sum of 0..999 = 499500

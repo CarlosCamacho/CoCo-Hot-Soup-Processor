@@ -43,7 +43,9 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   ir.setBlock(main.createBlock('start'));
   const out = createConsole(module, ir);
   const narrow = value => (INT === I16 ? value : ir.convert(Op.TRUNC, I16, value));
-  const finish = () => { if (graphics) ir.call(IRType.VOID, graphics.hsp_exit, []); };
+  // A program that uses 'speed' hands the machine back at the normal speed, however it ends (BASIC and the disk ROM expect it).
+  const restoreSpeed = () => { if (usesSpeed) ir.call(IRType.VOID, speedRoutines().slow, []); };
+  const finish = () => { restoreSpeed(); if (graphics) ir.call(IRType.VOID, graphics.hsp_exit, []); };
 
   const variables = new Map();
   const labels = new Map();
@@ -62,15 +64,18 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   const subroutines = new Set();
   const functions = program.functions ?? new Map();   // #defcfunc functions: called as name(args) inside expressions
   let callCount = 0;
+  let usesSpeed = false;
   const scan = value => {
     if (Array.isArray(value)) value.forEach(scan);
     else if (value && typeof value === 'object') {
       if (value.type === 'gosub') subroutines.add(value.label.name);
       if (value.type === 'call') subroutines.add(functions.get(value.name).label);
+      if (value.type === 'speed') usesSpeed = true;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') scan(child);
     }
   };
   scan(program);
+  for (const fn of functions.values()) scan(fn);
 
   // sdim sizes are constants, so every string buffer can be allocated before lowering.
   const sdimCaps = new Map();
@@ -419,7 +424,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       const block = main.createBlock('fatal');
       ir.setBlock(block);
       if (graphics) ir.call(IRType.VOID, graphics.hsp_fatal, []);     // the ROM is paged out: no printing
-      else out.text(message + '\r');
+      else { out.text(message + '\r'); restoreSpeed(); }
       ir.ret();
       ir.setBlock(origin);
       fatals.set(message, block);
@@ -1310,9 +1315,24 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   // speed fast | speed normal: a write to the SAM's speed registers ($FFD9 fast, $FFD8 normal). The disk commands slow
   // the CPU for each sector and put it back to fast afterwards when the program asked for fast.
   let speedFlag = null;
+  // Two tiny assembly routines (a call is cheaper for the optimizer than inline assembly in a big function).
+  let speedRefs = null;
+  function speedRoutines() {
+    if (!speedRefs) {
+      assemblyObjects.push({
+        name: 'hsp_speed.asm',
+        text: ['        SECTION .text', '        EXPORT  hsp_spd_fast', '        EXPORT  hsp_spd_slow', 'hsp_spd_fast', '        STA     $FFD9', '        RTS', 'hsp_spd_slow', '        STA     $FFD8', '        RTS', ''].join('\n'),
+      });
+      speedRefs = {
+        fast: module.addGlobal(new GlobalValue('hsp_spd_fast', { isFunction: true })),
+        slow: module.addGlobal(new GlobalValue('hsp_spd_slow', { isFunction: true })),
+      };
+    }
+    return speedRefs;
+  }
   function speedStatement(node) {
-    speedFlag ??= module.addGlobal(new GlobalValue('hsp_fast', { size: 1, linkage: 'internal' }));
-    ir.asm(node.fast ? '\tSTA\t$FFD9' : '\tSTA\t$FFD8');
+    speedFlag ??= module.addGlobal(new GlobalValue('hsp_fastflag', { size: 1, linkage: 'internal' }));
+    ir.call(IRType.VOID, node.fast ? speedRoutines().fast : speedRoutines().slow, []);
     ir.store(k8(node.fast ? 1 : 0), speedFlag);
   }
   let diskRefs = null;
