@@ -47,9 +47,10 @@ sprload 40,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,168,48,56
 sprload 41,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",192,56,48,56,31    ; stage 1 diver: the talon
 sprload 42,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",336,112,48,56,31   ; stage 2 drifter: the armored tank
 sprload 43,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",192,224,48,56,31   ; stage 2 diver: the scarlet
-; Power-ups (32x32 in the pack; flag 19 = half size, even x, half width: 8x16). P: twin shot for 10 seconds. 1UP: a life.
-sprload 44,"../../assets/arcade-v11/01_ships_and_effects/powerups.gif",0,0,32,32,19
-sprload 45,"../../assets/arcade-v11/01_ships_and_effects/powerups.gif",160,32,32,32,19
+; Power-ups (32x32 in the pack, filled solid black inside the border by art/make_powerups.py; flag 3 = half size, even x:
+; 16x16, full width so the letters stay readable). P: twin shot for 10 seconds. 1UP: a life.
+sprload 44,"art/powerups.gif",0,0,32,32,3
+sprload 45,"art/powerups.gif",32,0,32,32,3
 sprload 3,"art/shot.gif",0,0,6,20,23                   ; player shot: the pack's laser in magenta (art/make_shot.py)
 sprload 4,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",258,22,10,10,23  ; enemy bullet
 sprload 5,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",50,62,44,44,19    ; explosion frames
@@ -593,7 +594,7 @@ terrfill
   if pu=0 : return
   puy+=1
   if puy>180 : pu=0 : return
-  if abs(pux+4-(plx(0)+6))<9 : if abs(puy+8-(ply(0)+14))<18 {
+  if abs(pux+8-(plx(0)+6))<13 : if abs(puy+8-(ply(0)+14))<18 {
     pu=0
     if puk=0 : twin=300
     if puk=1 : if lives<9 : lives+=1

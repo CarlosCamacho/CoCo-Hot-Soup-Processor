@@ -438,7 +438,7 @@ test('power-ups: P gives a twin shot for a while, 1UP a life; one is drawn on sc
   const shown = play(frames(31).replace('  frame+=1\n', '  frame+=1\n  if frame=30 : pu=1 : pux=40 : puy=60 : puk=0\n'), []);
   const px = shown.g.screen.pixels, W = shown.g.screen.width;
   let lit = 0;
-  for (let y = 60; y < 76; y++) for (let x = 40; x < 48; x++) if (![0, 1, 7, 8].includes(px[y * W + x])) lit++;
+  for (let y = 60; y < 76; y++) for (let x = 40; x < 56; x++) if (![0, 1, 7, 8].includes(px[y * W + x])) lit++;
   assert.ok(lit > 30, `power-up pixels on screen (${lit})`);
 });
 

@@ -5,8 +5,8 @@
 screen 0,160,200,24,2
 terrain "../../games/shooter/art/terrain.gif",0,0,16,24,2
 sprload 1,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56,31
-sprload 44,"../../assets/arcade-v11/01_ships_and_effects/powerups.gif",0,0,32,32,19
-sprload 45,"../../assets/arcade-v11/01_ships_and_effects/powerups.gif",160,32,32,32,19
+sprload 44,"../../games/shooter/art/powerups.gif",0,0,32,32,3
+sprload 45,"../../games/shooter/art/powerups.gif",32,0,32,32,3
 objdef 3,1,1                    ; the ship
 objdef 7,44,1,2                 ; the power-up: frame = kind
 dim16 plx,1 : dim16 ply,1
@@ -20,7 +20,7 @@ repeat 70
   if twin>0 : twin-=1
   if pu {
     puy+=1
-    if abs(pux+4-(plx(0)+6))<9 : if abs(puy+8-(ply(0)+14))<18 {
+    if abs(pux+8-(plx(0)+6))<13 : if abs(puy+8-(ply(0)+14))<18 {
       pu=0
       if puk=0 : twin=300
       if puk=1 : lives+=1
