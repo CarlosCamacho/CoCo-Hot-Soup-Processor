@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
 import { loadMachine, runGraphics, readBuffer } from './run-native.js';
+import { fromDECB } from '../shared/core/src/driver/formats.js';
 import { readGif } from '../studio/gfx/gif.js';
 
 const emu = await loadMachine();
@@ -133,6 +134,10 @@ test('sprite code lives in a bank, and the picture is the same as with everythin
   // With the stage 2 boss the sprite code no longer fits page $37 alone and spills into $3C (unverified on hardware).
   assert.deepEqual(game.linked.banks.map(b => b.page), [0x37, 0x3c]);
   assert.ok(game.linked.banks[0].bytes.length > 3000, 'the sprites are in it');
+  // LOADM must not remap the window that holds BASIC's stack ($2000-$3FFF under CLEAR 200,&H35FF): the banks go in via $4000.
+  const records = fromDECB(game.bin).segments;
+  assert.deepEqual(records.filter(r => r.origin === 0xffa2).map(r => r.bytes[0]), [0x37, 0x3c, 0x3a], 'PAR2 selects each page, then restores $3A');
+  assert.equal(records.some(r => r.origin >= 0x2000 && r.origin < 0x4000 && r.origin + r.bytes.length <= 0x3600), false, 'nothing is loaded through $2000-$35FF');
   assert.equal(buildHsp(frames(2), { exit: 'return', baseDir: dir, bank: false }).ok, false, 'resident, the game is over budget');
 });
 

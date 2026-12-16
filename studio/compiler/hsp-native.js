@@ -61,9 +61,13 @@ export const spriteBankPage = 0x37;
 // which a graphics program has remapped to its screen anyway, and nothing else of ours uses them. Unverified on hardware.
 export const spriteBankPages = [0x37, 0x3c, 0x3d, 0x3e];
 export const spriteBankWindow = 0xe000;
+// LOADM copies each bank through this window of the CPU's map. Core's default ($2000) holds BASIC's stack and string
+// space under CLEAR 200,&H35FF, so remapping it mid-load pulls the stack out from under LOADM and it crashes. $4000-$5FFF
+// is above BASIC's memory top and is only filled by our own image, which loads last.
+export const bankLoadWindow = 0x4000;
 const bankRoom = 0xfe00 - spriteBankWindow;
 
-export function compileNativeImage(module, helpers, { optLevel = 2, objects: assembly = [], screenBytes = 0, bank = true, ignoreBudget = false } = {}) {
+export function compileNativeImage(module, helpers, { optLevel = 2, objects: assembly = [], screenBytes = 0, bank = true, ignoreBudget = false, diskName = 'PROGRAM' } = {}) {
   const banked = bank && screenBytes <= 7 * 0x2000;
   const target = new Target({ machine: Machine.COCO3, cpu: Cpu.M6809, os: HostOS.RSDOS, ramKB: 128 });
   const program = compileIRToObject(module, target, { optLevel, verifyEachPass: true });
@@ -102,8 +106,8 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
   if (!ignoreBudget && linked.layout.bssEnd > imageLimit - stackReserve) {
     throw new CompileError(`Native image needs $${linked.layout.bssEnd.toString(16)} but the budget ends at $${(imageLimit - stackReserve).toString(16)} (the last ${stackReserve} bytes below $${imageLimit.toString(16)} are the stack).`);
   }
-  const bin = linked.banks.length ? toDECBBanked(linked.bytes, linked.origin, linked.entry, linked.banks) : toDECB(linked.bytes, linked.origin, linked.entry);
-  const dsk = toDSK(linked.bytes, linked.origin, linked.entry, { file: bin });
+  const bin = linked.banks.length ? toDECBBanked(linked.bytes, linked.origin, linked.entry, linked.banks, { loadWindow: bankLoadWindow }) : toDECB(linked.bytes, linked.origin, linked.entry);
+  const dsk = toDSK(linked.bytes, linked.origin, linked.entry, { file: bin, name: diskName });
   linked.bin = bin;                      // the tests load this the way LOADM would, banked pages included
   return {
     ok: true, diagnostics: [], bin, dsk, linked,
