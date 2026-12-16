@@ -130,7 +130,8 @@ test('sprite code lives in a bank, and the picture is the same as with everythin
   assert.deepEqual(Array.from(run(banked).screen.pixels), Array.from(run(resident).screen.pixels));
   // The game itself uses the bank too (it no longer fits without it).
   const game = build(frames(2));
-  assert.equal(game.linked.banks.length, 1);
+  // With the stage 2 boss the sprite code no longer fits page $37 alone and spills into $3C (unverified on hardware).
+  assert.deepEqual(game.linked.banks.map(b => b.page), [0x37, 0x3c]);
   assert.ok(game.linked.banks[0].bytes.length > 3000, 'the sprites are in it');
   assert.equal(buildHsp(frames(2), { exit: 'return', baseDir: dir, bank: false }).ok, false, 'resident, the game is over budget');
 });
@@ -267,4 +268,49 @@ test('eight kills bring the boss', { skip }, () => {
   }
   assert.ok(came, 'the 8th kill starts the boss');
   assert.equal(came.word('bhp') <= 30, true);
+});
+
+// ---- stage 2: the armored titan ----
+const withTitan = (hp = 50) => src => src.replace('boss=0 : bhp=0 : bxp=0 : bdir=1 : bclk=0', `boss=1 : bhp=${hp} : bxp=108 : bdir=1 : bclk=40`)
+  .replace('stage=0 : n6=0 : lvl=0', 'stage=0 : n6=0 : lvl=1');
+
+test('stage 2: the titan is drawn, fires a fan of seven and takes fifty hits', { skip }, () => {
+  const b = play(withTitan()(frames(60)), []);
+  assert.equal(b.word('lvl'), 1);
+  assert.equal(b.word('bhp'), 50);
+  const px = b.g.screen.pixels, W = b.g.screen.width, x0 = b.word('bxp');
+  let colored = 0;
+  for (let y = 16; y < 56; y++) for (let x = x0 + 2; x < x0 + 38; x++) if (![0, 1, 2, 3].includes(px[y * W + x])) colored++;
+  assert.ok(colored > 250, `titan pixels on screen (${colored})`);
+  let fan = false;
+  for (let n = 30; n <= 70 && !fan; n += 2) {
+    const q = play(withTitan()(frames(n)), []);
+    const bySpeed = new Map();
+    for (let i = 0; i < q.word('nb'); i++) {
+      const key = q.word('by', i);
+      bySpeed.set(key, [...(bySpeed.get(key) ?? []), q.word('bvx', i) << 16 >> 16]);
+    }
+    fan = [...bySpeed.values()].some(v => v.length === 7 && v.slice().sort((x, y) => x - y).join() === '-3,-2,-1,0,1,2,3');
+  }
+  assert.ok(fan, 'seven bullets leave together');
+});
+
+test('stage 2: beating the titan scores twenty and starts stage 1 again; twelve kills bring it', { skip }, () => {
+  let ended = null;
+  for (let n = 40; n <= 400 && !ended; n += 20) {
+    const q = play(withTitan(1)(frames(n)), [SPACE]);
+    if (q.word('boss') === 0) ended = q;
+  }
+  assert.ok(ended, 'the titan dies');
+  assert.ok(ended.word('score') >= 20, `twenty points (score ${ended.word('score')})`);
+  assert.equal(ended.word('lvl'), 0, 'back to stage 1');
+  let came = null, early = null;
+  for (let n = 100; n <= 400 && !came; n += 20) {
+    const q = play(frames(n).replace('kills=0', 'kills=11').replace('lvl=0', 'lvl=1'), [SPACE]);
+    if (q.word('boss') === 1) came = q;
+  }
+  assert.ok(came, 'the 12th kill starts the titan');
+  assert.equal(came.word('bhp') <= 50 && came.word('bhp') > 30, true);
+  early = play(frames(400).replace('kills=0', 'kills=7').replace('lvl=0', 'lvl=1'), [SPACE]);
+  assert.equal(early.word('boss'), 0, 'eight kills are not enough in stage 2');
 });
