@@ -131,14 +131,14 @@ test('sprite code lives in a bank, and the picture is the same as with everythin
   assert.deepEqual(Array.from(run(banked).screen.pixels), Array.from(run(resident).screen.pixels));
   // The game itself uses the bank too (it no longer fits without it).
   const game = build(frames(2));
-  // The 160x200 map screen fills all eight screen blocks $30-$37, so the sprite code goes to $3C and the map and its tiles to $3E.
-  assert.deepEqual(game.linked.banks.map(b => b.page), [0x3c, 0x3e]);
+  // The 160x200 map screen fills all eight screen blocks $30-$37, so the sprite code goes to $3C-$3D and the map and its tiles to $3E.
+  assert.deepEqual(game.linked.banks.map(b => b.page), [0x3c, 0x3d, 0x3e]);
   assert.ok(game.linked.banks[0].bytes.length > 3000, 'the sprites are in it');
   // LOADM must not remap the window that holds BASIC's stack ($2000-$3FFF under CLEAR 200,&H35FF): the banks go in via $4000.
   const records = fromDECB(game.bin).segments;
   // A CoCo 3 runs BASIC from its RAM copy in blocks $3C-$3F, so LOADM never writes them: both pages are staged in screen
-  // blocks ($3C in $30-$31, $3E in $32) and hsp_boot (the EXEC address) moves them into place.
-  assert.deepEqual(records.filter(r => r.origin === 0xffa2).map(r => r.bytes[0]), [0x30, 0x32, 0x3a], 'PAR2 selects each staging block, then restores $3A');
+  // blocks ($30, $31, $32) and hsp_boot (the EXEC address) moves them into place.
+  assert.deepEqual(records.filter(r => r.origin === 0xffa2).map(r => r.bytes[0]), [0x30, 0x31, 0x32, 0x3a], 'PAR2 selects each staging block, then restores $3A');
   assert.equal(game.linked.exec, game.linked.symbols.get('hsp_boot'), 'the program starts at hsp_boot');
   assert.equal(fromDECB(game.bin).exec, game.linked.exec);
   const ran = play(frames(2), []);
@@ -195,7 +195,12 @@ test('menu: down moves the pick, wrapping; fire on SOUND toggles; QUIT ends', { 
   const snd = toMenu(8, [SPACE], start);
   assert.equal(snd.word('soundon'), 0, 'fire on SOUND ON turns it off');
   // QUIT: the pick is on the last line, fire ends the program (the run returns before maxframes).
-  const quit = toMenu(60, [SPACE], src => src.replace('mode = 0', 'mode = 1').replace('msel=0 : jlast=0', 'msel=2 : jlast=0'));
+  assert.equal(snd.word('frame'), 8, 'and the menu keeps running');
+  // RGB/COMPOSITE: fire switches to the TV colors, and the longer word still fits.
+  const tv = toMenu(8, [SPACE], src => src.replace('mode = 0', 'mode = 1').replace('msel=0 : jlast=0', 'msel=2 : jlast=0'));
+  assert.equal(tv.word('tv'), 1, 'fire on RGB switches to COMPOSITE');
+  assert.equal(tv.word('frame'), 8, 'and the menu keeps running');
+  const quit = toMenu(60, [SPACE], src => src.replace('mode = 0', 'mode = 1').replace('msel=0 : jlast=0', 'msel=3 : jlast=0'));
   assert.ok(quit.word('frame') < 20, `QUIT ended the program early (frame ${quit.word('frame')})`);
   // START: the game begins with 3 lives and mode 2.
   const go = toMenu(10, [SPACE], src => src.replace('mode = 0', 'mode = 1'));
@@ -236,10 +241,10 @@ test('the boss sweeps across the top, fires a fan of five and shows on screen', 
   const b = play(withBoss()(frames(60)), []);
   assert.ok(b.word('bxp') !== a.word('bxp'), 'it moves sideways');
   assert.equal(b.word('bhp'), 30, 'nobody has hurt it');
-  // The sprite is 38x28 at y=20: the area is not bare terrain (palette entries other than 0, 2, 3 are in it).
+  // The sprite is at y=14: the area is not bare terrain (palette entries other than the ground's 0, 1, 7, 8 are in it).
   const px = b.g.screen.pixels, W = b.g.screen.width, x0 = b.word('bxp');
   let colored = 0;
-  for (let y = 22; y < 46; y++) for (let x = x0 + 2; x < x0 + 36; x++) if (![0, 1, 2, 3].includes(px[y * W + x])) colored++;
+  for (let y = 22; y < 46; y++) for (let x = x0 + 2; x < x0 + 36; x++) if (![0, 1, 7, 8].includes(px[y * W + x])) colored++;
   assert.ok(colored > 150, `boss pixels on screen (${colored})`);
   // Its fan: five bullets at one height with sideways speeds -2..2.
   let fan = false;
@@ -291,10 +296,10 @@ test('stage 2: the titan is drawn, fires a fan of seven and takes fifty hits', {
   const b = play(withTitan()(frames(60)), []);
   assert.equal(b.word('lvl'), 1);
   assert.equal(b.word('bhp'), 50);
-  // Its 20x40 cell at y=16 holds colors the stone ground does not (entries other than 0-4); without it, the area holds few.
+  // Its 20x40 cell at y=16 holds colors the blue stone ground does not (entries other than 0, 1, 7, 8); without it, the area holds few.
   const x0 = b.word('bxp');
   const colored = q => { const px = q.g.screen.pixels, W = q.g.screen.width; let n = 0;
-    for (let y = 16; y < 56; y++) for (let x = x0; x < x0 + 20; x++) if (![0, 1, 2, 3, 4].includes(px[y * W + x])) n++; return n; };
+    for (let y = 16; y < 56; y++) for (let x = x0; x < x0 + 20; x++) if (![0, 1, 7, 8].includes(px[y * W + x])) n++; return n; };
   const bare = colored(play(frames(60).replace('n6=0 : lvl=0', 'n6=0 : lvl=1'), []));
   assert.ok(colored(b) > bare + 100, `titan pixels on screen (${colored(b)}, ${bare} without it)`);
   let fan = false;
@@ -359,11 +364,11 @@ const mapRows = q => {
 };
 
 test('each stage has its own ground; a boss kill brings a mix of this and the next, then the next', { skip }, () => {
-  // Tiles 0-3 stone (entries 2 3 4), 4-6 lava (1 10 11), 7-9 alien (2 7 14).
+  // Tiles 0-3 blue stone (entries 1 7 8), 4-6 lava (1 10 11), 7-9 alien (2 7 14).
   const tilesOf = q => new Set(mapRows(q).slice(0, 9).flat().concat(mapRows(q).slice(15).flat()));
   const first = play(frames(10), []);
   assert.equal(first.word('bg'), 0);
-  assert.ok([...tilesOf(first)].every(t => t <= 3) && colors(first).has(4), 'stage 1 is stone (tiles 0-3, entry 4 on screen)');
+  assert.ok([...tilesOf(first)].every(t => t <= 3) && colors(first).has(8), 'stage 1 is blue stone (tiles 0-3, entry 8 on screen)');
   const second = play(atStage(1)(frames(10)), []);
   assert.ok([...tilesOf(second)].every(t => t >= 4 && t <= 6) && colors(second).has(10), 'stage 2 is lava (tiles 4-6, entry 10)');
   const third = play(atStage(2)(frames(10)), []);
@@ -394,7 +399,7 @@ test('a stage is its main tile, with detail tiles dropped in every row or two; t
   assert.ok(rowsWithDetail >= 5, `at least every other row has a detail (${rowsWithDetail} of 10)`);
   const mix = play(frames(10).replace('bg=0 : mixn=0 : god=0', 'bg=0 : mixn=12 : god=0'), []);
   const c = colors(mix);
-  assert.ok(c.has(4) && c.has(10), 'stone and lava both on screen');
+  assert.ok(c.has(8) && c.has(10), 'stone and lava both on screen');
   const mt = mapRows(mix).flat();
   assert.ok(mt.includes(0) && mt.includes(4), 'the mixed rows hold both main tiles');
 });
@@ -403,11 +408,50 @@ test('G on the menu turns GOD mode on and off; in GOD mode bullets cost no life'
   const menu = src => src.replace('mode = 2', 'mode = 1');
   const on = play(menu(frames(20)), [G_KEY]);
   assert.equal(on.word('god'), 1, 'a press turns it on (holding it does not flip it back)');
-  assert.equal(on.word('n6'), 36, 'the menu shows three more letters: GOD');
+  assert.equal(on.word('n6'), 39, 'the menu shows three more letters: GOD');
+  assert.equal(on.word('frame'), 20, 'and keeps running (the letter group has room)');
+  // The longest menu: COMPOSITE, SOUND ON and GOD. Every letter is an object of group 6; one too many stops the program.
+  const longest = play(menu(frames(20)).replace('tv=0 :', 'tv=1 :').replace('god=0 : glast=0', 'god=1 : glast=0'), []);
+  assert.equal(longest.word('n6'), 45);
+  assert.equal(longest.word('frame'), 20, 'the longest menu runs');
   // A bullet dropped onto the ship at frame 30, as in the game-over test.
   const hit = src => src.replace('  frame+=1\n', '  frame+=1\n  if frame=30 : bx(0)=plx(0)+4 : by(0)=ply(0)+12 : bvx(0)=0 : bvy(0)=0 : nb=1\n');
   const mortal = play(hit(frames(40)), []);
   assert.equal(mortal.word('lives'), 2, 'normally the bullet costs a life');
   const godly = play(hit(frames(40)).replace('god=0 : glast=0', 'god=1 : glast=0'), []);
   assert.equal(godly.word('lives'), 3, 'in GOD mode it does not');
+});
+
+// ---- power-ups and the enemies of each stage ----
+// At frame 30 a power-up of kind k is put right on the ship.
+const gift = k => src => src.replace('  frame+=1\n', `  frame+=1\n  if frame=30 : pu=1 : pux=plx(0) : puy=ply(0)+4 : puk=${k}\n`);
+
+test('power-ups: P gives a twin shot for a while, 1UP a life; one is drawn on screen', { skip }, () => {
+  const p = play(gift(0)(frames(34)), []);
+  assert.equal(p.word('pu'), 0, 'flying into it collects it');
+  assert.ok(p.word('twin') > 290, `twin shot for 300 frames (${p.word('twin')} left)`);
+  const shots = play(gift(0)(frames(36)), [SPACE]);
+  const xs = Array.from({ length: shots.word('ns') }, (_, i) => shots.word('sx', i));
+  assert.ok(xs.some(x => xs.includes(x + 6)), `two shots side by side (x ${xs.join(',')})`);
+  assert.equal(play(gift(1)(frames(34)), []).word('lives'), 4, '1UP adds a life');
+  // Out of the ship's way, it shows: the P is mostly white and orange (entries 6 and 12) on the blue stone.
+  const shown = play(frames(31).replace('  frame+=1\n', '  frame+=1\n  if frame=30 : pu=1 : pux=40 : puy=60 : puk=0\n'), []);
+  const px = shown.g.screen.pixels, W = shown.g.screen.width;
+  let lit = 0;
+  for (let y = 60; y < 76; y++) for (let x = 40; x < 48; x++) if (![0, 1, 7, 8].includes(px[y * W + x])) lit++;
+  assert.ok(lit > 30, `power-up pixels on screen (${lit})`);
+});
+
+test('each stage has its own enemies: frame = type + stage*2 of a four-frame group', { skip }, () => {
+  assert.match(original, /objdef 1,40,3,4 /);
+  assert.match(original, /objput 1,cnt,ex\(cnt\),ey\(cnt\),ety\(cnt\)\+lvl\*2/);
+  // The same scene at stage 1 and stage 2 draws different ships where the enemies are.
+  const scene = lvl => play(frames(31).replace('n6=0 : lvl=0', `n6=0 : lvl=${lvl}`)
+    .replace('  frame+=1\n', '  frame+=1\n  if frame=30 : ne=2 : ex(0)=30 : ey(0)=60 : ety(0)=0 : ex(1)=100 : ey(1)=60 : ety(1)=1 : eclock(0)=99 : eclock(1)=99\n'), []);
+  const a = scene(0).g.screen.pixels, b = scene(1).g.screen.pixels, W = 160;
+  for (const x0 of [30, 100]) {
+    let diff = 0;
+    for (let y = 60; y < 90; y++) for (let x = x0; x < x0 + 14; x++) if (a[y * W + x] !== b[y * W + x]) diff++;
+    assert.ok(diff > 40, `the ship at x=${x0} differs between stages (${diff} pixels)`);
+  }
 });
