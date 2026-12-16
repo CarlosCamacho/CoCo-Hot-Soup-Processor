@@ -378,7 +378,7 @@ export function parse(text, options = {}) {
         const value = parseExpression();
         return { type: 'poke', width: word === 'poke' ? 1 : word === 'wpoke' ? 2 : 4, name: name.value, index, value, token };
       }
-      case 'screen': case 'cls': case 'color': case 'palcolor': case 'pset': case 'boxf': case 'line': case 'circle': case 'pos': case 'redraw': case 'sprload': case 'sprput': case 'scroll': case 'objdef': case 'objput': case 'objerase': case 'objsync': case 'objclear': case 'objdraw': case 'tileload': case 'tilerow': case 'terrain': case 'sfx': case 'palrgb': {
+      case 'screen': case 'cls': case 'color': case 'palcolor': case 'pset': case 'boxf': case 'line': case 'circle': case 'pos': case 'redraw': case 'sprload': case 'sprput': case 'scroll': case 'objdef': case 'objput': case 'objerase': case 'objsync': case 'objclear': case 'objdraw': case 'tileload': case 'tilerow': case 'terrain': case 'terrmap': case 'terrfill': case 'sfx': case 'palrgb': {
         next();
         return { type: 'gfx', name: word, args: parseArgs(), token };
       }

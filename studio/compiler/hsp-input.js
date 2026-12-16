@@ -31,6 +31,14 @@ export const keys = [
   { bit: 32768, name: 'W', code: 87, col: 7, row: 2 },
 ];
 
+// Where a letter (Windows codes 65-90) or digit (48-57) sits in the matrix: '@' A..G are row 0, H..O row 1, P..W row 2,
+// X Y Z row 3 (columns 0-7 left to right); 0..7 row 4, 8 9 row 5. getkey reads these directly (hsp_keyat).
+export function matrixKey(code) {
+  if (code >= 65 && code <= 90) { const n = code - 64; return { col: n & 7, row: n >> 3 }; }
+  if (code >= 48 && code <= 57) { const n = code - 48; return { col: n & 7, row: 4 + (n >> 3) }; }
+  return null;
+}
+
 export function addInput(module) {
   const refs = {};
   const declare = (name, returnType, types) => {
@@ -95,6 +103,16 @@ export function addInput(module) {
     }
     ir.store(k8(0xff), at(0xff02), { volatile: true });          // no column selected
     ir.ret(ir.load(I16, state));
+  }
+
+  // hsp_keyat(column, row): 1 while the key at that place in the keyboard matrix is held (getkey for keys with no
+  // stick bit: the letters and digits).
+  {
+    const { ir, params: [column, row] } = declare('hsp_keyat', I16, [I16, I16]);
+    ir.store(ir.convert(Op.TRUNC, I8, ir.binary(Op.XOR, I16, ir.binary(Op.SHL, I16, k16(1), column), k16(0xff))), at(0xff02), { volatile: true });
+    const rows = ir.convert(Op.ZEXT, I16, ir.load(I8, at(0xff00), { volatile: true }));
+    ir.store(k8(0xff), at(0xff02), { volatile: true });
+    ir.ret(ir.convert(Op.ZEXT, I16, ir.icmp('eq', ir.binary(Op.AND, I16, rows, ir.binary(Op.SHL, I16, k16(1), row)), k16(0))));
   }
 
   // hsp_joy(port): joystick 0 (right) or 1 (left) as bits 1 left, 2 up, 4 right, 8 down, 16 fire, 32 second fire.

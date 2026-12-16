@@ -11,7 +11,7 @@ import { addZeroRoutine } from './hsp-arrays.js';
 import { addFrameRoutines } from './hsp-frames.js';
 import { addGraphics, gimeValue, nearestColor, screenSizes } from './hsp-gime.js';
 import { readGif } from '../gfx/gif.js';
-import { addInput, keys as inputKeys } from './hsp-input.js';
+import { addInput, keys as inputKeys, matrixKey } from './hsp-input.js';
 import { addIntrinsics } from './hsp-intrinsics.js';
 import { addRealRoutines, realsAssembly } from './hsp-reals.js';
 import { inputAssembly } from './hsp-console.js';
@@ -29,7 +29,7 @@ const gosubDepthRecursive = 32;
 const arithmetic = { '+': Op.ADD, '-': Op.SUB, '*': Op.MUL, '/': Op.SDIV, '\\': Op.SREM, '&': Op.AND, '|': Op.OR, '^': Op.XOR, '<<': Op.SHL, '>>': Op.ASHR };
 const comparisons = { '==': 'eq', '!=': 'ne', '<': 'slt', '<=': 'sle', '>': 'sgt', '>=': 'sge' };
 
-export function lower(program, { intBits = 32, exit = 'reset', readAsset = null } = {}) {
+export function lower(program, { intBits = 32, exit = 'reset', readAsset = null, terrainPage = null } = {}) {
   // intBits 16 is a CoCo extension (#int16): every int, cnt and array element is 16-bit
   // and wraps at 16 bits. It is several times faster on the 6809 than HSP's 32-bit ints.
   const INT = intBits === 16 ? I16 : I32;
@@ -211,6 +211,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   const objectNodes = [];
   const tileNodes = [];
   const terrainNodes = [];
+  let usesTerrmap = null;
   let usesSfx = null;
   const findScreen = value => {
     if (Array.isArray(value)) value.forEach(findScreen);
@@ -242,6 +243,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       if (value.type === 'gfx' && value.name === 'objdef') objectNodes.push(value);
       if (value.type === 'gfx' && value.name === 'tileload') tileNodes.push(value);
       if (value.type === 'gfx' && value.name === 'terrain') terrainNodes.push(value);
+      if (value.type === 'gfx' && value.name === 'terrmap') usesTerrmap ??= value;
       if (value.type === 'gfx' && value.name === 'sfx') usesSfx ??= value;
       if (value.type === 'mes') usesMes ??= value;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') findScreen(child);
@@ -250,7 +252,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   findScreen(program);
   if (screenNode && usesMes) throw new CompileError("'mes' cannot be used together with 'screen' yet (no graphics text).", usesMes.token);
   if (screenNode) {
-    const added = addGraphics(module, { width: screenNode.args[1].value, height: screenNode.args[2].value, virtual: screenNode.args[3]?.value ?? 0, pages: screenNode.args[4]?.value ?? 1, sound: !!usesSfx, exit });
+    const added = addGraphics(module, { width: screenNode.args[1].value, height: screenNode.args[2].value, virtual: screenNode.args[3]?.value ?? 0, pages: screenNode.args[4]?.value ?? 1, sound: !!usesSfx, exit, terrainPage: (screenNode.args[4]?.value ?? 1) === 2 ? terrainPage : null });
     if (usesSfx && (screenNode.args[4]?.value ?? 1) !== 2) throw new CompileError("'sfx' needs a double-buffered screen (screen 0,256,200,24,2): sound is played while 'redraw' waits.", usesSfx.token);
     graphics = added.refs;
     graphicsAdded = added;
@@ -260,6 +262,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     for (const node of tileNodes) loadTile(node, added);
     if (added.paged) loadTerrain(terrainNodes, added, screenNode);
     else if (terrainNodes.length) throw new CompileError("'terrain' needs a double-buffered screen: screen 0,256,200,24,2.", terrainNodes[0].token);
+    if (usesTerrmap && !added.paged) throw new CompileError("'terrmap' needs a double-buffered screen with 'terrain' tiles.", usesTerrmap.token);
     for (const node of objectNodes) defineObjects(node, added);
   }
   let inSubroutine = false;
@@ -866,7 +869,11 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       if (args.length !== 1 || args[0].type !== 'int') bad("'getkey' needs a variable and a constant key code.", node);
       const key = inputKeys.find(k => k.code === args[0].value);
       if (args[0].value === 1 || args[0].value === 2) result = k16(0);        // mouse buttons: none on a CoCo
-      else if (!key) bad(`Key code ${args[0].value} is not available on the CoCo keyboard yet (arrows 37-40, space 32, enter 13, ctrl 17, esc 27, Z 90, X 88, C 67, A 65, W 87).`, args[0]);
+      else if (!key && matrixKey(args[0].value)) {
+        const place = matrixKey(args[0].value);
+        result = ir.call(I16, inputRefs.hsp_keyat, [k16(place.col), k16(place.row)]);
+      }
+      else if (!key) bad(`Key code ${args[0].value} is not available on the CoCo keyboard yet (arrows 37-40, space 32, enter 13, ctrl 17, esc 27, letters 65-90, digits 48-57).`, args[0]);
       else result = ir.convert(Op.ZEXT, I16, ir.icmp('ne', ir.binary(Op.AND, I16, ir.call(I16, inputRefs.hsp_keys, []), k16(key.bit)), k16(0)));
     } else {
       if (args.length > 1 || (args[0] && (args[0].type !== 'int' || args[0].value < 0 || args[0].value > 1))) bad("'cocojoy' takes a variable and an optional constant port, 0 (right) or 1 (left).", node);
@@ -906,28 +913,40 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   // command is one tile of the map, placed left to right (put several for a varied background); together they are laid out
   // across the 256-pixel width and repeated until it is full. Each is mirrored top to bottom, so the map repeats every 2h rows
   // with no seam; 2h must equal the screen's buffer height. Every other tile is shifted down by half its height. Flag 1
-  // mutes a tile like tileload.
+  // mutes a tile like tileload. Flag 2 uses the tile whole (h = the buffer height, no mirror): for art that is already
+  // seamless top to bottom. With 'terrmap' in the program every tile is also kept on its own so the map can change.
   function loadTerrain(nodes, added, screen) {
     const period = screen.args[3].value;
-    if (!nodes.length) { added.defineTerrain({ pattern: null }); return; }
+    if (!nodes.length) {
+      if (usesTerrmap) throw new CompileError("'terrmap' needs 'terrain' tiles to choose from.", usesTerrmap.token);
+      added.defineTerrain({ pattern: null }); return;
+    }
     const tiles = [];
     for (const node of nodes) {
       const [file, sx, sy, w, h, flags] = node.args;
       if (node.args.length < 5 || node.args.length > 6) throw new CompileError("'terrain' takes \"file.gif\", x, y, width, height and an optional flags number.", node.token);
       if (file.type !== 'str') throw new CompileError("'terrain' needs the GIF file name as a string in quotes.", file.token);
       for (const arg of [sx, sy, w, h, flags].filter(Boolean)) if (arg.type !== 'int') throw new CompileError("'terrain' needs constant numbers.", arg.token);
-      if (flags && (flags.value < 0 || flags.value > 1)) throw new CompileError("'terrain' flag 1 mutes the picture; no other flags exist.", flags.token);
-      if (h.value * 2 !== period) throw new CompileError(`Each terrain tile must be half the buffer height (${period / 2} rows) because it is mirrored; this one is ${h.value}.`, node.token);
+      if (flags && (flags.value < 0 || flags.value > 3)) throw new CompileError("'terrain' flags: 1 mutes the picture, 2 uses it whole (not mirrored); add them for both.", flags.token);
+      const whole = !!(flags && flags.value & 2);
+      if (whole && h.value !== period) throw new CompileError(`A whole terrain tile (flag 2) must be the buffer height (${period} rows); this one is ${h.value}.`, node.token);
+      if (!whole && h.value * 2 !== period) throw new CompileError(`Each terrain tile must be half the buffer height (${period / 2} rows) because it is mirrored; this one is ${h.value}.`, node.token);
       if (!readAsset) throw new CompileError("'terrain' needs a way to read files (build through tools/hsp.js).", node.token);
       let gif;
       try { gif = readGif(readAsset(file.value)); } catch (error) { throw new CompileError(`Cannot read '${file.value}': ${error.message}`, file.token); }
       if (sx.value < 0 || sy.value < 0 || w.value < 1 || sx.value + w.value > gif.width || sy.value + h.value > gif.height) {
         throw new CompileError(`The rectangle is outside the ${gif.width}x${gif.height} image.`, node.token);
       }
-      tiles.push({ gif, sx: sx.value, sy: sy.value, w: w.value, h: h.value, muted: flags?.value === 1 });
+      tiles.push({ gif, sx: sx.value, sy: sy.value, w: w.value, h: h.value, muted: !!(flags && flags.value & 1), whole, node });
     }
     const total = tiles.reduce((sum, tile) => sum + tile.w, 0);
     const mute = [0, 2, 2, 3, 3, 3, 3];
+    // Pixel c of row m (0 <= m < period) of a tile, unshifted: a half-height tile is mirrored, a whole one is used as is.
+    const tilePixel = (tile, m, c) => {
+      const sourceRow = tile.whole || m < tile.h ? m : period - 1 - m;
+      const value = tile.gif.pixels[(tile.sy + sourceRow) * tile.gif.width + tile.sx + c];
+      return tile.muted && value < mute.length ? mute[value] : value;
+    };
     const pixelAt = (row, column) => {
       let c = column % total;
       let k = 0;
@@ -935,13 +954,28 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       const tile = tiles[k];
       const copy = Math.floor(column / total) * tiles.length + k;      // which placement of the map this is: every other one is shifted
       const m = (((copy & 1 ? row + (tile.h >> 1) : row) % period) + period) % period;
-      const sourceRow = m < tile.h ? m : period - 1 - m;
-      const value = tile.gif.pixels[(tile.sy + sourceRow) * tile.gif.width + tile.sx + c];
-      return tile.muted && value < mute.length ? mute[value] : value;
+      return tilePixel(tile, m, c);
     };
     const pattern = new Uint8Array(period * 128);
     for (let r = 0; r < period; r++) for (let k = 0; k < 128; k++) pattern[r * 128 + k] = ((pixelAt(r, 2 * k) & 15) << 4) | (pixelAt(r, 2 * k + 1) & 15);
-    added.defineTerrain({ pattern });
+    let mapTiles = null;
+    if (usesTerrmap) {
+      // terrmap slot,tile needs tiles of one size that divide the 256-pixel width into slots of whole bytes.
+      const { w, h } = tiles[0];
+      const odd = tiles.find(tile => tile.w !== w || tile.h !== h);
+      if (odd) throw new CompileError(`With 'terrmap' every terrain tile must be the same size (${w}x${h}).`, odd.node.token);
+      if (w % 2 || 256 % w) throw new CompileError(`With 'terrmap' the tile width must be even and divide 256 (this one is ${w}).`, tiles[0].node.token);
+      if (tiles.length > 64) throw new CompileError("'terrmap' can choose from at most 64 terrain tiles.", tiles[64].node.token);
+      const cw = w / 2;
+      const columns = new Uint8Array(tiles.length * period * cw);
+      tiles.forEach((tile, t) => {
+        for (let m = 0; m < period; m++) for (let k = 0; k < cw; k++) {
+          columns[(t * period + m) * cw + k] = ((tilePixel(tile, m, 2 * k) & 15) << 4) | (tilePixel(tile, m, 2 * k + 1) & 15);
+        }
+      });
+      mapTiles = { count: tiles.length, cw, shift: h >> 1, columns };
+    }
+    added.defineTerrain({ pattern, tiles: mapTiles });
   }
 
   // objdef group,sprite,count: `count` save-under objects that draw `sprite` (see hsp-gime.js defineObjects).
@@ -1041,6 +1075,18 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         return call('hsp_palrgb', [k16(args[0].value), k16(gimeValue([args[1].value, args[2].value, args[3].value]))]);
       }
       case 'terrain': return;                                   // built up front; 'screen' fills both pages with it
+      case 'terrmap': {
+        // terrmap slot,tile: put terrain tile `tile` (0 = the first 'terrain' command) in map slot `slot` (0 = left).
+        // The screen does not change until 'terrfill'; objects erased before then already show the new tile.
+        need(2, 2);
+        return call('hsp_terrmap', [narrow(expression(args[0])), narrow(expression(args[1]))]);
+      }
+      case 'terrfill': {
+        // terrfill: copy the terrain map into every row of both pages (about 0.3 s at 1.79 MHz).
+        need(0, 0);
+        if (!graphicsAdded.paged) bad("'terrfill' needs a double-buffered screen: screen 0,256,200,24,2.", node);
+        return call('hsp_terrain', []);
+      }
       case 'cls': {
         need(0, 1);
         // cls 0..4 are white .. black in HSP; they pick the closest palette entry.

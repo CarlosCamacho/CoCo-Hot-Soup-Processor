@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { CompileError } from './hsp-lexer.js';
 import { parse } from './hsp-parser.js';
 import { lower } from './hsp-lower.js';
-import { compileNativeImage } from './hsp-native.js';
+import { compileNativeImage, terrainBankPage } from './hsp-native.js';
 
 // '#int16' on a line of its own selects 16-bit ints (a CoCo extension; see
 // HANDOFF.md). The line is blanked so later line numbers stay right.
@@ -16,7 +16,7 @@ export function buildHsp(source, options = {}) {
       intBits = 16;
       source = source.replace(int16Line, '');
     }
-    const { module, helpers, objects, screenBytes } = lower(parse(source, { readFile: path => readFileSync(resolve(options.baseDir ?? '.', path), 'utf8') }), { intBits, exit: options.exit, readAsset: options.readAsset ?? (path => readFileSync(resolve(options.baseDir ?? '.', path))) });
+    const { module, helpers, objects, screenBytes } = lower(parse(source, { readFile: path => readFileSync(resolve(options.baseDir ?? '.', path), 'utf8') }), { intBits, exit: options.exit, terrainPage: options.bank === false ? null : terrainBankPage, readAsset: options.readAsset ?? (path => readFileSync(resolve(options.baseDir ?? '.', path))) });
     return compileNativeImage(module, helpers, { ...options, objects, screenBytes });
   } catch (error) {
     if (!(error instanceof CompileError)) throw error;

@@ -62,7 +62,10 @@ export function nearestColor(r, g, b) {
 // `virtual` (V, 0 = none) makes the bitmap a circular scrolling buffer: V+height rows, where rows
 // V..V+height-1 mirror rows 0..height-1, so any `height` consecutive rows starting at the scroll row s (0 <= s < V)
 // are a complete picture and the hardware scroll (just the video start address) is free.
-export function addGraphics(module, { width, height, virtual = 0, pages = 1, sound = false, exit = 'reset' }) {
+// terrainPage: the physical page that holds the terrain pattern and tiles of a double-buffered screen (null = in the image).
+// Code that reads them maps it at $E000 (PAR7) and puts back $3F, BASIC's page there, which is also what the bank veneers
+// treat as "nothing mapped".
+export function addGraphics(module, { width, height, virtual = 0, pages = 1, sound = false, exit = 'reset', terrainPage = null }) {
   const pitch = width / 2;
   // pages 2: two pages of virtual+height rows each, shown one at a time and drawn into the other (see 'hsp_redraw').
   // The terrain is a pattern that repeats every `virtual` rows, so a scroll is only a start-address change and an
@@ -778,21 +781,33 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
 
 
   // Terrain for a double-buffered screen: a pattern of `virtual` rows by 128 bytes that repeats down both pages.
-  // defineTerrain({ pattern }) keeps it in the image (pattern: virtual*128 packed bytes, or null for all color 0) and
-  // makes hsp_terrain(), which copies it into every row of both pages. Objects are erased by copying pattern rows back.
+  // defineTerrain({ pattern, tiles }) keeps it (pattern: virtual*128 packed bytes, or null for all color 0) and makes
+  // hsp_terrain(), which copies it into every row of both pages. Objects are erased by copying pattern rows back.
+  // tiles ({ count, cw, shift, columns }) adds hsp_terrmap(slot, tile): each tile is kept as a column of `virtual` rows
+  // by cw bytes, and terrmap copies one into map slot `slot` of the pattern (odd slots start `shift` rows down, as the
+  // layout built from the terrain commands does). With terrainPage the data lives in that page, not in the image.
   let terrainDefined = false;
-  function defineTerrain({ pattern = null } = {}) {
+  const mapTerrain = () => (terrainPage === null ? [] : [`        LDA     #${hex(terrainPage)}`, '        STA     >$FFA7']);
+  const unmapTerrain = () => (terrainPage === null ? [] : ['        LDA     #$3F', '        STA     >$FFA7']);
+  function defineTerrain({ pattern = null, tiles = null } = {}) {
     if (!paged) throw new Error("'terrain' needs a double-buffered screen: screen 0,256,200,24,2.");
     if (terrainDefined) throw new Error('The terrain is already defined.');
     terrainDefined = true;
-    const L = ['        SECTION .text', '        EXPORT  hsp_pat', '        EXPORT  hsp_terrain', '        IMPORT  hsp_gfx_bank'];
-    L.push('hsp_pat');
-    for (let k = 0; k < virtual * pitch; k += 16) {
-      const row = [];
-      for (let j = 0; j < 16; j++) row.push(pattern ? pattern[k + j] : 0);
-      L.push(`        FCB     ${row.map(v => '$' + v.toString(16).padStart(2, '0')).join(',')}`);
+    const fcb = bytes => {
+      const out = [];
+      for (let k = 0; k < bytes.length; k += 16) out.push(`        FCB     ${Array.from(bytes.slice(k, k + 16), v => '$' + v.toString(16).padStart(2, '0')).join(',')}`);
+      return out;
+    };
+    const D = ['        SECTION .text', '        EXPORT  hsp_pat', 'hsp_pat', ...fcb(pattern ?? new Uint8Array(virtual * pitch))];
+    const colBytes = tiles ? virtual * tiles.cw : 0;
+    if (tiles) {
+      D.push('        EXPORT  hsp_ttab', 'hsp_ttab');
+      for (let k = 0; k < tiles.count; k++) D.push(`        FDB     hsp_tiles+${k * colBytes}`);
+      D.push('hsp_tiles', ...fcb(tiles.columns));
     }
-    L.push('hsp_terrain', '        PSHS    U,Y,X,D', '        LDD     #0', '        STD     >hsp_t_row', '        STD     >hsp_t_j', '        CLR     >hsp_t_ph', 'hsp_t_loop',
+    objects.push({ name: 'hsp_tdata.asm', text: D.join('\n') + '\n', bank: terrainPage, dataLabels: ['hsp_pat', 'hsp_ttab', 'hsp_tiles'] });
+    const L = ['        SECTION .text', '        EXPORT  hsp_terrain', '        IMPORT  hsp_gfx_bank', '        IMPORT  hsp_pat'];
+    L.push('hsp_terrain', '        PSHS    U,Y,X,D', ...mapTerrain(), '        LDD     #0', '        STD     >hsp_t_row', '        STD     >hsp_t_j', '        CLR     >hsp_t_ph', 'hsp_t_loop',
       '        LDA     >hsp_t_row', '        ASLA', '        ASLA', '        LDB     >hsp_t_row+1', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        LSRB',
       '        PSHS    A', '        ADDB    ,S+', '        ADDB    #$30', '        STB     >$FFA4',
       '        LDB     >hsp_t_row+1', '        ANDB    #63', '        LDA     #128', '        MUL', '        ADDD    #$8000', '        TFR     D,X',
@@ -802,8 +817,28 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
       `        CMPD    #${pageRows}`, '        BNE     hsp_t_np', '        LDD     #0', '        STD     >hsp_t_j', '        CLR     >hsp_t_ph', '        BRA     hsp_t_chk',
       'hsp_t_np', '        INC     >hsp_t_ph', '        LDA     >hsp_t_ph', `        CMPA    #${virtual}`, '        BLO     hsp_t_chk', '        CLR     >hsp_t_ph',
       'hsp_t_chk', '        LDD     >hsp_t_row', `        CMPD    #${2 * pageRows}`, '        LBNE    hsp_t_loop',
-      '        LDA     #$FF', '        STA     >hsp_gfx_bank', '        PULS    D,X,Y,U,PC',
-      '        SECTION .bss', 'hsp_t_row', '        RMB     2', 'hsp_t_j', '        RMB     2', 'hsp_t_ph', '        RMB     1', '');
+      ...unmapTerrain(), '        LDA     #$FF', '        STA     >hsp_gfx_bank', '        PULS    D,X,Y,U,PC');
+    if (tiles) {
+      // hsp_terrmap(slot, tile): after PSHS U,Y the slot's low byte is at 7,S and the tile's at 9,S. Out of range = fatal.
+      const slots = pitch / tiles.cw;
+      L.push('        EXPORT  hsp_terrmap', '        IMPORT  hsp_ttab',
+        'hsp_terrmap', '        PSHS    U,Y', '        LDD     6,S', `        CMPD    #${slots}`, '        BHS     hsp_tm_bad', '        LDD     8,S', `        CMPD    #${tiles.count}`, '        BHS     hsp_tm_bad',
+        ...mapTerrain(),
+        '        LDB     9,S', '        ASLB', '        LDX     #hsp_ttab', '        ABX', '        LDU     ,X',
+        '        TFR     U,D', `        ADDD    #${colBytes}`, '        STD     >hsp_tm_end',
+        '        LDA     7,S', '        ANDA    #1', '        BEQ     hsp_tm_s0', `        LDD     #${tiles.shift * tiles.cw}`, '        BRA     hsp_tm_s1', 'hsp_tm_s0', '        LDD     #0', 'hsp_tm_s1', '        LEAY    D,U',
+        '        LDA     7,S', `        LDB     #${tiles.cw}`, '        MUL', '        ADDD    #hsp_pat', '        TFR     D,X',
+        `        LDA     #${virtual}`, '        STA     >hsp_tm_n', 'hsp_tm_loop');
+      for (let k = 0; k < tiles.cw >> 1; k++) L.push('        LDD     ,Y++', '        STD     ,X++');
+      if (tiles.cw & 1) L.push('        LDA     ,Y+', '        STA     ,X+');
+      L.push(`        LEAX    ${pitch - tiles.cw},X`, '        CMPY    >hsp_tm_end', '        BLO     hsp_tm_ok', `        LEAY    -${colBytes},Y`, 'hsp_tm_ok',
+        '        DEC     >hsp_tm_n', '        BNE     hsp_tm_loop', ...unmapTerrain(), '        PULS    Y,U,PC',
+        // Out of range: the run-time error picture of hsp_fatal (red background and border), then stop.
+        'hsp_tm_bad', '        LDA     #$24', '        STA     >$FFB0', '        STA     >$FF9A', ...(exit === 'reset' ? ['hsp_tm_stop', '        BRA     hsp_tm_stop'] : []), '        PULS    Y,U,PC',
+        '        SECTION .bss', 'hsp_tm_end', '        RMB     2', 'hsp_tm_n', '        RMB     1');
+      refs.hsp_terrmap = module.addGlobal(new GlobalValue('hsp_terrmap', { isFunction: true }));
+    }
+    L.push('        SECTION .bss', 'hsp_t_row', '        RMB     2', 'hsp_t_j', '        RMB     2', 'hsp_t_ph', '        RMB     1', '');
     objects.push({ name: 'hsp_terrain.asm', text: L.join('\n') });
     return refs.hsp_terrain;
   }
@@ -853,7 +888,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
       '        LDB     3,U', '        ANDB    #127', '        CLRA', `        ADDD    #hsp_pat+${virtual * pitch}`, `        STD     >hsp_wrap_${g}`,
       '        LDD     2,U', '        TFR     A,B', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        ADDB    #$30');
     selectBlock();
-    out_('        LDD     2,U', '        ANDA    #$1F', '        ADDA    #$80', '        TFR     D,X');
+    out_('        LDD     2,U', '        ANDA    #$1F', '        ADDA    #$80', '        TFR     D,X', ...mapTerrain());
     if (evenOnly) out_(`        LBRA    hsp_obj${g}_e_tr`);
     else out_('        TST     1,U', `        LBNE    hsp_obj${g}_o_tr`, `        LBRA    hsp_obj${g}_e_tr`);
     out_(`hsp_oe_${g}_done`, '        RTS');
@@ -904,7 +939,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
       if (foot & 1) out_('        LDA     ,Y+', '        STA     ,X+');
       out_(`        LEAX    ${pitch - foot},X`, `        LEAY    ${pitch - foot},Y`, `        CMPY    >hsp_wrap_${g}`, `        BLO     ${ok}`, `        LEAY    -${virtual * pitch},Y`, ok,
         `        DEC     >hsp_rows_${g}`, `        BNE     ${loop}`);
-      out_('        RTS');
+      out_(...unmapTerrain(), '        RTS');
     }
     out_('        SECTION .bss', `hsp_obj_${g}`, `        RMB     ${count * record}`, `hsp_fr_${g}`, '        RMB     1', `hsp_tmp_${g}`, '        RMB     2', `hsp_wrap_${g}`, '        RMB     2', `hsp_rows_${g}`, '        RMB     1');
     objects.push({ name: `hsp_obj_${g}.asm`, text: L.join('\n') + '\n' });

@@ -65,6 +65,8 @@ export const spriteBankPage = 0x37;
 // copies the ROM back. Model-checked only.
 export const spriteBankPages = [0x37, 0x3c, 0x3d, 0x3e];
 export const spillStagePages = { 0x3c: 0x30, 0x3d: 0x31, 0x3e: 0x32 };
+// The terrain pattern and tiles of a double-buffered screen live in this page (see hsp-gime.js addGraphics).
+export const terrainBankPage = 0x3e;
 export const spriteBankWindow = 0xe000;
 // LOADM copies each bank through this window of the CPU's map. Core's default ($2000) holds BASIC's stack and string
 // space under CLEAR 200,&H35FF, so remapping it mid-load pulls the stack out from under LOADM and it crashes. $4000-$5FFF
@@ -81,19 +83,34 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
   }
   const objects = [program.object];
   const used = spriteBankPages.map(() => 0);
+  const textSize = object => object.sections.get(SectionKind.TEXT)?.bytes.length ?? 0;
   // Hand-written assembly (the stack-blasting screen fill) assembles with Core's assembler and links like the rest.
-  for (const unit of assembly) {
+  const units = assembly.map(unit => {
     const diags = new DiagnosticEngine({ errorLimit: 50 });
     const assembled = new Assembler(diags, target, { relocatable: true }).assemble(unit.text, unit.name);
     if (!assembled.ok || !assembled.object) throw new CompileError(`Assembly ${unit.name} failed: ` + diags.format());
     assembled.object.name = unit.name;
+    return { unit, object: assembled.object };
+  });
+  // Data with a page of its own (the terrain) goes there first; its code reads it with that page mapped, so it never
+  // moves back into the image. Labels on it are data, not functions, so no call veneers are made for them.
+  for (const { unit, object } of units) {
+    if (unit.bank === null || unit.bank === undefined) continue;
+    if (!banked) throw new CompileError(`${unit.name} must be in page $${unit.bank.toString(16)}, but this build cannot bank.`);
+    object.bank = unit.bank;
+    object.dataLabels = new Set(unit.dataLabels ?? []);
+    object.pinned = true;
+    const slot = spriteBankPages.indexOf(unit.bank);
+    if (slot >= 0) used[slot] += textSize(object);
+  }
+  for (const { unit, object } of units) {
     if (banked && /^hsp_spr_\d+\.asm$/.test(unit.name)) {
       // First fit: each sprite goes to the first page with room for it.
-      const size = assembled.object.sections.get(SectionKind.TEXT)?.bytes.length ?? 0;
+      const size = textSize(object);
       const slot = spriteBankPages.findIndex((_, i) => used[i] + size <= bankRoom);
-      if (slot >= 0) { used[slot] += size; assembled.object.bank = spriteBankPages[slot]; }
+      if (slot >= 0) { used[slot] += size; object.bank = spriteBankPages[slot]; }
     }
-    objects.push(assembled.object);
+    objects.push(object);
   }
   const spilled = [...new Set(objects.map(o => o.bank).filter(p => p in spillStagePages))].sort();
   const boot = spilled.length ? bootObject(target, spilled) : null;
@@ -107,7 +124,7 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
   let linked = link(objects, { origin: imageOrigin, bankWindow: spriteBankWindow });
   // Each page holds 7,680 bytes. Sprites that still do not fit go back into the image.
   if (linked.errors.some(e => /^bank \$[0-9a-f]+ needs/.test(e))) {
-    for (const object of objects) if (spriteBankPages.includes(object.bank)) object.bank = null;
+    for (const object of objects) if (spriteBankPages.includes(object.bank) && !object.pinned) object.bank = null;
     if (boot) objects.splice(objects.indexOf(boot), 1);
     linked = link(objects, { origin: imageOrigin, bankWindow: spriteBankWindow });
   }

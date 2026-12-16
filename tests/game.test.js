@@ -131,14 +131,14 @@ test('sprite code lives in a bank, and the picture is the same as with everythin
   assert.deepEqual(Array.from(run(banked).screen.pixels), Array.from(run(resident).screen.pixels));
   // The game itself uses the bank too (it no longer fits without it).
   const game = build(frames(2));
-  // With the stage 2 boss the sprite code no longer fits page $37 alone and spills into $3C (unverified on hardware).
-  assert.deepEqual(game.linked.banks.map(b => b.page), [0x37, 0x3c]);
+  // With the stage 2 boss the sprite code no longer fits page $37 alone and spills into $3C; the terrain is in $3E.
+  assert.deepEqual(game.linked.banks.map(b => b.page), [0x37, 0x3c, 0x3e]);
   assert.ok(game.linked.banks[0].bytes.length > 3000, 'the sprites are in it');
   // LOADM must not remap the window that holds BASIC's stack ($2000-$3FFF under CLEAR 200,&H35FF): the banks go in via $4000.
   const records = fromDECB(game.bin).segments;
   // A CoCo 3 runs BASIC from its RAM copy in blocks $3C-$3F, so LOADM never writes them: the spilled page is staged in
   // screen block $30 and hsp_boot (the EXEC address) moves it to $3C.
-  assert.deepEqual(records.filter(r => r.origin === 0xffa2).map(r => r.bytes[0]), [0x37, 0x30, 0x3a], 'PAR2 selects each page, then restores $3A');
+  assert.deepEqual(records.filter(r => r.origin === 0xffa2).map(r => r.bytes[0]), [0x37, 0x30, 0x32, 0x3a], 'PAR2 selects each page, then restores $3A');
   assert.equal(game.linked.exec, game.linked.symbols.get('hsp_boot'), 'the program starts at hsp_boot');
   assert.equal(fromDECB(game.bin).exec, game.linked.exec);
   const ran = play(frames(2), []);
@@ -341,4 +341,48 @@ test('started the way BASIC starts it (IRQ unmasked, 60 Hz IRQ on), the game tak
   machine.call(tramp, [], { dp: 0, maxCycles: 3_000_000_000 });
   assert.ok(!machine.fieldIrqs, `interrupts taken: ${machine.fieldIrqs}`);
   assert.ok(readScreen(machine), 'the game still opened its screen');
+});
+
+// ---- backgrounds per stage, and GOD mode ----
+const G_KEY = 0x70;                       // column 7, row 0 of the keyboard matrix
+const colors = q => { const c = new Set(); for (const v of q.g.screen.pixels) c.add(v); return c; };
+
+test('each stage has its own ground; a boss kill brings a mix of this and the next, then the next', { skip }, () => {
+  const first = play(frames(10), []);
+  assert.equal(first.word('bg'), 0);
+  assert.ok(colors(first).has(4) && !colors(first).has(10), 'stage 1 is stone (entries 2 3 4, no lava red)');
+  // The boss has one hit point left; the mixed ground lasts 6 frames here instead of 300.
+  const short = src => withBoss(1)(src).replace('mixt=300', 'mixt=6');
+  let mixed = null;
+  for (let n = 40; n <= 400 && !mixed; n += 20) {
+    const q = play(short(frames(n)), [SPACE]);
+    if (q.word('boss') === 0) mixed = n;
+  }
+  assert.ok(mixed, 'the boss dies');
+  const after = play(short(frames(mixed + 40)), [SPACE]);
+  assert.equal(after.word('bg'), 1, 'stage 2 after the mix');
+  assert.equal(after.word('mixt'), 0);
+  assert.ok(colors(after).has(10) && !colors(after).has(4), 'stage 2 is lava (entry 10, no stone light gray)');
+  const third = play(frames(10).replace('gosub *stagemap                ;', 'bg=2 : gosub *stagemap ;'), []);
+  assert.ok(colors(third).has(7) && colors(third).has(14), 'stage 3 is alien (entries 7 and 14)');
+});
+
+test('the mixed ground holds tiles of both stages', { skip }, () => {
+  const q = play(frames(10).replace('gosub *stagemap                ;', 'gosub *mixmap ;'), []);
+  const c = colors(q);
+  // With the program's fixed random seed the mix has stone and lava slots side by side.
+  assert.ok(c.has(4) && c.has(10), 'stone and lava both on screen');
+});
+
+test('G on the menu turns GOD mode on and off; in GOD mode bullets cost no life', { skip }, () => {
+  const menu = src => src.replace('mode = 2', 'mode = 1');
+  const on = play(menu(frames(20)), [G_KEY]);
+  assert.equal(on.word('god'), 1, 'a press turns it on (holding it does not flip it back)');
+  assert.equal(on.word('n6'), 36, 'the menu shows three more letters: GOD');
+  // A bullet dropped onto the ship at frame 30, as in the game-over test.
+  const hit = src => src.replace('  frame+=1\n', '  frame+=1\n  if frame=30 : bx(0)=plx(0)+10 : by(0)=ply(0)+12 : bvx(0)=0 : bvy(0)=0 : nb=1\n');
+  const mortal = play(hit(frames(40)), []);
+  assert.equal(mortal.word('lives'), 2, 'normally the bullet costs a life');
+  const godly = play(hit(frames(40)).replace('god=0 : glast=0', 'god=1 : glast=0'), []);
+  assert.equal(godly.word('lives'), 3, 'in GOD mode it does not');
 });
