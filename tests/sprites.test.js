@@ -136,3 +136,21 @@ test('sprite diagnostics', () => {
   rejects('sprload 1,"a.gif",0,0,8,8\n', /needs a 'screen' command first|screen/);
   rejects(head + 'sprload 1,"a.gif",0,0,8,8\nn=2\nsprput n,0,0\n', /constant sprite number/);
 });
+
+test('sprite code that overflows one bank page spills into the next, and the picture is unchanged', { skip }, () => {
+  const lesson = fileURLToPath(new URL('../tutorials/08-sprites/', import.meta.url));
+  let source = 'screen 0,256,200\ncls 4\n';
+  for (let i = 1; i <= 8; i++) source += `sprload ${i},"../../assets/arcade-v11/01_ships_and_effects/ships.gif",${(i - 1) * 24},0,32,32\n`;
+  for (let i = 1; i <= 8; i++) source += `sprput ${i},${10 + i * 30},${20 + (i % 3) * 40}\n`;
+  source += 'stop\n';
+  const banked = buildHsp(source, { exit: 'return', baseDir: lesson });
+  const resident = buildHsp(source, { exit: 'return', baseDir: lesson, bank: false });
+  assert.ok(banked.ok && resident.ok);
+  assert.deepEqual(banked.linked.banks.map(b => b.page), [0x37, 0x3c], 'two pages: the first is filled, the rest spills');
+  assert.ok(banked.linked.banks.every(b => b.bytes.length <= 0x1e00), 'each page stays below $FE00');
+  assert.equal(resident.linked.banks.length, 0);
+  const run = r => runGraphics(emu, r.linked, { maxCycles: 3_000_000_000 });
+  const a = run(banked).screen.pixels, b = run(resident).screen.pixels;
+  assert.deepEqual(Array.from(a), Array.from(b));
+  assert.ok(a.some(v => v !== 0), 'something was drawn');
+});

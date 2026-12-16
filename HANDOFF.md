@@ -30,3 +30,4 @@
 - `hsp3cl` has no graphics, so pixel output can't be diffed against it.
 - `www.onionsoft.net` was refused by the proxy; OpenHSP's bundled help is the reference.
 - Division by zero prints `DIVISION BY ZERO` and returns; real HSP shows an error box, so no oracle.
+- BANK SPILL (emulator-only): sprite code overflows `$37` into `$3C-$3E` (`spriteBankPages` in `hsp-native.js`; test in `tests/sprites.test.js`). The shooter still fits `$37` alone (7,495 of 7,680 bytes), so its bigger art is the next use; `$3C-$3E` free under stock BASIC is unverified.

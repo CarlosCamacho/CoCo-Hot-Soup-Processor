@@ -57,7 +57,11 @@ export function createConsole(module, ir) {
 // 12-byte resident veneer that maps the page and puts the old one back. A screen that needs all eight blocks (320
 // wide with a scroll buffer) leaves nothing free, so then the sprites stay resident. `bank: false` forces that.
 export const spriteBankPage = 0x37;
+// More sprite code than one page holds spills into the next pages: $3C-$3E are the blocks BASIC maps at $8000-$DFFF,
+// which a graphics program has remapped to its screen anyway, and nothing else of ours uses them. Unverified on hardware.
+export const spriteBankPages = [0x37, 0x3c, 0x3d, 0x3e];
 export const spriteBankWindow = 0xe000;
+const bankRoom = 0xfe00 - spriteBankWindow;
 
 export function compileNativeImage(module, helpers, { optLevel = 2, objects: assembly = [], screenBytes = 0, bank = true, ignoreBudget = false } = {}) {
   const banked = bank && screenBytes <= 7 * 0x2000;
@@ -67,13 +71,19 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     throw new CompileError('Core rejected the program: ' + program.diags.format());
   }
   const objects = [program.object];
+  const used = spriteBankPages.map(() => 0);
   // Hand-written assembly (the stack-blasting screen fill) assembles with Core's assembler and links like the rest.
   for (const unit of assembly) {
     const diags = new DiagnosticEngine({ errorLimit: 50 });
     const assembled = new Assembler(diags, target, { relocatable: true }).assemble(unit.text, unit.name);
     if (!assembled.ok || !assembled.object) throw new CompileError(`Assembly ${unit.name} failed: ` + diags.format());
     assembled.object.name = unit.name;
-    if (banked && /^hsp_spr_\d+\.asm$/.test(unit.name)) assembled.object.bank = spriteBankPage;
+    if (banked && /^hsp_spr_\d+\.asm$/.test(unit.name)) {
+      // First fit: each sprite goes to the first page with room for it.
+      const size = assembled.object.sections.get(SectionKind.TEXT)?.bytes.length ?? 0;
+      const slot = spriteBankPages.findIndex((_, i) => used[i] + size <= bankRoom);
+      if (slot >= 0) { used[slot] += size; assembled.object.bank = spriteBankPages[slot]; }
+    }
     objects.push(assembled.object);
   }
   const wanted = [...helpers.keys()].filter(name => program.object.symbols.has(name));
@@ -83,9 +93,9 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     objects.push(runtime.object);
   }
   let linked = link(objects, { origin: imageOrigin, bankWindow: spriteBankWindow });
-  // The bank holds 7,680 bytes. Sprites that do not fit go back into the image.
-  if (linked.errors.some(e => e.startsWith(`bank $${spriteBankPage.toString(16)} needs`))) {
-    for (const object of objects) if (object.bank === spriteBankPage) object.bank = null;
+  // Each page holds 7,680 bytes. Sprites that still do not fit go back into the image.
+  if (linked.errors.some(e => /^bank \$[0-9a-f]+ needs/.test(e))) {
+    for (const object of objects) if (spriteBankPages.includes(object.bank)) object.bank = null;
     linked = link(objects, { origin: imageOrigin, bankWindow: spriteBankWindow });
   }
   if (linked.errors.length) throw new CompileError('Link failed: ' + linked.errors.join('; '));
