@@ -57,9 +57,14 @@ export function createConsole(module, ir) {
 // 12-byte resident veneer that maps the page and puts the old one back. A screen that needs all eight blocks (320
 // wide with a scroll buffer) leaves nothing free, so then the sprites stay resident. `bank: false` forces that.
 export const spriteBankPage = 0x37;
-// More sprite code than one page holds spills into the next pages: $3C-$3E are the blocks BASIC maps at $8000-$DFFF,
-// which a graphics program has remapped to its screen anyway, and nothing else of ours uses them. Unverified on hardware.
+// More sprite code than one page holds spills into the next pages: $3C-$3E are the blocks BASIC maps at $8000-$DFFF.
+// A CoCo 3 runs BASIC from a RAM copy of its ROM in those blocks, so LOADM must NOT write them (owner's VCC run: it
+// overwrote Extended BASIC and crashed). LOADM stages each spilled page in a screen block ($30..), which is unused while
+// BASIC shows its 32-column text screen; hsp_boot, the program's EXEC address, copies them into place before the program
+// starts (BASIC is not needed after that) and clears RSTFLG ($71), so leaving or resetting makes a cold start, which
+// copies the ROM back. Model-checked only.
 export const spriteBankPages = [0x37, 0x3c, 0x3d, 0x3e];
+export const spillStagePages = { 0x3c: 0x30, 0x3d: 0x31, 0x3e: 0x32 };
 export const spriteBankWindow = 0xe000;
 // LOADM copies each bank through this window of the CPU's map. Core's default ($2000) holds BASIC's stack and string
 // space under CLEAR 200,&H35FF, so remapping it mid-load pulls the stack out from under LOADM and it crashes. $4000-$5FFF
@@ -90,6 +95,9 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     }
     objects.push(assembled.object);
   }
+  const spilled = [...new Set(objects.map(o => o.bank).filter(p => p in spillStagePages))].sort();
+  const boot = spilled.length ? bootObject(target, spilled) : null;
+  if (boot) objects.push(boot);
   const wanted = [...helpers.keys()].filter(name => program.object.symbols.has(name));
   const runtime = buildRuntimeObject(target, [...wanted, ...program.object.helpers]);
   if (runtime) {
@@ -100,18 +108,42 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
   // Each page holds 7,680 bytes. Sprites that still do not fit go back into the image.
   if (linked.errors.some(e => /^bank \$[0-9a-f]+ needs/.test(e))) {
     for (const object of objects) if (spriteBankPages.includes(object.bank)) object.bank = null;
+    if (boot) objects.splice(objects.indexOf(boot), 1);
     linked = link(objects, { origin: imageOrigin, bankWindow: spriteBankWindow });
   }
   if (linked.errors.length) throw new CompileError('Link failed: ' + linked.errors.join('; '));
   if (!ignoreBudget && linked.layout.bssEnd > imageLimit - stackReserve) {
     throw new CompileError(`Native image needs $${linked.layout.bssEnd.toString(16)} but the budget ends at $${(imageLimit - stackReserve).toString(16)} (the last ${stackReserve} bytes below $${imageLimit.toString(16)} are the stack).`);
   }
-  const bin = linked.banks.length ? toDECBBanked(linked.bytes, linked.origin, linked.entry, linked.banks, { loadWindow: bankLoadWindow }) : toDECB(linked.bytes, linked.origin, linked.entry);
-  const dsk = toDSK(linked.bytes, linked.origin, linked.entry, { file: bin, name: diskName });
+  // The program starts at hsp_boot when pages were staged; it jumps on to the normal entry.
+  linked.exec = linked.symbols.get('hsp_boot') ?? linked.entry;
+  const staged = linked.banks.map(b => ({ ...b, page: spillStagePages[b.page] ?? b.page }));
+  const bin = linked.banks.length ? toDECBBanked(linked.bytes, linked.origin, linked.exec, staged, { loadWindow: bankLoadWindow }) : toDECB(linked.bytes, linked.origin, linked.entry);
+  const dsk = toDSK(linked.bytes, linked.origin, linked.exec, { file: bin, name: diskName });
   linked.bin = bin;                      // the tests load this the way LOADM would, banked pages included
   return {
     ok: true, diagnostics: [], bin, dsk, linked,
     imageBytes: linked.bytes.length,
     runtimeBytes: runtime?.object.section(SectionKind.TEXT).bytes.length ?? 0,
   };
+}
+
+// hsp_boot: copy each staged page (a screen block LOADM could write) into its run page in BASIC's ROM-copy blocks,
+// through the $8000 and $A000 windows with interrupts off, restore BASIC's map, clear RSTFLG and go to __start.
+function bootObject(target, pages) {
+  const h = v => '$' + v.toString(16).toUpperCase();
+  const lines = ['        SECTION .text', '        EXPORT  hsp_boot', '        IMPORT  __start', 'hsp_boot',
+    '        PSHS    CC', '        ORCC    #$50'];
+  pages.forEach((page, i) => {
+    lines.push(`        LDA     #${h(spillStagePages[page])}`, '        STA     >$FFA4', `        LDA     #${h(page)}`, '        STA     >$FFA5',
+      '        LDX     #$8000', '        LDU     #$A000', `hsp_boot_${i}`, '        LDD     ,X++', '        STD     ,U++',
+      '        CMPX    #$A000', `        BNE     hsp_boot_${i}`);
+  });
+  lines.push('        LDD     #$3C3D', '        STA     >$FFA4', '        STB     >$FFA5', '        CLR     >$0071',
+    '        PULS    CC', '        JMP     __start');
+  const diags = new DiagnosticEngine({ errorLimit: 50 });
+  const assembled = new Assembler(diags, target, { relocatable: true }).assemble(lines.join('\n') + '\n', 'hsp_boot.asm');
+  if (!assembled.ok || !assembled.object) throw new CompileError('Assembly hsp_boot.asm failed: ' + diags.format());
+  assembled.object.name = 'hsp_boot.asm';
+  return assembled.object;
 }

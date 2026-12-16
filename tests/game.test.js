@@ -136,7 +136,15 @@ test('sprite code lives in a bank, and the picture is the same as with everythin
   assert.ok(game.linked.banks[0].bytes.length > 3000, 'the sprites are in it');
   // LOADM must not remap the window that holds BASIC's stack ($2000-$3FFF under CLEAR 200,&H35FF): the banks go in via $4000.
   const records = fromDECB(game.bin).segments;
-  assert.deepEqual(records.filter(r => r.origin === 0xffa2).map(r => r.bytes[0]), [0x37, 0x3c, 0x3a], 'PAR2 selects each page, then restores $3A');
+  // A CoCo 3 runs BASIC from its RAM copy in blocks $3C-$3F, so LOADM never writes them: the spilled page is staged in
+  // screen block $30 and hsp_boot (the EXEC address) moves it to $3C.
+  assert.deepEqual(records.filter(r => r.origin === 0xffa2).map(r => r.bytes[0]), [0x37, 0x30, 0x3a], 'PAR2 selects each page, then restores $3A');
+  assert.equal(game.linked.exec, game.linked.symbols.get('hsp_boot'), 'the program starts at hsp_boot');
+  assert.equal(fromDECB(game.bin).exec, game.linked.exec);
+  const ran = play(frames(2), []);
+  const bank3c = game.linked.banks.find(b => b.page === 0x3c).bytes;
+  assert.deepEqual(Array.from(bank3c.slice(0, 64), (_, i) => ran.g.machine.mmu.readPhys(0x3c * 0x2000 + i)), Array.from(bank3c.slice(0, 64)), 'hsp_boot copied the page into $3C');
+  assert.equal(ran.g.machine.mmu.readPhys(0x38 * 0x2000 + 0x71), 0, 'RSTFLG cleared: leaving makes a cold start');
   assert.equal(records.some(r => r.origin >= 0x2000 && r.origin < 0x4000 && r.origin + r.bytes.length <= 0x3600), false, 'nothing is loaded through $2000-$35FF');
   assert.equal(buildHsp(frames(2), { exit: 'return', baseDir: dir, bank: false }).ok, false, 'resident, the game is over budget');
 });

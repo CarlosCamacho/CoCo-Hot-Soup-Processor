@@ -35,7 +35,7 @@ export function runImage(emu, linked, { maxCycles = 400_000_000, setup, onChar }
   // Real RAM is not zero at power-on; fill the program area so a missing clear shows up.
   machine.memory.fill(0xa5, 0x2000, 0x7f00);
   loadImage(machine, linked);
-  const result = machine.call(linked.entry, [], { dp: 0, maxCycles });
+  const result = machine.call(linked.exec ?? linked.entry, [], { dp: 0, maxCycles });
   const text = String.fromCharCode(...chars).replaceAll('\r', '\n');
   return { text, cycles: result.cycles, instructions: result.instructions };
 }
@@ -140,7 +140,7 @@ export function runGraphics(emu, linked, { maxCycles = 400_000_000, setup } = {}
   machine.memory.fill(0xa5, 0x2000, 0x7f00);
   for (let a = 0x2000; a < 0x7f00; a++) machine.mmu.writePhys(0x38 * 0x2000 % (128 * 1024) + a, 0xa5);
   loadImage(machine, linked);
-  const result = machine.call(linked.entry, [], { dp: 0, maxCycles });
+  const result = machine.call(linked.exec ?? linked.entry, [], { dp: 0, maxCycles });
   return { machine, screen: readScreen(machine), cycles: result.cycles, instructions: result.instructions };
 }
 
