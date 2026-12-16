@@ -1,0 +1,142 @@
+// The 160x200 tile-map screen (screen 0,160,200,P,2): two pages of 400 rows (the 200-row picture twice), a map of
+// 16-pixel tiles P rows high that scrolls without repeating, objects erased by copying the map's tiles back.
+// The reference model works on world rows and the map as the commands describe them, not on the compiler's arithmetic.
+// UNQUALIFIED against hardware: Core's JS emulator only.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildHsp } from '../studio/compiler/hsp-build.js';
+import { loadMachine, runGraphics, readBuffer } from './run-native.js';
+import { writeGif } from './gif-writer.js';
+
+const emu = await loadMachine();
+const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a checkout at the pinned commit';
+const random = seed => { let s = seed; return n => { s = (s * 1103515245 + 12345) & 0x7fffffff; return (s >> 8) % n; }; };
+const n = v => (v < 0 ? `0-${-v}` : String(v));
+const W = 160, H = 200, ROWS = 400;
+const mod = (a, b) => ((a % b) + b) % b;
+
+class Model {
+  constructor(P, tiles, sprites) {
+    this.P = P; this.tiles = tiles; this.sprites = sprites;
+    let R = 1; while (R < Math.ceil(H / P) + 3) R *= 2;
+    this.R = R;
+    this.map = new Uint8Array(R * 10);
+    this.pages = [0, 1].map(() => new Uint8Array(W * ROWS));
+    this.top = [0, 0];
+    this.back = 1; this.shown = 0;
+    this.records = [new Map(), new Map()];
+    for (const p of [0, 1]) this.full(p);
+  }
+  pixel(w, x) {
+    const tile = this.map[mod(Math.floor(w / this.P), this.R) * 10 + (x >> 4)];
+    return this.tiles[tile][mod(w, this.P) * 16 + (x & 15)];
+  }
+  render(p, w) {
+    const b = mod(w, H);
+    for (const row of [b, b + H]) for (let x = 0; x < W; x++) this.pages[p][row * W + x] = this.pixel(w, x);
+  }
+  full(p) { for (let w = this.top[p]; w < this.top[p] + H; w++) this.render(p, w); }
+  scroll(v) {
+    const p = this.back, d = v - this.top[p];
+    if (d === 0) return;
+    if (d < 0 && d >= -199) { for (let w = this.top[p] - 1; w >= v; w--) this.render(p, w); this.top[p] = v; }
+    else { this.top[p] = v; this.full(p); }
+  }
+  erase(g, i) {
+    const p = this.back, rec = this.records[p].get(`${g}.${i}`);
+    if (!rec) return;
+    this.records[p].delete(`${g}.${i}`);
+    const s = mod(this.top[p], H);
+    for (let r = 0; r < rec.h; r++) {
+      const row = rec.row + r, w = this.top[p] + mod(row - s, H);
+      for (let k = 0; k < rec.foot * 2; k++) this.pages[p][row * W + rec.x0 + k] = this.pixel(w, rec.x0 + k);
+    }
+  }
+  put(g, i, x, y, id) {
+    this.erase(g, i);
+    const sp = this.sprites[id], p = this.back;
+    if (x < 0 || y < 0 || x + sp.w > W || y + sp.h > H) return;
+    const row = mod(this.top[p], H) + y;
+    const foot = (x & 1) ? (sp.w + 2) >> 1 : (sp.w + 1) >> 1;
+    for (let r = 0; r < sp.h; r++) for (let c = 0; c < sp.w; c++) if (sp.pixels[r * sp.w + c]) this.pages[p][(row + r) * W + x + c] = sp.pixels[r * sp.w + c];
+    this.records[p].set(`${g}.${i}`, { row, x0: 2 * (x >> 1), foot, h: sp.h });
+  }
+  clear(g, count) { for (let i = count - 1; i >= 0; i--) this.erase(g, i); }
+  terrmap(row, col, tile) { this.map[mod(row, this.R) * 10 + col] = tile; }
+  fill() { this.full(0); this.full(1); }
+  redraw() { this.shown = this.back; this.back ^= 1; }
+}
+
+test('a scrolling tile map, objects and page flips match the reference', { skip }, () => {
+  for (const [seed, P] of [[1, 24], [2, 16], [3, 8], [4, 48]]) {
+    const rand = random(9090 + seed);
+    const assets = new Map();
+    const lines = ['#int16', `screen 0,${W},${H},${P},2`];
+    const tiles = [];
+    for (let k = 0, count = 2 + rand(5); k < count; k++) {
+      const pix = Uint8Array.from({ length: 16 * P }, () => rand(16));
+      assets.set(`t${k}.gif`, writeGif(16, P, pix, [[255, 0, 255]]));
+      tiles.push(pix);
+      lines.push(`terrain "t${k}.gif",0,0,16,${P},2`);
+    }
+    const sprites = {};
+    for (let id = 1; id <= 3; id++) {
+      const w = 2 + rand(30), h = 2 + rand(40);
+      const pixels = Uint8Array.from({ length: w * h }, () => (rand(100) < 30 ? 0 : 1 + rand(15)));
+      assets.set(`s${id}.gif`, writeGif(w, h, pixels, [[255, 0, 255]]));
+      sprites[id] = { w, h, pixels };
+      lines.push(`sprload ${id},"s${id}.gif",0,0,${w},${h}`);
+    }
+    lines.push('objdef 0,1,3', 'objdef 1,2,4', 'objdef 2,3,2');
+    const counts = [3, 4, 2];
+    const model = new Model(P, tiles, sprites);
+    let top = 0, puts = 0, flips = 0, scrolls = 0, maps = 0;
+    for (let step = 0; step < 160; step++) {
+      const pick = rand(100);
+      if (pick < 22) {
+        const jump = rand(20);
+        top = jump === 0 ? top + rand(300) - 100 : jump === 1 ? top - 200 - rand(50) : top - rand(30);
+        lines.push(`scroll ${n(top)}`); model.scroll(top); scrolls++;
+      } else if (pick < 34) {
+        const row = Math.floor(top / P) - 1 + rand(4), col = rand(10), tile = rand(tiles.length);
+        lines.push(`terrmap ${n(row)},${col},${tile}`); model.terrmap(row, col, tile); maps++;
+      } else if (pick < 36) { lines.push('terrfill'); model.fill(); }
+      else if (pick < 72) {
+        const g = rand(3), i = rand(counts[g]), id = g + 1;
+        const x = rand(W - sprites[id].w + 6) - 3, y = rand(H - sprites[id].h + 6) - 3;
+        lines.push(`objput ${g},${i},${n(x)},${n(y)}`); model.put(g, i, x, y, id); puts++;
+      } else if (pick < 80) { const g = rand(3), i = rand(counts[g]); lines.push(`objerase ${g},${i}`); model.erase(g, i); }
+      else if (pick < 88) { const g = rand(3); lines.push(`objclear ${g}`); model.clear(g, counts[g]); }
+      else { lines.push('redraw'); model.redraw(); flips++; }
+    }
+    const r = buildHsp(lines.join('\n') + '\n', { exit: 'return', readAsset: name => assets.get(name) });
+    assert.ok(r.ok, JSON.stringify(r.diagnostics));
+    const g = runGraphics(emu, r.linked);
+    const buffer = readBuffer(g.machine, W, 2 * ROWS);
+    for (let p = 0; p < 2; p++) {
+      let wrong = 0, first = -1;
+      for (let i = 0; i < W * ROWS; i++) if (buffer[p * W * ROWS + i] !== model.pages[p][i]) { wrong++; if (first < 0) first = i; }
+      assert.equal(wrong, 0, `seed ${seed} P ${P}: page ${p} has ${wrong} wrong pixels (first at row ${Math.floor(first / W)} x ${first % W})`);
+    }
+    const s = mod(model.top[model.shown], H);
+    const screen = g.screen.pixels;
+    assert.equal(g.screen.width, W);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (screen[y * W + x] !== model.pages[model.shown][(s + y) * W + x]) assert.fail(`seed ${seed}: shown screen differs at ${x},${y}`);
+    }
+    assert.ok(puts > 30 && flips > 8 && scrolls > 15 && maps > 8, `${puts} puts, ${flips} flips, ${scrolls} scrolls, ${maps} maps`);
+  }
+});
+
+test('160x200 map diagnostics', () => {
+  const assets = new Map([['a.gif', writeGif(16, 24, new Uint8Array(16 * 24).fill(1), [[255, 0, 255]])], ['b.gif', writeGif(32, 24, new Uint8Array(32 * 24).fill(1), [[255, 0, 255]])]]);
+  const rejects = (source, pattern) => {
+    const r = buildHsp(source, { exit: 'return', readAsset: name => assets.get(name) });
+    assert.equal(r.ok, false, source);
+    assert.match(r.diagnostics[0].message, pattern);
+  };
+  rejects('screen 0,160,200\n', /double buffered with a tile map/);
+  rejects('screen 0,160,200,4,2\n', /8 to 48 rows/);
+  rejects('screen 0,160,200,24,2\nterrain "b.gif",0,0,32,24,2\n', /16 pixels wide/);
+  rejects('screen 0,160,200,24,2\nterrain "a.gif",0,0,16,24,2\nterrmap 1,2\n', /terrmap/);
+});

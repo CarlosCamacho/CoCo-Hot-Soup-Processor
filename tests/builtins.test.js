@@ -75,8 +75,20 @@ test('half-size sprites average each 2x2 block', { skip }, () => {
   const odd = buildHsp('screen 0,256,200\nsprload 1,"a.gif",0,0,3,4,2\n', { exit: 'return', readAsset: n => assets.get(n) });
   assert.equal(odd.ok, false);
   assert.match(odd.diagnostics[0].message, /even width and height/);
-  const flags = buildHsp('screen 0,256,200\nsprload 1,"a.gif",0,0,4,4,16\n', { exit: 'return', readAsset: n => assets.get(n) });
+  const flags = buildHsp('screen 0,256,200\nsprload 1,"a.gif",0,0,4,4,32\n', { exit: 'return', readAsset: n => assets.get(n) });
   assert.match(flags.diagnostics[0].message, /flags are 1/);
+});
+
+test('half width (sprload flag 16) keeps the left pixel of each pair, or the right one if the left is see-through', { skip }, () => {
+  // Row 0: 5 7, 0 8, 6 -> 5 8 6 (odd width: the last pixel stands alone). Row 1: 0 0, 9 0, 0 -> see-through, 9, see-through.
+  const px = [5, 7, 0, 8, 6, 0, 0, 9, 0, 0];
+  const assets = new Map([['a.gif', writeGif(5, 2, Uint8Array.from(px), [[255, 0, 255]])]]);
+  const r = buildHsp('#int16\nscreen 0,256,200\ncls 4\nsprload 1,"a.gif",0,0,5,2,16\nsprput 1,10,10\n', { exit: 'return', readAsset: n => assets.get(n) });
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  const g = runGraphics(emu, r.linked);
+  const row = y => [10, 11, 12, 13].map(x => g.screen.pixels[y * 256 + x]).join(' ');
+  assert.equal(row(10), '5 8 6 0', 'cls 4 (black, entry 0) past the 3-pixel sprite');
+  assert.equal(row(11), '0 9 0 0');
 });
 
 test('the outline flag puts a one-pixel black ring (entry 1) around a sprite', { skip }, () => {

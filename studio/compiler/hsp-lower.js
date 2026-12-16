@@ -9,7 +9,7 @@ import { createConsole } from './hsp-native.js';
 import { addStringRoutines } from './hsp-strings.js';
 import { addZeroRoutine } from './hsp-arrays.js';
 import { addFrameRoutines } from './hsp-frames.js';
-import { addGraphics, gimeValue, nearestColor, screenSizes } from './hsp-gime.js';
+import { addGraphics, compositeValue, gimeValue, nearestColor, screenSizes } from './hsp-gime.js';
 import { readGif } from '../gfx/gif.js';
 import { addInput, keys as inputKeys, matrixKey } from './hsp-input.js';
 import { addIntrinsics } from './hsp-intrinsics.js';
@@ -222,12 +222,18 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null,
         if (value.args.length > 5) throw new CompileError("'screen' takes id, width, height, an optional buffer height and an optional page count (2 = double buffered).", value.token);
         if (!constant(w) || !constant(h) || (id && !constant(id)) || (v && !constant(v)) || (pg && !constant(pg))) throw new CompileError("'screen' needs constant id, width, height, buffer height and page count.", value.token);
         if (pg && pg.value !== 1 && pg.value !== 2) throw new CompileError("'screen' page count is 1 or 2.", pg.token ?? value.token);
-        if (pg?.value === 2 && (w.value !== 256 || h.value !== 200 || !v || v.value < 2 || v.value > 24)) {
+        if (pg?.value === 2 && w.value === 160 && (h.value !== 200 || !v || v.value < 8 || v.value > 48)) {
+          throw new CompileError('A 160-wide double-buffered screen is 160x200 and its buffer height is the tile height of its map, 8 to 48 rows: screen 0,160,200,24,2.', value.token);
+        }
+        if (pg?.value === 2 && w.value !== 160 && (w.value !== 256 || h.value !== 200 || !v || v.value < 2 || v.value > 24)) {
           throw new CompileError('A double-buffered screen is 256x200 and its buffer height (the terrain period) is 2 to 24 rows: screen 0,256,200,24,2.', value.token);
         }
         if (id.value !== 0) throw new CompileError("Only screen 0 is supported.", value.token);
         if (!screenSizes.some(([sw, sh]) => sw === w.value && sh === h.value)) {
-          throw new CompileError(`Screen size ${w.value}x${h.value} is not supported; use 256 or 320 wide by 200 or 225 high.`, value.token);
+          throw new CompileError(`Screen size ${w.value}x${h.value} is not supported; use 256 or 320 wide by 200 or 225 high, or 160x200 double buffered.`, value.token);
+        }
+        if (w.value === 160 && pg?.value !== 2) {
+          throw new CompileError('The 160x200 screen is double buffered with a tile map: screen 0,160,200,24,2.', value.token);
         }
         if (v && pg?.value !== 2 && (v.value < h.value || (v.value + h.value) * (w.value / 2) > 65536)) {
           const room = Math.floor(65536 / (w.value / 2)) - h.value;
@@ -806,8 +812,10 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null,
     // which makes the sprite 2 pixels wider and higher, 8 = thick half size (a 2x2 block is shown when even one of its four pixels is,
     // so thin wings and antennae survive). Add them: 7 = the first three, 15 = all four. The art is 48x56 ships; at full size one
     // costs ~28K cycles to move.
+    // 16 = half width (each pair of pixels side by side becomes one: the left one, or the right one if the left is see-through),
+    // for the 160-wide screen, whose pixels are twice as wide as they are high. It is applied after the others.
     const flags = even?.value ?? 0;
-    if (flags < 0 || flags > 15) throw new CompileError("'sprload' flags are 1 (even x only), 2 (half size), 4 (outline) and 8 (thick half size); add them together.", node.token);
+    if (flags < 0 || flags > 31) throw new CompileError("'sprload' flags are 1 (even x only), 2 (half size), 4 (outline), 8 (thick half size) and 16 (half width); add them together.", node.token);
     let width = w.value, height = h.value, shown = pixels;
     const transparent = gif.transparent ?? 0;
     if (flags & 2) {
@@ -840,6 +848,15 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null,
         }
       }
       shown = outlined; width += 2; height += 2;
+    }
+    if (flags & 16) {
+      const half = Math.ceil(width / 2);
+      const narrow = new Uint8Array(half * height).fill(transparent);
+      for (let r = 0; r < height; r++) for (let c = 0; c < half; c++) {
+        const left = shown[r * width + 2 * c], right = 2 * c + 1 < width ? shown[r * width + 2 * c + 1] : transparent;
+        narrow[r * half + c] = left !== transparent ? left : right;
+      }
+      shown = narrow; width = half;
     }
     try {
       added.defineSprite({ id: id.value, width, height, pixels: shown, transparent, evenOnly: Boolean(flags & 1), withPut: sprputIds.has(id.value) });
@@ -917,6 +934,8 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null,
   // seamless top to bottom. With 'terrmap' in the program every tile is also kept on its own so the map can change.
   function loadTerrain(nodes, added, screen) {
     const period = screen.args[3].value;
+    const mapMode = screen.args[1].value === 160;
+    if (!nodes.length && mapMode) { added.defineTerrain({}); return; }
     if (!nodes.length) {
       if (usesTerrmap) throw new CompileError("'terrmap' needs 'terrain' tiles to choose from.", usesTerrmap.token);
       added.defineTerrain({ pattern: null }); return;
@@ -941,6 +960,21 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null,
     }
     const total = tiles.reduce((sum, tile) => sum + tile.w, 0);
     const mute = [0, 2, 2, 3, 3, 3, 3];
+    if (mapMode) {
+      // The 160-wide map: every tile is 16 pixels wide; 'terrmap row,col,tile' places them (10 to a map row).
+      const odd = tiles.find(tile => tile.w !== 16);
+      if (odd) throw new CompileError(`On the 160-wide screen every terrain tile is 16 pixels wide (this one is ${odd.w}).`, odd.node.token);
+      if (tiles.length > 64) throw new CompileError("The map can choose from at most 64 terrain tiles.", tiles[64].node.token);
+      const data = new Uint8Array(tiles.length * period * 8);
+      tiles.forEach((tile, t) => {
+        for (let m = 0; m < period; m++) for (let k = 0; k < 8; k++) {
+          const p = c => { const sourceRow = tile.whole || m < tile.h ? m : period - 1 - m; const v = tile.gif.pixels[(tile.sy + sourceRow) * tile.gif.width + tile.sx + c]; return tile.muted && v < mute.length ? mute[v] : v; };
+          data[(t * period + m) * 8 + k] = ((p(2 * k) & 15) << 4) | (p(2 * k + 1) & 15);
+        }
+      });
+      added.defineTerrain({ map: { count: tiles.length, data } });
+      return;
+    }
     // Pixel c of row m (0 <= m < period) of a tile, unshifted: a half-height tile is mirrored, a whole one is used as is.
     const tilePixel = (tile, m, c) => {
       const sourceRow = tile.whole || m < tile.h ? m : period - 1 - m;
@@ -1072,10 +1106,22 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null,
         need(4, 4);
         if (args.some(arg => arg.type !== 'int')) bad("'palrgb' needs constant numbers: entry 0-15 and red, green, blue 0-255.", node);
         if (args[0].value < 0 || args[0].value > 15 || args.slice(1).some(arg => arg.value < 0 || arg.value > 255)) bad("'palrgb' takes an entry 0-15 and red, green, blue 0-255.", node);
-        return call('hsp_palrgb', [k16(args[0].value), k16(gimeValue([args[1].value, args[2].value, args[3].value]))]);
+        return call('hsp_palrgb', [k16(args[0].value), k16(gimeValue([args[1].value, args[2].value, args[3].value])), k16(compositeValue([args[1].value, args[2].value, args[3].value]))]);
+      }
+      case 'palmode': {
+        // palmode n (CoCo extension): 0 = colors for an RGB monitor (the start), 1 = colors matched for a TV (composite).
+        need(1, 1);
+        return call('hsp_palmode', [narrow(expression(args[0]))]);
       }
       case 'terrain': return;                                   // built up front; 'screen' fills both pages with it
       case 'terrmap': {
+        if (graphicsAdded.geometry.width === 160) {
+          // terrmap row,col,tile: put tile `tile` in column `col` (0-9) of map row `row` (the rows of the map are tile-high
+          // bands of the world: row r is world rows r*h to r*h+h-1; only the last few rows are kept, so set rows just ahead
+          // of the scroll). The screen changes when the scroll reaches the row (or at 'terrfill').
+          need(3, 3);
+          return call('hsp_terrmap', [narrow(expression(args[0])), narrow(expression(args[1])), narrow(expression(args[2]))]);
+        }
         // terrmap slot,tile: put terrain tile `tile` (0 = the first 'terrain' command) in map slot `slot` (0 = left).
         // The screen does not change until 'terrfill'; objects erased before then already show the new tile.
         need(2, 2);

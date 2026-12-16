@@ -69,7 +69,7 @@ export function readScreen(machine) {
   if (!(reg(0xff98) & 0x80)) return null;
   const hres = (ff99 >> 2) & 7;
   const width = [64, 128, 160, 256, 320, 512, 640, 640][hres] ?? 0;      // 16-color: hres 6 = 256, 7 = 320 wide
-  const widths = { 6: 256, 7: 320 };
+  const widths = { 5: 160, 6: 256, 7: 320 };
   const w = widths[hres];
   const height = [192, 200, 200, 225][(ff99 >> 5) & 3];
   const pitch = w / 2;

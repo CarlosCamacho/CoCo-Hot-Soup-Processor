@@ -23,7 +23,7 @@ const k16 = v => constInt(I16, v);
 const hex = v => `$${v.toString(16).toUpperCase()}`;
 const at = address => constInt(PTR, address);
 
-export const screenSizes = [[256, 200], [256, 225], [320, 200], [320, 225]];
+export const screenSizes = [[160, 200], [256, 200], [256, 225], [320, 200], [320, 225]];
 export const firstBlock = 0x30;          // physical 8K block of the first screen byte ($60000)
 export const windowBase = 0x8000;        // logical window used for drawing: slots 4-6 ($8000-$DFFF), three blocks
 const blastWindow = 0xa000;              // the fill routine uses slot 5 alone
@@ -45,6 +45,68 @@ export const gimeValue = ([r, g, b]) => {
   return ((lr >> 1) << 5) | ((lg >> 1) << 4) | ((lb >> 1) << 3) | ((lr & 1) << 2) | ((lg & 1) << 1) | (lb & 1);
 };
 export const palette = paletteRGB.map(gimeValue);
+
+// Composite (TV) output: the same palette register means something else there: bits 5-4 are the brightness and bits 3-0
+// the hue (0 = gray). These are the 64 colors as a CoCo 3 shows them on a TV (normal color phase), from MAME's GIME model
+// (src/mame/trs/gime.cpp, BSD-3-Clause, copyright Nathan Woods, measurements thanks to Sean Riddle). Real sets differ
+// with the TV and its tint knob, so this is the best match, not an exact one.
+const compositeRGB = [
+  0x000000, 0x004c00, 0x004300, 0x0a3100, 0x2f1b00, 0x550100, 0x6c0000, 0x770006, 0x71004b, 0x5c008b, 0x3b00b8, 0x1100ca, 0x001499, 0x002c62, 0x004011, 0x004b00,
+  0x2d2d2d, 0x069800, 0x288f00, 0x537d00, 0x786700, 0xa04c00, 0xb63402, 0xc3224c, 0xbd1693, 0xa814d5, 0x881cfe, 0x5e2cff, 0x105ee9, 0x0076b2, 0x008b60, 0x009618,
+  0x747474, 0x41d714, 0x62cf00, 0x8ebd00, 0xb4a700, 0xdd8c01, 0xf5733a, 0xfe6085, 0xfd53ce, 0xe950ff, 0xc958ff, 0x9e67ff, 0x4e9aff, 0x36b3f7, 0x26c9a3, 0x2bd558,
+  0xfdfdfe, 0x88e85a, 0xa1e03f, 0xbed238, 0xd8c342, 0xf1b161, 0xfea08d, 0xfe95bf, 0xfd8ef1, 0xef8eff, 0xd895ff, 0xb9a1ff, 0x86c4ff, 0x78d4f2, 0x71e2b6, 0xffffff,
+].map(v => [v >> 16, (v >> 8) & 255, v & 255]);
+// CIE L*a*b* (D65) for comparing colors the way the eye does.
+const lab = ([r, g, b]) => {
+  const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const [R, G, B] = [r, g, b].map(lin);
+  const f = t => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+  const x = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047), y = f(0.2126 * R + 0.7152 * G + 0.0722 * B), z = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+};
+// The composite register value whose TV color is closest to the RGB color the same entry shows on an RGB monitor.
+export function compositeValue(rgb) {
+  const want = lab(rgb.map(v => [0, 85, 170, 255][Math.min(3, Math.round(v / 85))]));
+  let best = 0, bestDistance = Infinity;
+  compositeRGB.forEach((c, value) => {
+    const d = lab(c).reduce((sum, v, k) => sum + (v - want[k]) ** 2, 0);
+    if (d < bestDistance) { best = value; bestDistance = d; }
+  });
+  return best;
+}
+// The palette's own entries are matched together (the Hungarian method on L*a*b* distance) so that different colors stay
+// different on a TV: matched one at a time, the two terrain grays both became the TV's one middle gray.
+export const compositePalette = (() => {
+  const shown = paletteRGB.map(c => c.map(v => [0, 85, 170, 255][Math.min(3, Math.round(v / 85))]));
+  const keys = [...new Set(shown.map(c => c.join(',')))];
+  const cost = keys.map(k => { const want = lab(k.split(',').map(Number)); return compositeRGB.map(c => Math.sqrt(lab(c).reduce((sum, v, i) => sum + (v - want[i]) ** 2, 0))); });
+  const n = keys.length, m = compositeRGB.length;
+  const u = new Array(n + 1).fill(0), v = new Array(m + 1).fill(0), p = new Array(m + 1).fill(0), way = new Array(m + 1).fill(0);
+  for (let i = 1; i <= n; i++) {
+    p[0] = i;
+    let j0 = 0;
+    const minv = new Array(m + 1).fill(Infinity), used = new Array(m + 1).fill(false);
+    do {
+      used[j0] = true;
+      const i0 = p[j0];
+      let delta = Infinity, j1 = 0;
+      for (let j = 1; j <= m; j++) {
+        if (used[j]) continue;
+        const cur = cost[i0 - 1][j - 1] - u[i0] - v[j];
+        if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+        if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+      }
+      for (let j = 0; j <= m; j++) {
+        if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta;
+      }
+      j0 = j1;
+    } while (p[j0] !== 0);
+    do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+  }
+  const chosen = new Map();
+  for (let j = 1; j <= m; j++) if (p[j]) chosen.set(keys[p[j] - 1], j - 1);
+  return shown.map(c => chosen.get(c.join(',')));
+})();
 
 // The palette entry closest to an RGB color (squared distance on the 2-bit levels the GIME can show).
 export function nearestColor(r, g, b) {
@@ -71,11 +133,18 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   // The terrain is a pattern that repeats every `virtual` rows, so a scroll is only a start-address change and an
   // object is erased by copying the pattern back, with no saved pixels.
   const paged = pages === 2;
-  const pageRows = virtual + height;
-  if (paged && (width !== 256 || height !== 200 || virtual < 2 || 2 * pageRows > 448)) throw new Error('A double-buffered screen is 256x200 with a period of 2 to 24 rows.');
+  // mapMode (160x200, double buffered): a real tile map that scrolls without repeating. Each page is 400 rows, the
+  // 200-row picture twice (rows 200-399 mirror rows 0-199), so the hardware scroll can run on forever; world row w is kept
+  // in buffer rows w mod 200 and w mod 200 + 200. `virtual` is then the height of a map row (the tile height). Two pages
+  // of 400 rows of 80 bytes are 64,000 bytes: all eight screen blocks. See defineTerrain.
+  const mapMode = paged && width === 160;
+  const tileH = virtual;
+  const pageRows = mapMode ? 2 * height : virtual + height;
+  if (mapMode && (height !== 200 || virtual < 8 || virtual > 48)) throw new Error('A 160-wide double-buffered screen is 160x200 with map rows (tiles) 8 to 48 rows high.');
+  if (paged && !mapMode && (width !== 256 || height !== 200 || virtual < 2 || 2 * pageRows > 448)) throw new Error('A double-buffered screen is 256x200 with a period of 2 to 24 rows.');
   const rows = paged ? 2 * pageRows : virtual ? virtual + height : height;
   const total = pitch * rows;
-  const hres = width === 320 ? 0b111 : 0b110;
+  const hres = width === 320 ? 0b111 : width === 256 ? 0b110 : 0b101;
   const lines = height === 225 ? 0b11 : 0b01;
   const ff99 = (lines << 5) | (hres << 2) | 0b10;       // 16 colors
   const base = (0x30 * 0x2000) >> 3;                    // $FF9D/$FF9E: physical address / 8
@@ -164,7 +233,9 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
 
   // hsp_scroll(n): show buffer rows n.. at the top of the screen (n wraps at the buffer height `virtual`).
   // The scroll is only the video start address, so it costs two register writes.
-  if (paged) {
+  if (mapMode) {
+    refs.hsp_scroll = module.addGlobal(new GlobalValue('hsp_mscroll', { isFunction: true }));   // assembly, in defineTerrain
+  } else if (paged) {
     // Paged: the scroll offset applies to the page being drawn; the screen changes at the next hsp_redraw.
     const { ir, params: [n] } = declare('hsp_scroll', [I16]);
     const rem = ir.binary(Op.SREM, I16, n, k16(virtual));
@@ -209,15 +280,36 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     ir.store(ir.convert(Op.TRUNC, I8, start), at(0xff9e), { volatile: true });
     const flipped = ir.binary(Op.XOR, I8, ir.load(I8, pageG), k8(1));
     ir.store(flipped, pageG);
-    ir.store(ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, ir.convert(Op.ZEXT, I16, flipped), k16(pageRows)), ir.load(I16, svG)), scrollRow);
+    if (mapMode) ir.call(IRType.VOID, module.addGlobal(new GlobalValue('hsp_mflip', { isFunction: true })), []);   // each page keeps its own place in the map
+    else ir.store(ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, ir.convert(Op.ZEXT, I16, flipped), k16(pageRows)), ir.load(I16, svG)), scrollRow);
     ir.load(I8, at(0xff02), { volatile: true });
     ir.ret();
   }
 
-  // hsp_palrgb(index, value): set palette entry `index` (0-15) to a GIME color value (computed by the compiler from r,g,b).
+  // hsp_palrgb(index, rgb, composite): set palette entry `index` (0-15) to a color: the compiler works out its GIME value for
+  // an RGB monitor and the nearest for a TV, and the one for the display chosen with 'palmode' is used.
+  const cmpMode = global('hsp_gfx_cmp', 1);              // 0: RGB monitor, 1: composite (TV)
   {
-    const { ir, params: [index, value] } = declare('hsp_palrgb', [I16, I16]);
-    ir.store(ir.convert(Op.TRUNC, I8, value), ir.binary(Op.ADD, PTR, at(0xffb0), ir.binary(Op.AND, I16, index, k16(15))), { volatile: true });
+    const { fn, ir, params: [index, value, tv] } = declare('hsp_palrgb', [I16, I16, I16]);
+    const where = ir.binary(Op.ADD, PTR, at(0xffb0), ir.binary(Op.AND, I16, index, k16(15)));
+    const onTv = fn.createBlock('tv');
+    const onRgb = fn.createBlock('rgb');
+    ir.condbr(ir.icmp('ne', ir.load(I8, cmpMode), k8(0)), onTv, onRgb);
+    ir.setBlock(onTv); ir.store(ir.convert(Op.TRUNC, I8, tv), where, { volatile: true }); ir.ret();
+    ir.setBlock(onRgb); ir.store(ir.convert(Op.TRUNC, I8, value), where, { volatile: true }); ir.ret();
+  }
+  // hsp_palmode(mode): 0 = colors for an RGB monitor, 1 = colors for a TV (composite). Loads all 16 entries with the
+  // program's starting colors for that display (colors set with palrgb go back to the start; set them again).
+  {
+    const { fn, ir, params: [mode] } = declare('hsp_palmode', [I16]);
+    const onTv = fn.createBlock('tv');
+    const onRgb = fn.createBlock('rgb');
+    ir.condbr(ir.icmp('ne', mode, k16(0)), onTv, onRgb);
+    ir.setBlock(onTv); ir.store(k8(1), cmpMode);
+    compositePalette.forEach((value, index) => write(ir, 0xffb0 + index, value));
+    ir.ret();
+    ir.setBlock(onRgb); ir.store(k8(0), cmpMode);
+    palette.forEach((value, index) => write(ir, 0xffb0 + index, value));
     ir.ret();
   }
 
@@ -789,10 +881,11 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   let terrainDefined = false;
   const mapTerrain = () => (terrainPage === null ? [] : [`        LDA     #${hex(terrainPage)}`, '        STA     >$FFA7']);
   const unmapTerrain = () => (terrainPage === null ? [] : ['        LDA     #$3F', '        STA     >$FFA7']);
-  function defineTerrain({ pattern = null, tiles = null } = {}) {
+  function defineTerrain({ pattern = null, tiles = null, map = null } = {}) {
     if (!paged) throw new Error("'terrain' needs a double-buffered screen: screen 0,256,200,24,2.");
     if (terrainDefined) throw new Error('The terrain is already defined.');
     terrainDefined = true;
+    if (mapMode) return defineMap(map ?? { count: 1, data: new Uint8Array(tileH * 8) });
     const fcb = bytes => {
       const out = [];
       for (let k = 0; k < bytes.length; k += 16) out.push(`        FCB     ${Array.from(bytes.slice(k, k + 16), v => '$' + v.toString(16).padStart(2, '0')).join(',')}`);
@@ -843,6 +936,136 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     return refs.hsp_terrain;
   }
 
+  // The scrolling tile map of a 160x200 double-buffered screen (mapMode). Tiles are 16 pixels (8 bytes) wide and tileH rows
+  // high, kept row by row (tileH*8 bytes each) with a table of their addresses (hsp_ttab). The map is a ring of `ringRows`
+  // map rows of 10 tile numbers (hsp_map); map row r covers world rows r*tileH to r*tileH+tileH-1 and lives in ring row
+  // r mod ringRows. All of it is in the terrain page, mapped at $E000 while it is read.
+  // Each page remembers the world row at its top (W), that row's buffer row s = W mod 200, its tile row t = W mod tileH and
+  // its ring row m. The page being drawn keeps them in hsp_m_w, hsp_gfx_sv, hsp_m_t, hsp_m_m; the shown page's are saved in
+  // hsp_m_w2.. and hsp_mflip swaps them after each redraw. hsp_mscroll(n) moves the page being drawn to world row n: moving up
+  // (n < W, the world slides down the screen) draws only the new rows at the top; moving down or by 200 rows or more redraws
+  // the page. Objects are erased by copying the tiles back (hsp_merase): no saved pixels.
+  function defineMap({ count, data }) {
+    const cells = 10;
+    let ringRows = 1;
+    while (ringRows < Math.ceil(height / tileH) + 3) ringRows *= 2;
+    const R1 = ringRows - 1;
+    const tileBytes = tileH * 8;
+    const fcb = bytes => {
+      const out = [];
+      for (let k = 0; k < bytes.length; k += 16) out.push(`        FCB     ${Array.from(bytes.slice(k, k + 16), v => '$' + v.toString(16).padStart(2, '0')).join(',')}`);
+      return out;
+    };
+    const D = ['        SECTION .text', '        EXPORT  hsp_ttab', '        EXPORT  hsp_map', 'hsp_ttab'];
+    for (let k = 0; k < count; k++) D.push(`        FDB     hsp_tiles+${k * tileBytes}`);
+    D.push('hsp_map', `        RMB     ${ringRows * cells}`, 'hsp_tiles', ...fcb(data));
+    objects.push({ name: 'hsp_tdata.asm', text: D.join('\n') + '\n', bank: terrainPage, dataLabels: ['hsp_ttab', 'hsp_map', 'hsp_tiles'] });
+    const L = ['        SECTION .text', '        EXPORT  hsp_terrain', '        EXPORT  hsp_mscroll', '        EXPORT  hsp_mflip', '        EXPORT  hsp_terrmap', '        EXPORT  hsp_merase',
+      '        IMPORT  hsp_gfx_bank', '        IMPORT  hsp_gfx_sv', '        IMPORT  hsp_gfx_page', '        IMPORT  hsp_gfx_scroll', '        IMPORT  hsp_ttab', '        IMPORT  hsp_map'];
+    const o = (...lines) => L.push(...lines.map(line => (/^hsp_/.test(line) ? line : '        ' + line)));
+    // Map the screen window at the block of offset D (0..63,999 in the two pages) and point X at it.
+    const windowAt = () => o('STD     >hsp_m_off', 'TFR     A,B', 'LSRB', 'LSRB', 'LSRB', 'LSRB', 'LSRB', 'ADDB    #$30', 'STB     >hsp_gfx_bank', 'STB     >$FFA4', 'INCB', 'STB     >$FFA5', 'INCB', 'STB     >$FFA6',
+      'LDD     >hsp_m_off', 'ANDA    #$1F', 'ADDA    #$80', 'TFR     D,X');
+    // D = row (0..799) -> D = row*80
+    const times80 = () => o('ASLB', 'ROLA', 'ASLB', 'ROLA', 'ASLB', 'ROLA', 'ASLB', 'ROLA', 'STD     >hsp_m_tmp', 'ASLB', 'ROLA', 'ASLB', 'ROLA', 'ADDD    >hsp_m_tmp');
+    const pageRow = label => o('TST     >hsp_gfx_page', `BEQ     ${label}`, 'ADDD    #400', label);
+    // hsp_mrow: draw world row (ring row hsp_m_rm, tile row hsp_m_rt) into buffer row hsp_m_rb and rb+200 of the page being drawn.
+    o('hsp_mrow', 'LDD     >hsp_m_rb'); pageRow('hsp_mr_p'); times80(); windowAt();
+    o('LDA     >hsp_m_rm', `LDB     #${cells}`, 'MUL', 'ADDD    #hsp_map', 'TFR     D,Y', 'LDA     >hsp_m_rt', 'LDB     #8', 'MUL', 'STD     >hsp_m_t8', `LDA     #${cells}`, 'STA     >hsp_m_n',
+      'hsp_mr_cell', 'LDB     ,Y+', 'ASLB', 'LDU     #hsp_ttab', 'LDU     B,U', 'LDD     >hsp_m_t8', 'LEAU    D,U');
+    for (let k = 0; k < 4; k++) o('LDD     ,U++', 'STD     16000,X', 'STD     ,X++');
+    o('DEC     >hsp_m_n', 'BNE     hsp_mr_cell', 'RTS');
+    // hsp_mfull: draw all 200 rows of the page being drawn from its own place in the map.
+    o('hsp_mfull', 'LDD     >hsp_gfx_sv', 'STD     >hsp_m_rb', 'LDA     >hsp_m_t', 'STA     >hsp_m_rt', 'LDA     >hsp_m_m', 'STA     >hsp_m_rm', 'LDD     #200', 'STD     >hsp_m_cnt',
+      'hsp_mf_loop', 'JSR     hsp_mrow', 'LDD     >hsp_m_rb', 'ADDD    #1', 'CMPD    #200', 'BNE     hsp_mf_b', 'LDD     #0', 'hsp_mf_b', 'STD     >hsp_m_rb',
+      'INC     >hsp_m_rt', 'LDA     >hsp_m_rt', `CMPA    #${tileH}`, 'BNE     hsp_mf_t', 'CLR     >hsp_m_rt', 'LDA     >hsp_m_rm', 'INCA', `ANDA    #${R1}`, 'STA     >hsp_m_rm', 'hsp_mf_t',
+      'LDD     >hsp_m_cnt', 'SUBD    #1', 'STD     >hsp_m_cnt', 'BNE     hsp_mf_loop', 'RTS');
+    // hsp_mxch: swap the drawn page's place with the shown page's.
+    o('hsp_mxch');
+    for (const [a, b, size] of [['hsp_m_w', 'hsp_m_w2', 2], ['hsp_gfx_sv', 'hsp_m_s2', 2], ['hsp_m_t', 'hsp_m_t2', 1], ['hsp_m_m', 'hsp_m_m2', 1]]) {
+      if (size === 2) o(`LDD     >${a}`, `LDX     >${b}`, `STD     >${b}`, `STX     >${a}`);
+      else o(`LDA     >${a}`, `LDB     >${b}`, `STA     >${b}`, `STB     >${a}`);
+    }
+    o('RTS');
+    // hsp_mflip: after redraw has switched pages, take up the new page's place and set the buffer row of its top.
+    o('hsp_mflip', 'PSHS    U,Y,X,D', 'BSR     hsp_mxch', 'BSR     hsp_mtop', 'PULS    D,X,Y,U,PC');
+    o('hsp_mtop', 'LDD     >hsp_gfx_sv'); pageRow('hsp_mt_p'); o('STD     >hsp_gfx_scroll', 'RTS');
+    // hsp_mdiv: D (signed) / hsp_m_dv (16-bit, positive) -> hsp_m_q = floor quotient, hsp_m_rem = remainder (0 to dv-1).
+    o('hsp_mdiv', 'CLR     >hsp_m_neg', 'TSTA', 'BPL     hsp_md_pos', 'COMA', 'COMB', 'ADDD    #1', 'INC     >hsp_m_neg', 'hsp_md_pos', 'STD     >hsp_m_q', 'LDD     #0', 'STD     >hsp_m_rem', 'LDX     #16',
+      'hsp_md_loop', 'ASL     >hsp_m_q+1', 'ROL     >hsp_m_q', 'ROL     >hsp_m_rem+1', 'ROL     >hsp_m_rem', 'LDD     >hsp_m_rem', 'SUBD    >hsp_m_dv', 'BLO     hsp_md_no', 'STD     >hsp_m_rem', 'INC     >hsp_m_q+1',
+      'hsp_md_no', 'LEAX    -1,X', 'BNE     hsp_md_loop', 'TST     >hsp_m_neg', 'BEQ     hsp_md_out', 'LDD     >hsp_m_q', 'COMA', 'COMB', 'ADDD    #1', 'STD     >hsp_m_q', 'LDD     >hsp_m_rem', 'BEQ     hsp_md_out',
+      'LDD     >hsp_m_q', 'SUBD    #1', 'STD     >hsp_m_q', 'LDD     >hsp_m_dv', 'SUBD    >hsp_m_rem', 'STD     >hsp_m_rem', 'hsp_md_out', 'RTS');
+    // hsp_mset: put the page being drawn at world row D.
+    o('hsp_mset', 'STD     >hsp_m_w', 'LDX     #200', 'STX     >hsp_m_dv', 'BSR     hsp_mdiv', 'LDD     >hsp_m_rem', 'STD     >hsp_gfx_sv',
+      'LDD     >hsp_m_w', `LDX     #${tileH}`, 'STX     >hsp_m_dv', 'BSR     hsp_mdiv', 'LDA     >hsp_m_rem+1', 'STA     >hsp_m_t', 'LDA     >hsp_m_q+1', `ANDA    #${R1}`, 'STA     >hsp_m_m', 'RTS');
+    const mapT = () => o(`LDA     #${hex(terrainPage ?? 0x3f)}`, 'STA     >$FFA7');
+    const unmapT = () => o('LDA     #$3F', 'STA     >$FFA7', 'LDA     #$FF', 'STA     >hsp_gfx_bank');
+    // hsp_mscroll(n)
+    o('hsp_mscroll', 'PSHS    U,Y', 'LDD     6,S', 'SUBD    >hsp_m_w', 'LBEQ    hsp_ms_out', 'BPL     hsp_ms_full', 'CMPD    #-199', 'BLT     hsp_ms_full', 'COMA', 'COMB', 'ADDD    #1', 'STD     >hsp_m_cnt2');
+    mapT();
+    o('hsp_ms_up', 'LDD     >hsp_m_w', 'SUBD    #1', 'STD     >hsp_m_w', 'LDD     >hsp_gfx_sv', 'SUBD    #1', 'BPL     hsp_ms_s', 'LDD     #199', 'hsp_ms_s', 'STD     >hsp_gfx_sv', 'STD     >hsp_m_rb',
+      'DEC     >hsp_m_t', 'BPL     hsp_ms_t', `LDA     #${tileH - 1}`, 'STA     >hsp_m_t', 'LDA     >hsp_m_m', 'DECA', `ANDA    #${R1}`, 'STA     >hsp_m_m', 'hsp_ms_t',
+      'LDA     >hsp_m_t', 'STA     >hsp_m_rt', 'LDA     >hsp_m_m', 'STA     >hsp_m_rm', 'JSR     hsp_mrow', 'LDD     >hsp_m_cnt2', 'SUBD    #1', 'STD     >hsp_m_cnt2', 'BNE     hsp_ms_up', 'BRA     hsp_ms_done',
+      'hsp_ms_full', 'LDD     6,S', 'JSR     hsp_mset');
+    mapT();
+    o('JSR     hsp_mfull', 'hsp_ms_done');
+    unmapT();
+    o('JSR     hsp_mtop', 'hsp_ms_out', 'PULS    Y,U,PC');
+    // hsp_terrain (terrfill, and the first picture): draw both pages from the map, each at its own place.
+    o('hsp_terrain', 'PSHS    U,Y,X,D');
+    mapT();
+    o('JSR     hsp_mfull', 'JSR     hsp_mxch', 'LDA     >hsp_gfx_page', 'EORA    #1', 'STA     >hsp_gfx_page', 'JSR     hsp_mfull', 'JSR     hsp_mxch', 'LDA     >hsp_gfx_page', 'EORA    #1', 'STA     >hsp_gfx_page');
+    unmapT();
+    o('JSR     hsp_mtop', 'PULS    D,X,Y,U,PC');
+    // hsp_terrmap(row, col, tile): put tile `tile` in column `col` of map row `row` (ring row row mod ringRows). Bad col/tile = fatal.
+    o('hsp_terrmap', 'PSHS    U,Y', 'LDD     8,S', `CMPD    #${cells}`, 'BHS     hsp_tm_bad', 'LDD     10,S', `CMPD    #${count}`, 'BHS     hsp_tm_bad');
+    o(`LDA     #${hex(terrainPage ?? 0x3f)}`, 'STA     >$FFA7');
+    o('LDA     7,S', `ANDA    #${R1}`, `LDB     #${cells}`, 'MUL', 'ADDB    9,S', 'ADCA    #0', 'ADDD    #hsp_map', 'TFR     D,X', 'LDA     11,S', 'STA     ,X', 'LDA     #$3F', 'STA     >$FFA7', 'PULS    Y,U,PC',
+      'hsp_tm_bad', 'LDA     #$24', 'STA     >$FFB0', 'STA     >$FF9A', ...(exit === 'reset' ? ['hsp_tm_stop', 'BRA     hsp_tm_stop'] : []), 'PULS    Y,U,PC');
+    // hsp_merase: U = an object's record for the page being drawn (kind: 0 none, 1 even x, 2 odd x; byte column; page row),
+    // A = footprint bytes, B = rows. Copies the map's tiles back over it: in runs of rows that stay in one map row, and in
+    // each run one column segment per tile (hsp_mcN copies N bytes a row). The world row of a buffer row r is
+    // W + ((r - s) mod 200), so it is right even after this frame's scroll has drawn new rows over part of the object.
+    o('hsp_merase', 'STA     >hsp_e_fb', 'STB     >hsp_e_h', 'CLR     ,U', 'LDB     1,U', 'STB     >hsp_e_c0', 'LDD     2,U', 'STD     >hsp_e_r');
+    pageRow('hsp_e_p'); times80(); o('ADDB    >hsp_e_c0', 'ADCA    #0'); windowAt();
+    o('LDD     >hsp_e_r', 'SUBD    >hsp_gfx_sv', 'BPL     hsp_e_d1', 'ADDD    #200', 'hsp_e_d1', 'CMPD    #200', 'BLO     hsp_e_d2', 'SUBD    #200', 'hsp_e_d2',
+      'STD     >hsp_m_tmp', 'LDD     #200', 'SUBD    >hsp_m_tmp', 'STB     >hsp_e_wrap', 'LDA     >hsp_m_m', 'STA     >hsp_e_m', 'LDD     >hsp_m_tmp', 'ADDB    >hsp_m_t', 'ADCA    #0',
+      'hsp_e_tr', `CMPD    #${tileH}`, 'BLO     hsp_e_td', `SUBD    #${tileH}`, 'INC     >hsp_e_m', 'BRA     hsp_e_tr', 'hsp_e_td', 'STB     >hsp_e_t', 'LDA     >hsp_e_m', `ANDA    #${R1}`, 'STA     >hsp_e_m');
+    mapT();
+    o('hsp_e_lp', `LDB     #${tileH}`, 'SUBB    >hsp_e_t', 'CMPB    >hsp_e_h', 'BLS     hsp_e_r1', 'LDB     >hsp_e_h', 'hsp_e_r1', 'CMPB    >hsp_e_wrap', 'BLS     hsp_e_r2', 'LDB     >hsp_e_wrap', 'hsp_e_r2', 'STB     >hsp_e_run',
+      'STX     >hsp_e_x', 'STX     >hsp_e_xs', 'LDA     >hsp_e_m', `LDB     #${cells}`, 'MUL', 'ADDD    #hsp_map', 'STD     >hsp_e_mp', 'LDB     >hsp_e_c0', 'LSRB', 'LSRB', 'LSRB', 'CLRA', 'ADDD    >hsp_e_mp', 'STD     >hsp_e_y',
+      'LDA     >hsp_e_t', 'LDB     #8', 'MUL', 'STD     >hsp_m_t8', 'LDB     >hsp_e_c0', 'ANDB    #7', 'STB     >hsp_e_o8', 'LDB     >hsp_e_fb', 'STB     >hsp_e_left',
+      'hsp_e_seg', 'LDA     #8', 'SUBA    >hsp_e_o8', 'CMPA    >hsp_e_left', 'BLS     hsp_e_s1', 'LDA     >hsp_e_left', 'hsp_e_s1', 'STA     >hsp_e_n',
+      'LDU     #hsp_mc_tab', 'LDB     >hsp_e_n', 'DECB', 'ASLB', 'LDU     B,U', 'STU     >hsp_e_jmp',
+      'LDY     >hsp_e_y', 'LDB     ,Y+', 'STY     >hsp_e_y', 'ASLB', 'LDU     #hsp_ttab', 'LDU     B,U', 'LDD     >hsp_m_t8', 'LEAU    D,U', 'LDB     >hsp_e_o8', 'LEAU    B,U',
+      'LDX     >hsp_e_xs', 'LDB     >hsp_e_run', 'JSR     [hsp_e_jmp]',
+      'LDB     >hsp_e_n', 'LDX     >hsp_e_xs', 'ABX', 'STX     >hsp_e_xs', 'CLR     >hsp_e_o8', 'LDA     >hsp_e_left', 'SUBA    >hsp_e_n', 'STA     >hsp_e_left', 'BNE     hsp_e_seg',
+      'LDA     >hsp_e_run', 'LDB     #80', 'MUL', 'ADDD    >hsp_e_x', 'TFR     D,X',
+      'LDA     >hsp_e_h', 'SUBA    >hsp_e_run', 'STA     >hsp_e_h', 'BEQ     hsp_e_done',
+      'LDA     >hsp_e_t', 'ADDA    >hsp_e_run', `CMPA    #${tileH}`, 'BNE     hsp_e_t1', 'CLRA', 'LDB     >hsp_e_m', 'INCB', `ANDB    #${R1}`, 'STB     >hsp_e_m', 'hsp_e_t1', 'STA     >hsp_e_t',
+      'LDA     >hsp_e_wrap', 'SUBA    >hsp_e_run', 'STA     >hsp_e_wrap', 'LBNE    hsp_e_lp', 'LDA     >hsp_m_t', 'STA     >hsp_e_t', 'LDA     >hsp_m_m', 'STA     >hsp_e_m', 'LDA     #255', 'STA     >hsp_e_wrap', 'LBRA    hsp_e_lp',
+      'hsp_e_done');
+    unmapT();
+    o('RTS');
+    // hsp_mcN: copy B rows of N bytes from U (a tile: 8 bytes a row) to X (the screen: 80 bytes a row).
+    o('hsp_mc_tab');
+    for (let n = 1; n <= 8; n++) o(`FDB     hsp_mc${n}`);
+    for (let n = 1; n <= 8; n++) {
+      o(`hsp_mc${n}`, 'STB     >hsp_m_rows', `hsp_mc${n}_l`);
+      for (let k = 0; k + 1 < n; k += 2) o(`LDD     ${k},U`, `STD     ${k},X`);
+      if (n & 1) o(`LDA     ${n - 1},U`, `STA     ${n - 1},X`);
+      o('LEAU    8,U', 'LEAX    80,X', 'DEC     >hsp_m_rows', `BNE     hsp_mc${n}_l`, 'RTS');
+    }
+    o('SECTION .bss');
+    for (const [name, size] of [['hsp_m_w', 2], ['hsp_m_t', 1], ['hsp_m_m', 1], ['hsp_m_w2', 2], ['hsp_m_s2', 2], ['hsp_m_t2', 1], ['hsp_m_m2', 1], ['hsp_m_rb', 2], ['hsp_m_rt', 1], ['hsp_m_rm', 1],
+      ['hsp_m_t8', 2], ['hsp_m_n', 1], ['hsp_m_cnt', 2], ['hsp_m_cnt2', 2], ['hsp_m_off', 2], ['hsp_m_tmp', 2], ['hsp_m_q', 2], ['hsp_m_rem', 2], ['hsp_m_dv', 2], ['hsp_m_neg', 1], ['hsp_m_rows', 1],
+      ['hsp_e_fb', 1], ['hsp_e_h', 1], ['hsp_e_c0', 1], ['hsp_e_r', 2], ['hsp_e_wrap', 1], ['hsp_e_m', 1], ['hsp_e_t', 1], ['hsp_e_run', 1], ['hsp_e_x', 2], ['hsp_e_xs', 2], ['hsp_e_mp', 2], ['hsp_e_y', 2],
+      ['hsp_e_o8', 1], ['hsp_e_left', 1], ['hsp_e_n', 1], ['hsp_e_jmp', 2]]) L.push(name, `        RMB     ${size}`);
+    objects.push({ name: 'hsp_terrain.asm', text: L.join('\n') + '\n' });
+    refs.hsp_terrmap = module.addGlobal(new GlobalValue('hsp_terrmap', { isFunction: true }));
+    return refs.hsp_terrain;
+  }
+
   // Objects on a double-buffered screen. Each object has two 4-byte records, one per page: phase+1 (0 = not drawn
   // there), odd, and the buffer offset. put(i,x,y) draws the sprite on the page being drawn and remembers where;
   // erase(i) copies the pattern back over what this page last held. Erase everything (last first), then draw, as before.
@@ -864,7 +1087,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     };
     const spr = k => `hsp_spr_${id + k}`;
     out_('        SECTION .text', `        EXPORT  hsp_objput_${g}`, `        EXPORT  hsp_objerase_${g}`, `        EXPORT  hsp_objclear_${g}`, `        EXPORT  hsp_objdraw_${g}`,
-      '        IMPORT  hsp_gfx_bank', '        IMPORT  hsp_gfx_scroll', '        IMPORT  hsp_gfx_page', '        IMPORT  hsp_gfx_sv', '        IMPORT  hsp_pat');
+      '        IMPORT  hsp_gfx_bank', '        IMPORT  hsp_gfx_scroll', '        IMPORT  hsp_gfx_page', '        IMPORT  hsp_gfx_sv', mapMode ? '        IMPORT  hsp_merase' : '        IMPORT  hsp_pat');
     for (let k = 0; k < frames; k++) {
       out_(`        IMPORT  ${spr(k)}_even`);
       if (!evenOnly) out_(`        IMPORT  ${spr(k)}_odd`);
@@ -882,6 +1105,33 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     // hsp_rec_g: A = object index -> U = its record for the page being drawn.
     const recDone = next();
     out_(`hsp_rec_${g}`, '        LDB     #8', '        MUL', `        LDU     #hsp_obj_${g}`, '        LEAU    D,U', '        TST     >hsp_gfx_page', `        BEQ     ${recDone}`, '        LEAU    4,U', recDone, '        RTS');
+    if (mapMode) {
+      // Map mode record (per page): kind (0 none, 1 even x, 2 odd x), byte column, page row (0-399).
+      out_(`hsp_oe_${g}`, '        LDA     ,U', `        BEQ     hsp_oe_${g}_done`);
+      if (!evenOnly) out_('        CMPA    #2', `        BEQ     hsp_oe_${g}_odd`);
+      out_(`        LDA     #${evenFoot}`, `        LDB     #${sh}`, '        JMP     hsp_merase');
+      if (!evenOnly) out_(`hsp_oe_${g}_odd`, `        LDA     #${oddFoot}`, `        LDB     #${sh}`, '        JMP     hsp_merase');
+      out_(`hsp_oe_${g}_done`, '        RTS');
+      out_(`hsp_objerase_${g}`, '        PSHS    U,Y', '        LDA     7,S', `        LBSR    hsp_rec_${g}`, `        LBSR    hsp_oe_${g}`, '        PULS    Y,U,PC');
+      // hsp_pc_g: draw the object whose (erased) record is U at x = X, y = D.
+      const exitM = `hsp_pc_${g}_out`;
+      out_(`hsp_pc_${g}`, `        CMPX    #${width - sw}`, `        LBHI    ${exitM}`, `        CMPD    #${height - sh}`, `        LBHI    ${exitM}`,
+        '        ADDD    >hsp_gfx_sv', '        STD     2,U', '        TFR     X,D', '        LSRB', '        STB     1,U');
+      if (evenOnly) out_('        LDA     #1');
+      else out_('        TFR     X,D', '        ANDB    #1', '        INCB', '        TFR     B,A');
+      const p1 = next();
+      out_('        STA     ,U', '        LDD     2,U', '        TST     >hsp_gfx_page', `        BEQ     ${p1}`, '        ADDD    #400', p1,
+        '        ASLB', '        ROLA', '        ASLB', '        ROLA', '        ASLB', '        ROLA', '        ASLB', '        ROLA', `        STD     >hsp_tmp_${g}`, '        ASLB', '        ROLA', '        ASLB', '        ROLA',
+        `        ADDD    >hsp_tmp_${g}`, '        ADDB    1,U', '        ADCA    #0', `        STD     >hsp_tmp_${g}`, '        TFR     A,B', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        LSRB', '        ADDB    #$30');
+      selectBlock();
+      out_(`        LDD     >hsp_tmp_${g}`, '        ANDA    #$1F', '        ADDA    #$80', '        TFR     D,X');
+      if (evenOnly) out_(...drawFrame('even'));
+      else {
+        const odd = next(), done = next();
+        out_('        LDA     ,U', '        CMPA    #2', `        BEQ     ${odd}`, ...drawFrame('even'), `        BRA     ${done}`, odd, ...drawFrame('odd'), done);
+      }
+      out_(exitM, '        RTS');
+    } else {
     // hsp_oe_g: U = record. Copies the pattern back over the object if it is drawn on this page.
     out_(`hsp_oe_${g}`, '        TST     ,U', `        BEQ     hsp_oe_${g}_done`, '        LDA     ,U', '        DECA', '        CLR     ,U', '        LDB     #128', '        MUL', '        ADDD    #hsp_pat',
       `        STD     >hsp_tmp_${g}`, '        LDB     3,U', '        ANDB    #127', '        CLRA', `        ADDD    >hsp_tmp_${g}`, '        TFR     D,Y',
@@ -911,6 +1161,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
       out_('        TST     1,U', `        BNE     ${odd}`, ...drawFrame('even'), `        BRA     ${done}`, odd, ...drawFrame('odd'), done);
     }
     out_(exitLabel, '        RTS');
+    }
     out_(`hsp_objput_${g}`, '        PSHS    U,Y', ...(frames > 1 ? ['        LDA     13,S', `        STA     >hsp_fr_${g}`] : []), '        LDA     7,S', `        LBSR    hsp_rec_${g}`, '        PSHS    U', `        LBSR    hsp_oe_${g}`,
       '        LDU     ,S', '        LDX     10,S', '        LDD     12,S', `        LBSR    hsp_pc_${g}`, '        LEAS    2,S', '        PULS    Y,U,PC');
     const loopE = `hsp_objclear_${g}_loop`, loopD = `hsp_objdraw_${g}_loop`, done = `hsp_objdraw_${g}_done`;
@@ -932,7 +1183,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     // Pattern copy-back for one footprint: X = destination, Y = pattern row (phase and column already added),
     // hsp_wrap_g = where the pattern ends in that column.
     for (const [kind, foot] of [['e', evenFoot], ['o', oddFoot]]) {
-      if (kind === 'o' && evenOnly) continue;
+      if ((kind === 'o' && evenOnly) || mapMode) continue;
       const loop = next(), ok = next();
       out_(`hsp_obj${g}_${kind}_tr`, `        LDA     #${sh}`, `        STA     >hsp_rows_${g}`, loop);
       for (let k = 0; k < foot >> 1; k++) out_('        LDD     ,Y++', '        STD     ,X++');

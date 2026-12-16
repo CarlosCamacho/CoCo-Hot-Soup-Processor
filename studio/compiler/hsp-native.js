@@ -75,14 +75,16 @@ export const bankLoadWindow = 0x4000;
 const bankRoom = 0xfe00 - spriteBankWindow;
 
 export function compileNativeImage(module, helpers, { optLevel = 2, objects: assembly = [], screenBytes = 0, bank = true, ignoreBudget = false, diskName = 'PROGRAM' } = {}) {
-  const banked = bank && screenBytes <= 7 * 0x2000;
+  // A screen of all eight blocks (the 160x200 map, or 320 wide with a scroll buffer) leaves $37 to the screen: banks use $3C-$3E.
+  const pages = screenBytes <= 7 * 0x2000 ? spriteBankPages : spriteBankPages.filter(page => page !== 0x37);
+  const banked = bank;
   const target = new Target({ machine: Machine.COCO3, cpu: Cpu.M6809, os: HostOS.RSDOS, ramKB: 128 });
   const program = compileIRToObject(module, target, { optLevel, verifyEachPass: true });
   if (!program.assembled?.ok || program.diags.hasErrors) {
     throw new CompileError('Core rejected the program: ' + program.diags.format());
   }
   const objects = [program.object];
-  const used = spriteBankPages.map(() => 0);
+  const used = pages.map(() => 0);
   const textSize = object => object.sections.get(SectionKind.TEXT)?.bytes.length ?? 0;
   // Hand-written assembly (the stack-blasting screen fill) assembles with Core's assembler and links like the rest.
   const units = assembly.map(unit => {
@@ -100,15 +102,15 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     object.bank = unit.bank;
     object.dataLabels = new Set(unit.dataLabels ?? []);
     object.pinned = true;
-    const slot = spriteBankPages.indexOf(unit.bank);
+    const slot = pages.indexOf(unit.bank);
     if (slot >= 0) used[slot] += textSize(object);
   }
   for (const { unit, object } of units) {
     if (banked && /^hsp_spr_\d+\.asm$/.test(unit.name)) {
       // First fit: each sprite goes to the first page with room for it.
       const size = textSize(object);
-      const slot = spriteBankPages.findIndex((_, i) => used[i] + size <= bankRoom);
-      if (slot >= 0) { used[slot] += size; object.bank = spriteBankPages[slot]; }
+      const slot = pages.findIndex((_, i) => used[i] + size <= bankRoom);
+      if (slot >= 0) { used[slot] += size; object.bank = pages[slot]; }
     }
     objects.push(object);
   }
