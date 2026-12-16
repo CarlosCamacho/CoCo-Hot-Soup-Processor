@@ -130,17 +130,19 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
 
 // hsp_boot: copy each staged page (a screen block LOADM could write) into its run page in BASIC's ROM-copy blocks,
 // through the $8000 and $A000 windows with interrupts off, restore BASIC's map, clear RSTFLG and go to __start.
+// Interrupts STAY off: Extended BASIC's IRQ handler (TIMER, PLAY) lives in $3C, which now holds sprite code, so BASIC's
+// 60 Hz IRQ would run sprite code with a stray X (owner's VCCA run: sprites sprayed over $0000-$1A80, then a crash).
 function bootObject(target, pages) {
   const h = v => '$' + v.toString(16).toUpperCase();
   const lines = ['        SECTION .text', '        EXPORT  hsp_boot', '        IMPORT  __start', 'hsp_boot',
-    '        PSHS    CC', '        ORCC    #$50'];
+    '        ORCC    #$50'];
   pages.forEach((page, i) => {
     lines.push(`        LDA     #${h(spillStagePages[page])}`, '        STA     >$FFA4', `        LDA     #${h(page)}`, '        STA     >$FFA5',
       '        LDX     #$8000', '        LDU     #$A000', `hsp_boot_${i}`, '        LDD     ,X++', '        STD     ,U++',
       '        CMPX    #$A000', `        BNE     hsp_boot_${i}`);
   });
   lines.push('        LDD     #$3C3D', '        STA     >$FFA4', '        STB     >$FFA5', '        CLR     >$0071',
-    '        PULS    CC', '        JMP     __start');
+    '        JMP     __start');
   const diags = new DiagnosticEngine({ errorLimit: 50 });
   const assembled = new Assembler(diags, target, { relocatable: true }).assemble(lines.join('\n') + '\n', 'hsp_boot.asm');
   if (!assembled.ok || !assembled.object) throw new CompileError('Assembly hsp_boot.asm failed: ' + diags.format());

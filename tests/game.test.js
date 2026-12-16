@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
-import { loadMachine, runGraphics, readBuffer } from './run-native.js';
+import { loadMachine, runGraphics, readBuffer, gimeMachine, loadImage, readScreen } from './run-native.js';
 import { fromDECB } from '../shared/core/src/driver/formats.js';
 import { readGif } from '../studio/gfx/gif.js';
 
@@ -326,4 +326,19 @@ test('stage 2: beating the titan scores twenty and starts stage 1 again; twelve 
   assert.equal(came.word('bhp') <= 50 && came.word('bhp') > 30, true);
   early = play(frames(400).replace('kills=0', 'kills=7').replace('lvl=0', 'lvl=1'), [SPACE]);
   assert.equal(early.word('boss'), 0, 'eight kills are not enough in stage 2');
+});
+
+test('started the way BASIC starts it (IRQ unmasked, 60 Hz IRQ on), the game takes no interrupt', { skip }, () => {
+  // BASIC's IRQ handler partly lives in $3C, which hsp_boot overwrites with sprite code, so an IRQ after the copy would
+  // run sprite code (seen on VCCA). The model's call() enters with I and F set; a trampoline clears them first.
+  const r = build(frames(4));
+  const machine = gimeMachine(emu);
+  machine.keyboard = new Set(); machine.joystick = [32, 32, 32, 32];
+  loadImage(machine, r.linked);
+  machine.write8(0xff03, machine.read8(0xff03) | 1);           // PIA1 CB1: field sync interrupts on, as BASIC leaves it
+  const tramp = 0x3000, exec = r.linked.exec;
+  [0x1c, 0xaf, 0x7e, exec >> 8, exec & 0xff].forEach((b, i) => { machine.write8(tramp + i, b); machine.touched[tramp + i] = 1; });
+  machine.call(tramp, [], { dp: 0, maxCycles: 3_000_000_000 });
+  assert.ok(!machine.fieldIrqs, `interrupts taken: ${machine.fieldIrqs}`);
+  assert.ok(readScreen(machine), 'the game still opened its screen');
 });
