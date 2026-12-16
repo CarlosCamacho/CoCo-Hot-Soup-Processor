@@ -11,8 +11,9 @@
 //   #deffunc name [int|str|local] p, ...   a subroutine with parameters, called like a command: name 1,2
 //   #defcfunc name [int|str|local] p, ...  the same, called in an expression: name(1,2); 'return value' hands the result back
 // A function is compiled as a gosub subroutine: its parameters and locals become variables of their own (renamed
-// __name_p), the call assigns them and does the gosub, and a result comes back in stat. Because they are static, a
-// function must not call itself (recursion would overwrite its own parameters). The body runs from the #deffunc line to
+// __name_p), the call assigns them and does the gosub, and a result comes back in stat. A function may call itself (or
+// another function that calls it back): the compiler then saves the caller's parameters and locals around each such call.
+// The body runs from the #deffunc line to
 // the next #deffunc or #defcfunc (or the end of the program), so put the main program first and end it with 'end'.
 // Not supported yet, with a named diagnostic: the %t tag macros of hspdef.as, var/array parameters and #module.
 import { CompileError, tokenize } from './hsp-lexer.js';
@@ -32,7 +33,8 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const macros = new Map();
   const out = [];
   const stack = [];       // open #if blocks: { active, parent, taken }
-  const cfunctions = new Map();   // #defcfunc name -> { label, params: [{ mangled, str }] }, handed to the parser
+  const cfunctions = new Map();   // #defcfunc name -> { label, params: [{ mangled, str }], vars }, handed to the parser
+  const procs = new Map();        // every #deffunc / #defcfunc label -> { label, params, vars } (vars: parameters and locals)
   let renames = null;     // inside a #deffunc body: parameter and local names -> their own variable names
   const fail = (message, token) => { throw new CompileError(message, token); };
 
@@ -251,18 +253,17 @@ export function preprocess(tokens, { readFile = null } = {}) {
     }
     const info = { name, label, names, params };
     declared.set(name, info);
-    if (isC) { cfunctions.set(name, { label, params }); return info; }
+    procs.set(label, { label, params, vars: [...names.values()] });
+    if (isC) { cfunctions.set(name, { label, params, vars: [...names.values()] }); return info; }
     // The command form: assign the arguments to the parameters, then gosub the body.
     let at = 0;
     const tok = (type, value, extra = {}) => { const t = { type, value, line: 0, column: 0, offset: at, end: at + 1, ...extra }; at += 2; return t; };
     const body = [];
-    params.forEach((p, k) => {
-      body.push(tok('ident', p.mangled, { text: p.mangled }), tok('op', '='), tok('param', k + 1), tok('colon', ':'));
-    });
-    body.push(tok('ident', 'gosub', { text: 'gosub' }));
+    body.push(tok('ident', '__fcall', { text: '__fcall' }));
     const star = tok('op', '*'); star.end = star.offset + 1;
     const lab = tok('ident', label, { text: label }); lab.offset = star.end;
     body.push(star, lab);
+    params.forEach((p, k) => body.push(tok('op', ','), tok('param', k + 1)));
     macros.set(name, { body, params: params.map(p => ({ default: [{ type: p.str ? 'string' : 'int', value: p.str ? '' : 0, line: 0, column: 0, offset: 0, end: 1 }] })), ctype: false });
     return info;
   }
@@ -388,5 +389,6 @@ export function preprocess(tokens, { readFile = null } = {}) {
   run(tokens, 0, []);
   if (stack.length) fail('#if without #endif.', tokens.at(-1));
   out.functions = cfunctions;
+  out.procs = procs;
   return out;
 }

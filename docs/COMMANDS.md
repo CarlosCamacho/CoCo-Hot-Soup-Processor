@@ -45,4 +45,4 @@ Names are `NAME.EXT[:drive]`; ints are saved as HSP's little-endian image. A mis
 `sfx` **(extension)**
 
 ## Not supported yet (each stops the build with a clear message)
-`pos`, `font`, `line`, `circle`, `gcopy`, recursion in `#deffunc`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`
+`pos`, `font`, `line`, `circle`, `gcopy`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`

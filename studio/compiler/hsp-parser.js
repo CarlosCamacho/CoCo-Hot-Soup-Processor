@@ -22,6 +22,7 @@ const maxDepth = 64;
 export function parse(text, options = {}) {
   const tokens = preprocess(tokenize(text), options);
   const functions = tokens.functions;
+  const procs = tokens.procs ?? new Map();
   let pos = 0;
   let depth = 0;
   let onCount = 0;
@@ -230,6 +231,13 @@ export function parse(text, options = {}) {
         next();
         return { type: 'gosub', label: parseLabelRef(), token };
       }
+      case '__fcall': {          // a #deffunc call written by the preprocessor: __fcall *label, arg, arg
+        next();
+        const label = parseLabelRef();
+        const args = [];
+        while (isOp(peek(), ',')) { next(); args.push(parseExpression()); }
+        return { type: 'fcall', label, args, token };
+      }
       case 'return': {
         next();
         const after = peek();
@@ -416,5 +424,5 @@ export function parse(text, options = {}) {
 
   const body = parseList(() => false);
   if (peek().type !== 'eof') fail(`Unexpected ${describe(peek())}.`);
-  return { type: 'program', body, functions };
+  return { type: 'program', body, functions, procs };
 }

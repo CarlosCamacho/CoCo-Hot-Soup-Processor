@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -248,4 +248,21 @@ test('string arrays: diagnostics', () => {
   rejected('sdim a,8,2\nmes peek(a,0)\n', /string array/);
   rejected('sdim a,8,2\ninput a\n', /needs a text or integer variable/);
   rejected('sdim a,8,2\nforeach a\nloop\n', /foreach/);
+});
+
+test('recursion: depth limit, #int16, big frames and calls inside expressions', { skip }, () => {
+  // each level is a gosub, so a runaway recursion stops with the same message as a runaway gosub
+  assert.equal(runs('mes "x"\nmes deep(0)\nend\n#defcfunc deep int d1\n  return deep(d1+1)\n'), 'x\nGOSUB STACK OVERFLOW\n');
+  assert.equal(runs('mes str(down(30))\nend\n#defcfunc down int d1\n  if d1=0 : return 0\n  return 1+down(d1-1)\n'), '30\n');
+  // parameters are saved and restored on 16-bit ints too
+  assert.equal(runs('#int16\nmes str(sumto(8))\nend\n#defcfunc sumto int n1\n  if n1=0 : return 0\n  return n1+sumto(n1-1)\n'), '36\n');
+  // a frame with text variables
+  assert.equal(runs('t="ab"\nmes str(len2(t))\nend\n#defcfunc len2 str s1, local s2\n  s2 = s1\n  if strlen(s2)=0 : return 0\n  s3 = strmid(s2,1,9)\n  return 1+len2(s3)\n'), '2\n');
+  // a variable that is not a parameter or local is shared by every level
+  assert.equal(runs('mes str(count(3))\nmes total\nend\n#defcfunc count int c1\n  total += c1\n  if c1>0 : v = count(c1-1)\n  return total\n'), '6\n6\n');
+  // nothing in the program recurses: no frame stack or save routines are built
+  const plain = buildHsp('mes sq(3)\nend\n#defcfunc sq int a1\n  return a1*a1\n');
+  const recursive = buildHsp('mes sq(3)\nend\n#defcfunc sq int a1\n  if a1<2 : return 1\n  return a1*sq(a1-1)\n');
+  assert.ok(plain.ok && recursive.ok);
+  assert.ok(plain.linked.bytes.length + 200 < recursive.linked.bytes.length, `${plain.linked.bytes.length} vs ${recursive.linked.bytes.length}`);
 });

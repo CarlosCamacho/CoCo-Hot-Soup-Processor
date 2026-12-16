@@ -8,6 +8,7 @@ import { GlobalValue, IRBuilder, IRFunction, IRModule, IRType, Op, constInt } fr
 import { createConsole } from './hsp-native.js';
 import { addStringRoutines } from './hsp-strings.js';
 import { addZeroRoutine } from './hsp-arrays.js';
+import { addFrameRoutines } from './hsp-frames.js';
 import { addGraphics, gimeValue, nearestColor, screenSizes } from './hsp-gime.js';
 import { readGif } from '../gfx/gif.js';
 import { addInput, keys as inputKeys } from './hsp-input.js';
@@ -23,7 +24,8 @@ const k8 = value => constInt(I8, value);
 const k16 = value => constInt(I16, value);
 const k32 = value => constInt(I32, value | 0);
 const stringCapacity = 64;
-const gosubDepth = 16;
+const gosubDepthPlain = 16;
+const gosubDepthRecursive = 32;
 const arithmetic = { '+': Op.ADD, '-': Op.SUB, '*': Op.MUL, '/': Op.SDIV, '\\': Op.SREM, '&': Op.AND, '|': Op.OR, '^': Op.XOR, '<<': Op.SHL, '>>': Op.ASHR };
 const comparisons = { '==': 'eq', '!=': 'ne', '<': 'slt', '<=': 'sle', '>': 'sgt', '>=': 'sge' };
 
@@ -68,7 +70,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   const scan = value => {
     if (Array.isArray(value)) value.forEach(scan);
     else if (value && typeof value === 'object') {
-      if (value.type === 'gosub') subroutines.add(value.label.name);
+      if (value.type === 'gosub' || value.type === 'fcall') subroutines.add(value.label.name);
       if (value.type === 'call') subroutines.add(functions.get(value.name).label);
       if (value.type === 'speed') usesSpeed = true;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') scan(child);
@@ -76,6 +78,32 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   };
   scan(program);
   for (const fn of functions.values()) scan(fn);
+
+  // Recursion: which function can call which. A call from F to G needs F's parameters and locals saved when G can get back
+  // into F (G = F, or G calls F, directly or through others).
+  const procs = program.procs ?? new Map();       // label -> { label, params, vars }, for #deffunc and #defcfunc
+  const reach = new Map();
+  {
+    let current = null;
+    const edge = to => { if (current) { if (!reach.has(current)) reach.set(current, new Set()); reach.get(current).add(to); } };
+    const walk = value => {
+      if (Array.isArray(value)) { value.forEach(walk); return; }
+      if (!value || typeof value !== 'object') return;
+      if (value.type === 'label' && value.name.startsWith('__f_')) current = value.name;
+      if (value.type === 'call') edge(functions.get(value.name).label);
+      if (value.type === 'fcall') edge(value.label.name);
+      for (const [key, child] of Object.entries(value)) if (key !== 'token') walk(child);
+    };
+    walk(program);
+    for (const label of procs.keys()) if (!reach.has(label)) reach.set(label, new Set());
+    for (const k of reach.keys()) for (const i of reach.keys()) if (reach.get(i).has(k)) for (const j of reach.get(k)) reach.get(i).add(j);
+  }
+  const anyRecursion = [...reach].some(([label, to]) => to.has(label));
+  const gosubDepth = anyRecursion ? gosubDepthRecursive : gosubDepthPlain;
+  let currentFn = null;                           // the function whose body is being lowered
+  const fnTemps = new Map();                      // label -> compiler temporaries created in its body (call results, switch values)
+  const fnLoops = new Map();                      // label -> repeat counters created in its body
+  const frames = new Map();                       // label -> { save, restore, fn pieces }, made when a recursive call needs them
 
   // sdim sizes are constants, so every string buffer can be allocated before lowering.
   const sdimCaps = new Map();
@@ -252,6 +280,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
   const declare = (name, type, token = null) => {
     if (arrays.has(name) || sarrays.has(name)) throw new CompileError(`'${name}' is an array; use a different name for a plain variable.`, token);
     if (!variables.has(name)) {
+      if (currentFn && /^__(call|switch)\d/.test(name)) { if (!fnTemps.has(currentFn)) fnTemps.set(currentFn, new Set()); fnTemps.get(currentFn).add(name); }
       const capacity = type === 'str' ? (sdimCaps.get(name) ?? stringCapacity) : 0;
       const size = type === 'str' ? capacity : intBytes;
       variables.set(name, {
@@ -563,17 +592,48 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       if (value.type !== 'call') return;
       const fn = functions.get(value.name);
       if (value.args.length > fn.params.length) bad(`'${value.name}' takes ${fn.params.length} argument(s).`, value);
-      fn.params.forEach((param, k) => {
-        const given = value.args[k] ?? (param.str ? { type: 'str', value: '', token: value.token } : { type: 'int', value: 0, token: value.token });
-        statementOf({ type: 'assign', name: param.mangled, op: '=', value: given, token: value.token });
-      });
-      statementOf({ type: 'gosub', label: { name: fn.label, token: value.token }, token: value.token });
+      callFunction(fn, value.args, value.token);
       const temp = `__call${callCount++}`;
       statementOf({ type: 'assign', name: temp, op: '=', value: { type: 'var', name: 'stat', token: value.token }, token: value.token });
       for (const key of Object.keys(value)) delete value[key];
       Object.assign(value, { type: 'var', name: temp, token: node.token });
     };
     visit(node);
+  }
+
+  // The save and restore routines of a function whose calls can come back into it: they copy its parameters, locals and
+  // temporaries to the frame stack and back. Their bodies are written at the end, when every variable is known.
+  function frameOf(label) {
+    if (!frames.has(label)) {
+      const make = name => {
+        const fn = module.addFunction(new IRFunction(name, { returnType: IRType.VOID, params: [], linkage: 'internal' }));
+        return { fn, ref: module.addGlobal(new GlobalValue(name, { isFunction: true, linkage: 'internal' })) };
+      };
+      frames.set(label, { save: make(`hsp_fsave_${frames.size}`), restore: make(`hsp_frest_${frames.size}`) });
+    }
+    return frames.get(label);
+  }
+
+  // A call: arguments into the parameter variables, gosub, result in stat. Inside a function that the callee can call back
+  // into, the caller's own variables are saved first and put back afterwards. When a function calls itself the arguments are
+  // all worked out before any parameter changes, so gcd(b, a mod b) sees the old a and b.
+  function callFunction(fn, args, token) {
+    const recursive = currentFn !== null && reach.get(fn.label)?.has(currentFn);
+    const frame = recursive ? frameOf(currentFn) : null;
+    if (frame) ir.call(IRType.VOID, frame.save.ref, []);
+    const given = fn.params.map((param, k) => args[k] ?? (param.str ? { type: 'str', value: '', token } : { type: 'int', value: 0, token }));
+    if (fn.label === currentFn && fn.params.length > 1) {
+      const staged = given.map((value, k) => {
+        const name = `__arg${k}${fn.params[k].str ? 's' : 'i'}`;
+        statementOf({ type: 'assign', name, op: '=', value, token });
+        return { type: 'var', name, token };
+      });
+      fn.params.forEach((param, k) => statementOf({ type: 'assign', name: param.mangled, op: '=', value: staged[k], token }));
+    } else {
+      fn.params.forEach((param, k) => statementOf({ type: 'assign', name: param.mangled, op: '=', value: given[k], token }));
+    }
+    statementOf({ type: 'gosub', label: { name: fn.label, token }, token });
+    if (frame) ir.call(IRType.VOID, frame.restore.ref, []);
   }
 
   function statementOf(node) {
@@ -617,6 +677,11 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         }
         ir.store(k8(0), bindTarget(node.name, 'str', node.token).global);
         return;
+      }
+      case 'fcall': {
+        const proc = procs.get(node.label.name);
+        if (node.args.length > proc.params.length) bad(`'${node.label.name.slice(4)}' takes ${proc.params.length} argument(s).`, node);
+        return callFunction(proc, node.args, node.token);
       }
       case 'poke': return poke(node);
       case 'typedinput': return inputStatement(node);
@@ -667,6 +732,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
         const label = labelOf(node.name, node);
         if (label.defined) bad(`Label '*${node.name}' is defined twice.`, node);
         label.defined = true;
+        if (node.name.startsWith('__f_')) currentFn = node.name;
         inSubroutine = subroutines.has(node.name);
         ir.br(label.block);
         ir.setBlock(label.block);
@@ -1631,6 +1697,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     const id = loopCount++;
     const cnt = module.addGlobal(new GlobalValue(`hsp_cnt_${id}`, { size: intBytes, linkage: 'internal' }));
     const limit = module.addGlobal(new GlobalValue(`hsp_end_${id}`, { size: intBytes, linkage: 'internal' }));
+    if (currentFn) { if (!fnLoops.has(currentFn)) fnLoops.set(currentFn, []); fnLoops.get(currentFn).push(cnt, limit); }
     const header = main.createBlock('repeat');
     const body = main.createBlock('body');
     const latch = main.createBlock('next');
@@ -1694,6 +1761,32 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       ir.store(top, stackGlobals.depth);
       const id = ir.load(I8, ir.binary(Op.ADD, IRType.PTR, stackGlobals.stack, top));
       ir.switchOn(id, fatal('RETURN WITHOUT GOSUB'), gosubSites.map((block, index) => ({ value: index, block })));
+    }
+  }
+  if (frames.size) {
+    const kept = new Map();       // label -> [{ global, bytes }]
+    let biggest = 0;
+    for (const label of frames.keys()) {
+      const items = [];
+      for (const name of [...(procs.get(label)?.vars ?? []), ...(fnTemps.get(label) ?? [])]) {
+        const variable = variables.get(name);
+        if (variable) items.push({ global: variable.global, bytes: variable.type === 'str' ? variable.capacity : intBytes });
+      }
+      for (const global of fnLoops.get(label) ?? []) items.push({ global, bytes: intBytes });
+      kept.set(label, items);
+      biggest = Math.max(biggest, items.reduce((total, item) => total + item.bytes, 0));
+    }
+    const { push, pop } = addFrameRoutines(module, Math.max(2, (gosubDepth + 1) * biggest));
+    for (const [label, frame] of frames) {
+      const items = kept.get(label);
+      const save = new IRBuilder(frame.save.fn);
+      save.setBlock(frame.save.fn.createBlock('entry'));
+      for (const item of items) save.call(IRType.VOID, push, [item.global, k16(item.bytes)]);
+      save.ret();
+      const restore = new IRBuilder(frame.restore.fn);
+      restore.setBlock(frame.restore.fn.createBlock('entry'));
+      for (const item of [...items].reverse()) restore.call(IRType.VOID, pop, [item.global, k16(item.bytes)]);
+      restore.ret();
     }
   }
   // HSP variables start at zero. Core's program start clears .bss, so every

@@ -1,0 +1,37 @@
+; 29 Recursion: a function that calls itself.
+mes "5! = " + fact(5)
+mes "gcd(48,18) = " + gcd(48,18)
+mes "fib 1..10:"
+repeat 10
+  mes "  " + fib(cnt+1)
+loop
+hanoi 3,"A","C","B"
+mes "moves: " + moves
+end
+
+; factorial: 5! = 5 * 4!
+#defcfunc fact int n
+  if n<=1 : return 1
+  return n*fact(n-1)
+
+; greatest common divisor: gcd(a,b) = gcd(b, a mod b). Both new arguments are worked out
+; from the old a and b before either changes.
+#defcfunc gcd int a, int b
+  if b=0 : return a
+  return gcd(b, a \ b)
+
+; Fibonacci: local variables belong to each call
+#defcfunc fib int n, local x, local y
+  if n<3 : return 1
+  x = fib(n-1)
+  y = fib(n-2)
+  return x+y
+
+; Towers of Hanoi: the text arguments are copies for each call
+#deffunc hanoi int n, str from, str to, str via
+  if n=0 : return
+  hanoi n-1, from, via, to
+  moves++
+  mes "move disc " + n + " from " + from + " to " + to
+  hanoi n-1, via, to, from
+  return

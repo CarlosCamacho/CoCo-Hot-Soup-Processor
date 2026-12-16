@@ -1,0 +1,21 @@
+5! = 120
+gcd(48,18) = 6
+fib 1..10:
+  1
+  1
+  2
+  3
+  5
+  8
+  13
+  21
+  34
+  55
+move disc 1 from A to C
+move disc 2 from A to B
+move disc 1 from C to B
+move disc 3 from A to C
+move disc 1 from B to A
+move disc 2 from B to C
+move disc 1 from A to C
+moves: 7

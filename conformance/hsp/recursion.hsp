@@ -1,0 +1,92 @@
+; Recursive #deffunc / #defcfunc: parameters and locals belong to each call, other variables are shared.
+mes str(fact(5))+" "+fact(1)
+mes fib(10)
+countdown 3
+swapdemo 2
+mes str(gcd(48,18))+" "+gcd(17,5)+" "+gcd(0,9)
+mes str(isEven(10))+" "+isOdd(10)+" "+isEven(7)
+hanoi 3,"A","C","B"
+mes moves
+word="stressed"
+mes reverse(word)
+mes sumTo(10)
+mes tri(4)
+mes ack(2,2)
+mes fact(fact(3))
+mes fib(fib(5))
+end
+
+#defcfunc fact int p1
+  if p1<=1 : return 1
+  return p1*fact(p1-1)
+
+#defcfunc fib int q1, local x1, local x2
+  if q1<2 : return q1
+  x1 = fib(q1-1)
+  x2 = fib(q1-2)
+  return x1+x2
+
+#deffunc countdown int c1
+  if c1<=0 : return
+  mes c1
+  countdown c1-1
+  mes "back "+c1
+  return
+
+#deffunc swapdemo int d1, local t1
+  t1 = d1*10
+  if d1>0 : swapdemo d1-1
+  mes "d1="+d1+" t1="+t1
+  return
+
+; gcd(b, a mod b): the new arguments are worked out from the old a and b
+#defcfunc gcd int ga, int gb
+  if gb=0 : return ga
+  return gcd(gb, ga \ gb)
+
+#defcfunc isEven int e1
+  if e1=0 : return 1
+  return isOdd(e1-1)
+#defcfunc isOdd int o1
+  if o1=0 : return 0
+  return isEven(o1-1)
+
+#deffunc hanoi int h1, str from, str to, str via
+  if h1=0 : return
+  hanoi h1-1, from, via, to
+  moves++
+  mes "move "+h1+" "+from+">"+to
+  hanoi h1-1, via, to, from
+  return
+
+; a text parameter and two text locals: print the letters one at a time
+#defcfunc reverse str r1, local r2, local r3
+  if strlen(r1)<2 : return 0
+  r2 = r1
+  mes strmid(r2,0,1)
+  r3 = strmid(r2,1,strlen(r2)-1)
+  v = reverse(r3)
+  mes strmid(r2,0,1)
+  return 0
+
+; a loop in the function: its counter belongs to each call
+#defcfunc sumTo int s1, local acc
+  acc = 0
+  repeat s1
+    acc += cnt+1
+  loop
+  if s1>5 : acc += sumTo(s1-5)
+  return acc
+
+#defcfunc tri int t1, local u1
+  u1 = 0
+  repeat t1
+    u1 += cnt
+    if cnt=1 : u1 += tri(t1-2)
+  loop
+  return u1
+
+#defcfunc ack int am, int an
+  if am=0 : return an+1
+  if an=0 : return ack(am-1,1)
+  return ack(am-1, ack(am,an-1))
