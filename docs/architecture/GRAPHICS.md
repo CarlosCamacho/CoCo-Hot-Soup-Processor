@@ -89,3 +89,14 @@ Compiled sprite routines (`hsp_spr_N`, `_even`, `_odd`) are the biggest part of 
 ## Sound, palette and tile maps
 
 `sfx n` (0-5) plays a square-wave or noise burst on the 6-bit DAC at `$FF20` while `redraw` waits for the video field: `hsp_snd_begin` opens the DAC (mux bits cleared, sound gate open), `hsp_snd_step` writes one sample per wait-loop pass (about 4.3 kHz), `hsp_snd_end` closes the gate so the joystick comparator works again and ages the effect. A stronger effect (higher priority) is not cut by a weaker one. It sounds gated and buzzy because it plays only in the idle part of each frame. Checked only against the emulator's write log; an interrupt-driven player (GIME timer FIRQ) would be smoother and is untested here. `palrgb i,r,g,b` writes palette entry i (constants only). Several `terrain` commands lay tiles left to right across the 256 pixels, every other repeat shifted down by a quarter period.
+
+## The 160x200 tile map (added; model-verified only)
+
+`screen 0,160,200,H,2` (H = 8 to 48, the tile height) is 16 colors at 80 bytes a row (`$FF99` hres 5), double buffered. Each page is 400 rows: the 200-row picture twice, so the start address can move up a row at a time and jump down 200 when it reaches the top, with both copies kept equal. The two pages fill all eight screen blocks `$30-$37` (64,000 bytes), so sprite code banks into `$3C`/`$3D` and the map moves to `$3E`.
+
+- The map is a ring of R rows of 10 tile numbers (R = the smallest power of two at least 200/H + 3; 16 for H = 24) in page `$3E` with the tiles (stored twice side by side, 16 bytes a row, so two equal tiles copy in one go) and the copy routines `hsp_mcN` (N bytes a row, two rows a pass).
+- Per page: W, the world row at the top; s = W mod 200; t and m, the tile row and ring row of W. Scrolling up renders only the new rows; a jump of 200 or more, or scrolling down, renders the page again (`hsp_mset`).
+- Objects are erased from the map: the world row of buffer row r is W + ((r - s) mod 200), so an erase is right even after this frame's scroll drew over part of the object. A footprint inside one or two cells takes one or two copies a run; wider ones walk stretches of equal tiles.
+- `hsp_boot` stages `$3C` and `$3E` in screen blocks at LOADM and copies them into place (BASIC runs from `$3C-$3F`).
+- Cost in the shooter (Core model, 1.79 MHz): about 55K busy cycles per 30 fps frame on average against a 59.7K budget; busy peaks still drop the odd frame.
+- `palmode 1` loads the TV set: for each RGB entry the GIME color whose measured composite color (MAME's CoCo 3 table, normal phase) is nearest in CIE Lab, assigned so different entries stay different. `tests/map.test.js` checks the map against a reference model; `tests/palette.test.js` checks the palettes.

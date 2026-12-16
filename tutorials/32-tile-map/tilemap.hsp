@@ -1,0 +1,39 @@
+#int16
+; Tutorial 32: a scrolling tile map that never repeats (the 160x200 16-color screen).
+;
+; screen 0,160,200,24,2 makes two pages, each a map of tiles 16 wide and 24 high (the 24), ten across. The map is a
+; ring of rows: terrmap row,col,tile puts a tile in it, and the screen draws whatever the map holds as it scrolls.
+; Rows go UP the world: row 8 is at the bottom of the first screen, row -1 just above its top. Make each new row
+; before it scrolls into view (one row every 24 scroll steps) and the ground never repeats.
+;
+; The stage's ground here is its main tile (0) everywhere, with a detail tile (1 to 3) dropped in every row or two.
+screen 0,160,200,24,2
+terrain "../../games/shooter/art/terrain.gif",0,0,16,24,2      ; flag 2: the tile is used whole
+terrain "../../games/shooter/art/terrain.gif",16,0,16,24,2
+terrain "../../games/shooter/art/terrain.gif",32,0,16,24,2
+terrain "../../games/shooter/art/terrain.gif",48,0,16,24,2
+randomize 3
+mr=8 : cup=1
+repeat 10                       ; the first screen: map rows 8 up to -1
+  gosub *maprow
+loop
+terrfill                        ; draw both pages from the map
+sc=0
+repeat 60
+  sc-=1 : scroll sc             ; the world moves down one row a frame
+  if (cnt+1)\24=0 : gosub *maprow
+  redraw
+loop
+end
+
+*maprow
+  repeat 10
+    terrmap mr,cnt,0            ; the main tile everywhere
+  loop
+  cup-=1
+  if cup<=0 {
+    terrmap mr,rnd(10),1+rnd(3) ; a detail tile somewhere in the row
+    cup=1+rnd(2)                ; and again in 1 or 2 rows
+  }
+  mr-=1
+  return

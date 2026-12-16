@@ -3,7 +3,7 @@
 ;  CoCo HSP Shooter - three backgrounds (stone, lava, alien), two bosses
 ;  A top-down shooter for the TRS-80 Color Computer 3, written in HSP.
 ;
-;  Splash screen, then a menu (arrows + space/enter; START GAME, SOUND ON/OFF, QUIT), then the game.
+;  Splash screen, then a menu (arrows + space/enter; START GAME, SOUND ON/OFF, RGB or COMPOSITE (TV) colors, QUIT), then the game.
 ;  Arrows or joystick: move.  Space or joystick button: fire.  BREAK: quit.
 ;  (Press the joystick button once to switch the joystick on.)
 ;  Built with:  node tools/hsp.js games/shooter/shooter.hsp --bin SHOOTER.BIN --dsk SHOOTER.DSK
@@ -18,33 +18,34 @@ speed fast                     ; 1.79 MHz: the frame budget and the sound pitch 
 maxframes = 0                  ; 0 = play until BREAK. (The tests set a limit here.)
 mode = 0                       ; 0 splash, 1 menu, 2 playing. (The tests start at 2.)
 
-; --- the screen: 256x200, double buffered (tutorial 16). Two pages of 224 rows: one is shown while the other is drawn,
-;     and 'redraw' swaps them, so a half-drawn picture is never on the screen (no flicker).
-;     The terrain repeats every 24 rows, which is what lets two pages fit in the CoCo 3's 128K.
-screen 0,256,200,24,2
+; --- the screen: 160x200, 16 colors, double buffered with a scrolling tile map (tutorials 16 and 32). One page is shown
+;     while the other is drawn, and 'redraw' swaps them, so a half-drawn picture is never on the screen (no flicker).
+;     The ground is a map of 16x24 tiles, ten across, that never repeats: rows of the map are made just before they scroll in.
+;     Pixels on this screen are about 1.6 times as wide as they are high, so the art is drawn at half width (flag 16).
+screen 0,160,200,24,2
 
 ; --- art, all cut out of the asset pack at build time (tutorials 08 and 11) ---
-; Ships are 48x56 in the pack. Flag 15 = half size (24x28, thick so thin wings survive), even x only (a full-size
-; ship costs about 28,000 cycles to move and a frame has about 30,000) and a one-pixel black outline so it stands out.
-; The terrain: ten 32x24 tiles (art/terrain.gif, made by art/make_terrain.py), flag 2 = used whole, not mirrored. The map is
-; eight tiles across; terrmap picks the tile for each slot and terrfill draws the map into both pages (tutorial 32).
-; Tiles 0-3 are stage 1 (stone), 4-6 stage 2 (lava), 7-9 stage 3 (alien). Each set has its own three palette entries.
-terrain "art/terrain.gif",0,0,32,24,2
-terrain "art/terrain.gif",32,0,32,24,2
-terrain "art/terrain.gif",64,0,32,24,2
-terrain "art/terrain.gif",96,0,32,24,2
-terrain "art/terrain.gif",128,0,32,24,2
-terrain "art/terrain.gif",160,0,32,24,2
-terrain "art/terrain.gif",192,0,32,24,2
-terrain "art/terrain.gif",224,0,32,24,2
-terrain "art/terrain.gif",256,0,32,24,2
-terrain "art/terrain.gif",288,0,32,24,2
-sprload 1,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56,15       ; the player
-sprload 40,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",336,56,48,56,15     ; enemy type 0: the wraith, drifts and fires aimed shots
-sprload 41,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",192,56,48,56,15    ; enemy type 1: the talon, zigzags fast and fires a fan of three
-sprload 3,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",20,18,6,20,7    ; player shot
-sprload 4,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",258,22,10,10,7  ; enemy bullet
-sprload 5,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",50,62,44,44,3     ; explosion frames
+; Ships are 48x56 in the pack. Flag 31 = half size (24x28, thick so thin wings survive), even x only, a one-pixel black
+; outline so it stands out, and half width for this screen's wide pixels: 13x30 on screen.
+; The terrain: ten 16x24 tiles (art/terrain.gif, made by art/make_terrain.py), flag 2 = used whole. terrmap row,col,tile
+; puts one in the map (tutorial 32). Tiles 0-3 are stage 1 (stone), 4-6 stage 2 (lava), 7-9 stage 3 (alien); the first
+; of each set is the stage's main tile and the others are its scattered details.
+terrain "art/terrain.gif",0,0,16,24,2
+terrain "art/terrain.gif",16,0,16,24,2
+terrain "art/terrain.gif",32,0,16,24,2
+terrain "art/terrain.gif",48,0,16,24,2
+terrain "art/terrain.gif",64,0,16,24,2
+terrain "art/terrain.gif",80,0,16,24,2
+terrain "art/terrain.gif",96,0,16,24,2
+terrain "art/terrain.gif",112,0,16,24,2
+terrain "art/terrain.gif",128,0,16,24,2
+terrain "art/terrain.gif",144,0,16,24,2
+sprload 1,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56,31       ; the player
+sprload 40,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",336,56,48,56,31     ; enemy type 0: the wraith, drifts and fires aimed shots
+sprload 41,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",192,56,48,56,31    ; enemy type 1: the talon, zigzags fast and fires a fan of three
+sprload 3,"art/shot.gif",0,0,6,20,23                   ; player shot: the pack's laser in magenta (art/make_shot.py)
+sprload 4,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",258,22,10,10,23  ; enemy bullet
+sprload 5,"../../assets/arcade-v11/01_ships_and_effects/projectiles_explosions.gif",50,62,44,44,19    ; explosion frames
 sprload 10,"art/hud-font.gif",0,0,8,10,1
 sprload 11,"art/hud-font.gif",8,0,8,10,1
 sprload 12,"art/hud-font.gif",16,0,8,10,1
@@ -70,7 +71,8 @@ sprload 31,"art/hud-font.gif",168,0,8,10,1
 sprload 32,"art/hud-font.gif",184,0,8,10,1
 sprload 33,"art/hud-font.gif",192,0,8,10,1
 sprload 34,"art/hud-font.gif",200,0,8,10,1
-sprload 35,"art/hud-font.gif",208,0,8,10,1   ; sprites 20-35: G A M E O V R C H S P T I U N D (the letters)
+sprload 35,"art/hud-font.gif",208,0,8,10,1
+sprload 36,"art/hud-font.gif",224,0,8,10,1   ; sprites 20-36: G A M E O V R C H S P T I U N D B (the letters; full width, to read well)
 
 ; --- objects (tutorials 09 and 12). Groups are drawn 0,1,2,3 and cleared 3,2,1,0 so overlaps restore cleanly.
 objdef 0,3,7                   ; group 0: player shots
@@ -78,9 +80,9 @@ objdef 1,40,3,2                ; group 1: enemies (3 at once, frame = type)
 objdef 2,4,14                  ; group 2: enemy bullets
 objdef 3,1,1                   ; group 3: the player
 objdef 5,5,2                   ; group 5: explosions (2 at once, 2 frames)
-objdef 6,20,36,16              ; group 6: the letters (36 objects, 16 frames): GAME OVER, titles and menus
-sprload 50,"../../assets/arcade-v11/02_bosses/bosses/disc_destroyer.gif",104,6,80,80,11   ; the boss: a 40x40 cell (the ship, 38x28, sits in it), no outline (saves memory)
-sprload 51,"../../assets/arcade-v11/02_bosses/bosses/armored_titan.gif",104,8,80,80,11    ; stage 2's boss: 34x40 inside the same size cell (frames must match)
+objdef 6,20,36,17              ; group 6: the letters (36 objects, 17 frames): GAME OVER, titles and menus
+sprload 50,"../../assets/arcade-v11/02_bosses/bosses/disc_destroyer.gif",104,6,80,80,27   ; the boss: a 20x40 cell (half size, then half width), no outline (saves memory)
+sprload 51,"../../assets/arcade-v11/02_bosses/bosses/armored_titan.gif",104,8,80,80,27    ; stage 2's boss: 34x40 inside the same size cell (frames must match)
 objdef 8,50,1,2                ; group 8: the boss (frame = lvl: 0 disc destroyer, 1 armored titan)
 objdef 4,10,6,10               ; group 4: HUD digits (6 objects, 10 frames: the digit shown)
 
@@ -92,30 +94,41 @@ dim16 xx,2 : dim16 xy,2 : dim16 xt,2 : nx=0   ; explosions: place and age
 dim16 dg,5                    ; the score, one decimal digit per element
 dim16 plx,1 : dim16 ply,1      ; the player (an array of one, for objdraw)
 ns=0 : ne=0 : nb=0             ; how many of each are alive
-plx(0)=116 : ply(0)=160
+plx(0)=72 : ply(0)=160
 lives=3 : hurt=0 : score=0 : over=0 : wave=0 : cooldown=0 : frame=0 : spawn=30 : usejoy=0
-soundon=1 : msel=0 : jlast=0 : boss=0 : bhp=0 : bxp=0 : bdir=1 : bclk=0 : kills=0 : n6=0 : lvl=0 : bg=0 : mixt=0 : god=0 : glast=0
+soundon=1 : msel=0 : jlast=0 : boss=0 : bhp=0 : bxp=0 : bdir=1 : bclk=0 : kills=0 : n6=0 : lvl=0 : bg=0 : mixn=0 : god=0 : glast=0
+tv=0 : sc=0 : mr=8 : rowc=0 : cup=1   ; tv: 1 = colors for a TV. sc: the scroll; mr: the next map row to make
 
 ; --- text: a line is a run of letters kept two to a number (6 bits each) so it costs little memory.
 ;     Codes 0-15 are the frames of group 6 (G A M E O V R C H S P T I U N D), 63 is a space.
-dim16 ch,28
+dim16 ch,34
 ch(0)=452 : ch(1)=452 : ch(2)=4040 : ch(3)=586
 ch(4)=584 : ch(5)=260 : ch(6)=707 : ch(7)=394
 ch(8)=387 : ch(9)=585 : ch(10)=4041 : ch(11)=705
 ch(12)=395 : ch(13)=587 : ch(14)=70 : ch(15)=767
 ch(16)=1 : ch(17)=131 : ch(18)=580 : ch(19)=846
 ch(20)=1023 : ch(21)=270 : ch(22)=141 : ch(23)=707
-ch(24)=963 : ch(25)=911 : ch(26)=4 : ch(27)=1023
-; starts: COCO HSP=0/8, SHOOTER=8/7, PRESS START=15/11, START GAME=26/10, SOUND ON=36/8, MUTED=44/5, END=49/3, GOD=52/3
+ch(24)=963 : ch(25)=911 : ch(26)=4 : ch(27)=966
+ch(28)=16 : ch(29)=452 : ch(30)=138 : ch(31)=265
+ch(32)=779 : ch(33)=255
+; starts: COCO HSP=0/8, SHOOTER=8/7, PRESS START=15/11, START GAME=26/10, SOUND ON=36/8, MUTED=44/5, END=49/3, GOD=52/3,
+;         RGB=55/3, COMPOSITE=58/9  (B is code 16)
 
 
 randomize 7
-gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only the starting point)
+repeat 10                      ; the first screen of ground: map rows 8 (bottom) up to -1 (just above the top)
+  gosub *maprow
+loop
+terrfill
 
 *mainloop
   ; 1. The world moves one row down the screen. Scrolling only changes where the page being drawn starts.
   frame+=1
-  scroll 0-frame
+  sc-=1
+  if sc<=0-28800 : sc+=28800 : mr+=1200     ; keep the numbers small; 28800 rows = 1200 map rows, a whole number of ring turns
+  scroll sc
+  rowc+=1
+  if rowc>=24 : rowc=0 : gosub *maprow      ; a map row is 24 scroll rows: make the next one before it shows
   n6=0
 
   ; 2. Draw the next picture on the hidden page. First put the terrain back under everything drawn on this page two frames
@@ -156,7 +169,7 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
     over-=1
     if over=0 {
       lvl=0 : lives=3 : ne=0 : nb=0 : ns=0 : nx=0 : hurt=0 : score=0 : dg(0)=0 : dg(1)=0 : dg(2)=0 : dg(3)=0 : dg(4)=0
-      lvl=0 : bg=0 : mixt=0 : gosub *stagemap
+      lvl=0 : bg=0 : mixn=0
       mode=1 : msel=0
     }
   } else {
@@ -167,39 +180,38 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
     gosub *bullets
     gosub *hits
     gosub *booms
-    if mixt>0 {                       ; between stages: after the mixed ground, the next stage's own
-      mixt-=1
-      if mixt=0 {
-        bg+=1 : if bg>=3 : bg=0
-        gosub *stagemap
-      }
-    }
   }
   return
 
-; --- the ground. Each stage has one map for the whole stage: its own tiles in order (tile = first + slot mod count).
-;     Stage bg uses tiles bg*3+(bg>0) onward, 4 of them for stage 1 and 3 for the others. ---
-*stagemap
-  repeat 8
-    tb=bg*3 : tn=3
-    if bg>0 : tb+=1
-    if bg=0 : tn=4
-    terrmap cnt,tb+cnt\tn
-  loop
-  terrfill
-  return
-
-; --- between two stages: every slot is a random tile from this stage's set or the next one's ---
-*mixmap
-  repeat 8
-    b=bg
-    if rnd(2) : b+=1 : if b>=3 : b=0
-    tb=b*3 : tn=3
-    if b>0 : tb+=1
-    if b=0 : tn=4
-    terrmap cnt,tb+rnd(tn)
-  loop
-  terrfill
+; --- the ground: make map row mr (rows go up the world: each new one is just above the last), then mr-=1.
+;     A stage's ground is its main tile everywhere, with one or two of its detail tiles dropped in at random every 1 or 2 rows.
+;     After a boss, for 12 rows each tile is the main tile of this stage or the next, the next more and more often. ---
+*maprow
+  tb=bg*3 : tn=3
+  if bg>0 : tb+=1
+  if bg=0 : tn=4
+  if mixn>0 {
+    nb2=bg+1 : if nb2>=3 : nb2=0
+    nt=nb2*3 : if nb2>0 : nt+=1
+    repeat 10
+      t=tb
+      if rnd(13)>=mixn : t=nt
+      terrmap mr,cnt,t
+    loop
+    mixn-=1
+    if mixn=0 : bg=nb2 : cup=1
+  } else {
+    repeat 10
+      terrmap mr,cnt,tb
+    loop
+    cup-=1
+    if cup<=0 {
+      terrmap mr,rnd(10),tb+1+rnd(tn-1)
+      if rnd(2) : terrmap mr,rnd(10),tb+1+rnd(tn-1)
+      cup=1+rnd(2)
+    }
+  }
+  mr-=1
   return
 
 ; --- controls for the splash and the menu: k gets the keys (and joystick moves) that went down this frame ---
@@ -226,12 +238,12 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
   gosub *input
   if k&2 {
     msel-=1
-    if msel<0 : msel=2
+    if msel<0 : msel=3
     if soundon : sfx 3
   }
   if k&8 {
     msel+=1
-    if msel>2 : msel=0
+    if msel>3 : msel=0
     if soundon : sfx 3
   }
   if k&48 {
@@ -243,7 +255,12 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
       soundon=1-soundon
       if soundon : sfx 3
     }
-    if msel=2 : end                 ; QUIT
+    if msel=2 {                     ; RGB monitor or TV (composite): each has its own matched colors
+      tv=1-tv
+      palmode tv
+      if soundon : sfx 3
+    }
+    if msel=3 : end                 ; QUIT
   }
   getkey gk,71                      ; G: GOD mode on/off (the ship cannot be hurt; the menu shows GOD)
   if gk : if glast=0 {
@@ -274,30 +291,36 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
 
 *title
   lw=1
-  ls=0 : ll=8 : lx=96 : ly=24 : gosub *line
-  ls=8 : ll=7 : lx=100 : ly=40 : gosub *line
+  ls=0 : ll=8 : lx=48 : ly=24 : gosub *line
+  ls=8 : ll=7 : lx=52 : ly=40 : gosub *line
   lw=0
   return
 
 *drawsplash
   gosub *title
   if (frame>>4)&1 {                  ; PRESS FIRE blinks
-    ls=15 : ll=11 : lx=84 : ly=170 : gosub *line
+    ls=15 : ll=11 : lx=36 : ly=170 : gosub *line
   }
   return
 
 *drawmenu
   gosub *title
-  ls=26 : ll=10 : lx=88 : ly=96 : gosub *line
+  ls=26 : ll=10 : lx=40 : ly=90 : gosub *line
   if soundon {
-    ls=36 : ll=8 : lx=96 : ly=116
+    ls=36 : ll=8 : lx=48 : ly=108
   } else {
-    ls=44 : ll=5 : lx=108 : ly=116
+    ls=44 : ll=5 : lx=60 : ly=108
   }
   gosub *line
-  ls=49 : ll=3 : lx=116 : ly=136 : gosub *line
-  if god : ls=52 : ll=3 : lx=116 : ly=164 : gosub *line
-  bx(0)=64+((frame>>2)&1)*3 : by(0)=95+msel*20             ; the cursor is the enemy-bullet sprite
+  if tv {
+    ls=58 : ll=9 : lx=44 : ly=126
+  } else {
+    ls=55 : ll=3 : lx=68 : ly=126
+  }
+  gosub *line
+  ls=49 : ll=3 : lx=68 : ly=144 : gosub *line
+  if god : ls=52 : ll=3 : lx=68 : ly=170 : gosub *line
+  bx(0)=28+((frame>>2)&1)*2 : by(0)=91+msel*18             ; the cursor is the enemy-bullet sprite
   objdraw 2,bx,by,1
   return
 
@@ -309,15 +332,15 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
   if j&16 : usejoy=1                ; the joystick is only used once its button has been pressed,
   if usejoy : k=k|(j&15) : fire=fire|((j>>4)&1)   ; so a missing joystick cannot move the ship
   dx=0 : dy=0
-  if k&1 : dx=0-3
-  if k&4 : dx=3
+  if k&1 : dx=0-2                   ; across: 2 of these wide pixels, about as far as 3 rows down
+  if k&4 : dx=2
   if k&2 : dy=0-3
   if k&8 : dy=3
-  plx(0)=limit(plx(0)+dx,0,232)
+  plx(0)=limit(plx(0)+dx,0,146)
   ply(0)=limit(ply(0)+dy,14,170)
   if cooldown>0 : cooldown-=1
   if fire : if cooldown=0 : if ns<7 {
-    sx(ns)=plx(0)+10 : sy(ns)=ply(0)-8 : ns+=1 : cooldown=4
+    sx(ns)=plx(0)+5 : sy(ns)=ply(0)-8 : ns+=1 : cooldown=4
     if soundon : sfx 0
   }
   if hurt>0 : hurt-=1
@@ -341,8 +364,8 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
 *enemies
   spawn-=1
   if boss=0 : if spawn<=0 : if ne<3 {
-    ex(ne)=8+rnd(200) : ey(ne)=14 : evx(ne)=rnd(5)-2 : ehp(ne)=3 : eclock(ne)=20+rnd(40) : ety(ne)=0
-    wave+=1 : if wave>=3 : wave=0 : evx(ne)=3 : ehp(ne)=2 : eclock(ne)=30+rnd(30) : ety(ne)=1
+    ex(ne)=4+rnd(130) : ey(ne)=14 : evx(ne)=rnd(3)-1 : ehp(ne)=3 : eclock(ne)=20+rnd(40) : ety(ne)=0
+    wave+=1 : if wave>=3 : wave=0 : evx(ne)=2 : ehp(ne)=2 : eclock(ne)=30+rnd(30) : ety(ne)=1
     ehp(ne)+=lvl
     ne+=1 : spawn=30+rnd(20)-lvl*10
   }
@@ -351,18 +374,18 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
     if i>=ne : break
     ey(i)+=1+ety(i) : ex(i)+=evx(i)
     if ex(i)<0 : evx(i)=0-evx(i) : ex(i)=0
-    if ex(i)>232 : evx(i)=0-evx(i) : ex(i)=232
+    if ex(i)>146 : evx(i)=0-evx(i) : ex(i)=146
     eclock(i)-=1
     if eclock(i)<=0 {
       eclock(i)=50+rnd(40)
       if ety(i)=0 : if nb<14 {           ; wraith: one shot aimed at the player
-        bx(nb)=ex(i)+10 : by(nb)=ey(i)+24
-        bvx(nb)=limit((plx(0)-ex(i))/40,0-2,2) : bvy(nb)=3
+        bx(nb)=ex(i)+4 : by(nb)=ey(i)+24
+        bvx(nb)=limit((plx(0)-ex(i))/32,0-2,2) : bvy(nb)=3
         nb+=1
       }
       if ety(i)=1 : if nb<12 {           ; talon: a fan of three
         repeat 3
-          bx(nb)=ex(i)+10 : by(nb)=ey(i)+24 : bvx(nb)=cnt*2-2 : bvy(nb)=3
+          bx(nb)=ex(i)+4 : by(nb)=ey(i)+24 : bvx(nb)=cnt-1 : bvy(nb)=3
           nb+=1
         loop
       }
@@ -384,22 +407,22 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
 ;     titan is bigger, faster, fires a fan of seven, takes 50 hits and needs 12 kills; beating it starts stage 1 again. ---
 *boss
   if boss=0 : return
-  bxp+=bdir*(2+lvl)
-  if bxp<4 : bdir=1
-  if bxp>214 : bdir=0-1
+  bxp+=bdir*(1+lvl)
+  if bxp<2 : bdir=1
+  if bxp>136 : bdir=0-1
   bclk-=1
   nf=5+lvl*2                            ; bullets in the fan
   if bclk<=0 : if nb<14-nf {
     bclk=26-lvl*6
     repeat nf
-      bx(nb)=bxp+15 : by(nb)=48+lvl*8 : bvx(nb)=cnt-2-lvl : bvy(nb)=3
+      bx(nb)=bxp+8 : by(nb)=48+lvl*8 : bvx(nb)=cnt-2-lvl : bvy(nb)=3
       nb+=1
     loop
   }
   i=0
   repeat
     if i>=ns : break
-    if abs(sx(i)+1-(bxp+20))<22 : if abs(sy(i)+5-(34+lvl*2))<14+lvl*6 {
+    if abs(sx(i)+1-(bxp+10))<11 : if abs(sy(i)+5-(34+lvl*2))<14+lvl*6 {
       ns-=1 : sx(i)=sx(ns) : sy(i)=sy(ns)
       bhp-=1
       continue
@@ -408,13 +431,13 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
   loop
   if bhp<=0 {                           ; destroyed: two explosions, ten points, new look
     boss=0 : kills=0 : nx=2
-    xx(0)=bxp+2 : xy(0)=22 : xt(0)=0 : xx(1)=bxp+16 : xy(1)=30 : xt(1)=0
+    xx(0)=bxp+1 : xy(0)=22 : xt(0)=0 : xx(1)=bxp+8 : xy(1)=30 : xt(1)=0
     repeat 10+lvl*10
       gosub *addscore
     loop
     if soundon : sfx 1
     lvl=1-lvl
-    gosub *mixmap : mixt=300            ; ten seconds of mixed ground, then the next stage's
+    mixn=12                             ; the next 12 map rows mix this stage's ground with the next one's
   }
   return
 
@@ -425,7 +448,7 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
     if i>=nb : break
     bx(i)+=bvx(i) : by(i)+=bvy(i)
     if bx(i)<0 : bvy(i)=250
-    if bx(i)>250 : bvy(i)=250
+    if bx(i)>156 : bvy(i)=250
     if by(i)>194 {
       nb-=1 : bx(i)=bx(nb) : by(i)=by(nb) : bvx(i)=bvx(nb) : bvy(i)=bvy(nb)
       continue
@@ -443,14 +466,14 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
     j=0
     repeat
       if j>=ne : break
-      if abs(sx(i)+1-(ex(j)+12))<14 : if abs(sy(i)+5-(ey(j)+14))<18 {
+      if abs(sx(i)+1-(ex(j)+6))<8 : if abs(sy(i)+5-(ey(j)+14))<18 {
         hit=1 : ehp(j)-=1
         if ehp(j)<=0 {
           gosub *addscore
           if ety(j)=1 : gosub *addscore      ; a talon is worth two
           if soundon : sfx 1
           kills+=1
-          if kills>=8+lvl*4 : if boss=0 : boss=1 : bhp=30+lvl*20 : bxp=108 : bclk=40
+          if kills>=8+lvl*4 : if boss=0 : boss=1 : bhp=30+lvl*20 : bxp=70 : bclk=40
           if nx<2 {
             xx(nx)=ex(j)+1 : xy(nx)=ey(j)+3 : xt(nx)=0 : nx+=1
           }
@@ -470,7 +493,7 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
     i=0
     repeat
       if i>=nb : break
-      if abs(bx(i)+2-(plx(0)+12))<8 : if abs(by(i)+2-(ply(0)+14))<12 {
+      if abs(bx(i)+2-(plx(0)+6))<5 : if abs(by(i)+2-(ply(0)+14))<12 {
         lives-=1 : hurt=40
         if soundon : sfx 2
         nb-=1 : bx(i)=bx(nb) : by(i)=by(nb) : bvx(i)=bvx(nb) : bvy(i)=bvy(nb)
@@ -515,7 +538,7 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
   repeat 5
     objput 4,cnt,4+cnt*8,2,dg(cnt)
   loop
-  objput 4,5,244,2,lives
+  objput 4,5,148,2,lives
   return
 
 ; --- add one to the score. The digits are kept one per array element so drawing them needs no division. ---
@@ -546,12 +569,12 @@ gosub *stagemap                ; stage 1's ground (the 'terrain' layout is only 
 
 ; --- GAME OVER, in the middle of the screen: G A M E (gap) O V E R ---
 *gameover
-  objput 6,0,92,90,0
-  objput 6,1,100,90,1
-  objput 6,2,108,90,2
-  objput 6,3,116,90,3
-  objput 6,4,132,90,4
-  objput 6,5,140,90,5
-  objput 6,6,148,90,3
-  objput 6,7,156,90,6
+  objput 6,0,44,90,0
+  objput 6,1,52,90,1
+  objput 6,2,60,90,2
+  objput 6,3,68,90,3
+  objput 6,4,84,90,4
+  objput 6,5,92,90,5
+  objput 6,6,100,90,3
+  objput 6,7,108,90,6
   return

@@ -67,7 +67,7 @@ class Model {
   redraw() { this.shown = this.back; this.back ^= 1; }
 }
 
-test('a scrolling tile map, objects and page flips match the reference', { skip }, () => {
+test('a scrolling tile map, objects and page flips match the reference', { skip }, async () => {
   for (const [seed, P] of [[1, 24], [2, 16], [3, 8], [4, 48]]) {
     const rand = random(9090 + seed);
     const assets = new Map();

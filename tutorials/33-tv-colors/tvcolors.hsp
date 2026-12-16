@@ -1,0 +1,14 @@
+#int16
+; Tutorial 33: colors for an RGB monitor or for a TV.
+;
+; A CoCo 3 sends the same 64 color numbers to both outputs, but a TV (composite) shows them as quite different colors.
+; palmode 1 reloads all 16 palette entries with the numbers whose TV colors come closest to the RGB colors; palmode 0
+; goes back. Pixels keep their palette entry, so nothing is redrawn: only how the entries look changes.
+; Here: 16 bars, one per entry, then the colors switch to the TV set (a menu would do this on a key press).
+screen 0,256,200
+repeat 16
+  palcolor cnt
+  boxf cnt*16,0,cnt*16+15,199
+loop
+palmode 1
+end

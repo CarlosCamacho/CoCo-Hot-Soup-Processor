@@ -1,9 +1,9 @@
-# Writes terrain.gif: the shooter's ten background tiles in one row of 32x24 cells, in the art pack's 16-color palette
+# Writes terrain.gif: the shooter's ten background tiles in one row of 16x24 cells, in the art pack's 16-color palette
 # (palette indexes mean the same thing on screen). Run from this folder: python3 make_terrain.py
 #
 # The sources are 32x32 seamless tiles in src/ (stone_metal, fire_lava, alien_world; supplied by the owner). Each chosen
-# tile is squashed to 32x24 (the screen's terrain period is 24 rows, the most two pages allow; width stays 32 because map
-# slots must divide the 256-pixel width) and reduced to three
+# tile is squashed to 16x24 (the 160x200 screen's map tiles are 16 pixels wide; its pixels are about 1.6 times as wide
+# as they are high, so 16x24 looks close to square, like the 32x32 source) and reduced to three
 # palette entries by brightness share, mostly the darkest, so sprites stay easy to see:
 #   tiles 0-3  stage 1, stone:  S11 S14 S15 S17  -> entries 2 (navy), 3 (gray), 4 (light gray); 50% / 35% / 15%
 #   tiles 4-6  stage 2, lava:   L1 L3 L4         -> entries 1 (black), 10 (dark red), 11 (red);   65% / 30% / 5%
@@ -17,7 +17,7 @@ SHEETS = {'S': 'src/stone_metal_20tiles_32px.png', 'L': 'src/fire_lava_8tiles_32
 STAGES = [(['S11', 'S14', 'S15', 'S17'], [2, 3, 4], (0.50, 0.85)),
           (['L1', 'L3', 'L4'], [1, 10, 11], (0.65, 0.95)),
           (['A6', 'A8', 'A11'], [2, 7, 14], (0.62, 0.90))]
-W, H = 32, 24
+W, H = 16, 24
 
 def tile(name):
     sheet = Image.open(SHEETS[name[0]]).convert('RGB')

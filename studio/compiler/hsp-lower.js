@@ -1016,7 +1016,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null,
   function defineObjects(node, added) {
     if (node.args.length < 3 || node.args.length > 4 || node.args.some(arg => arg.type !== 'int')) throw new CompileError("'objdef' takes constant numbers: group, sprite, count and an optional number of frames.", node.token);
     const [group, id, count, frames = 1] = node.args.map(arg => arg.value);
-    if (frames < 1 || frames > 16) throw new CompileError('An object group has 1 to 16 frames.', node.token);
+    if (frames < 1 || frames > 32) throw new CompileError('An object group has 1 to 32 frames.', node.token);
     if (group < 0 || group > 15) throw new CompileError('Object groups are numbered 0 to 15.', node.token);
     try { added.defineObjects({ group, id, count, frames }); } catch (error) { throw new CompileError(error.message, node.token); }
   }

@@ -105,7 +105,7 @@ test('the HUD shows the score and lives with the font digits', { skip }, () => {
     }
     return wrong;
   };
-  for (const [digit, x] of [[0, 4], [1, 12], [2, 20], [3, 28], [4, 36], [2, 244]]) assert.equal(shows(digit, x), 0, `digit ${digit} at x=${x}`);
+  for (const [digit, x] of [[0, 4], [1, 12], [2, 20], [3, 28], [4, 36], [2, 148]]) assert.equal(shows(digit, x), 0, `digit ${digit} at x=${x}`);
 });
 
 test('a destroyed enemy leaves an explosion that ends', { skip }, () => {
@@ -131,14 +131,14 @@ test('sprite code lives in a bank, and the picture is the same as with everythin
   assert.deepEqual(Array.from(run(banked).screen.pixels), Array.from(run(resident).screen.pixels));
   // The game itself uses the bank too (it no longer fits without it).
   const game = build(frames(2));
-  // With the stage 2 boss the sprite code no longer fits page $37 alone and spills into $3C; the terrain is in $3E.
-  assert.deepEqual(game.linked.banks.map(b => b.page), [0x37, 0x3c, 0x3e]);
+  // The 160x200 map screen fills all eight screen blocks $30-$37, so the sprite code goes to $3C and the map and its tiles to $3E.
+  assert.deepEqual(game.linked.banks.map(b => b.page), [0x3c, 0x3e]);
   assert.ok(game.linked.banks[0].bytes.length > 3000, 'the sprites are in it');
   // LOADM must not remap the window that holds BASIC's stack ($2000-$3FFF under CLEAR 200,&H35FF): the banks go in via $4000.
   const records = fromDECB(game.bin).segments;
-  // A CoCo 3 runs BASIC from its RAM copy in blocks $3C-$3F, so LOADM never writes them: the spilled page is staged in
-  // screen block $30 and hsp_boot (the EXEC address) moves it to $3C.
-  assert.deepEqual(records.filter(r => r.origin === 0xffa2).map(r => r.bytes[0]), [0x37, 0x30, 0x32, 0x3a], 'PAR2 selects each page, then restores $3A');
+  // A CoCo 3 runs BASIC from its RAM copy in blocks $3C-$3F, so LOADM never writes them: both pages are staged in screen
+  // blocks ($3C in $30-$31, $3E in $32) and hsp_boot (the EXEC address) moves them into place.
+  assert.deepEqual(records.filter(r => r.origin === 0xffa2).map(r => r.bytes[0]), [0x30, 0x32, 0x3a], 'PAR2 selects each staging block, then restores $3A');
   assert.equal(game.linked.exec, game.linked.symbols.get('hsp_boot'), 'the program starts at hsp_boot');
   assert.equal(fromDECB(game.bin).exec, game.linked.exec);
   const ran = play(frames(2), []);
@@ -153,12 +153,12 @@ test('losing the last life shows GAME OVER, then a new game starts', { skip }, (
   const font = readGif(readFileSync(`${dir}art/hud-font.gif`));
   // One life, and at frame 30 an enemy bullet is dropped onto the ship so the game ends at a known moment.
   const oneLife = n => frames(n).replace('lives=3 : hurt=0', 'lives=1 : hurt=0')
-    .replace('  frame+=1\n', '  frame+=1\n  if frame=30 : bx(0)=plx(0)+10 : by(0)=ply(0)+12 : bvx(0)=0 : bvy(0)=0 : nb=1\n');
+    .replace('  frame+=1\n', '  frame+=1\n  if frame=30 : bx(0)=plx(0)+4 : by(0)=ply(0)+12 : bvx(0)=0 : bvy(0)=0 : nb=1\n');
   const seen = { n: 40, r: play(oneLife(40), []) };
   assert.ok(seen.r.word('over') > 0, 'the hit ends the game');
   const px = seen.r.g.screen.pixels, W = seen.r.g.screen.width;
-  // letters G A M E at x = 92, 100, 108, 116 are frames 10..13 of the font row
-  for (const [letter, x] of [[10, 92], [11, 100], [12, 108], [13, 116], [14, 132], [15, 140], [16, 156]]) {
+  // letters G A M E at x = 44, 52, 60, 68 are frames 10..13 of the font row; O V E R at 84..108
+  for (const [letter, x] of [[10, 44], [11, 52], [12, 60], [13, 68], [14, 84], [15, 92], [13, 100], [16, 108]]) {
     let wrong = 0;
     for (let row = 0; row < 10; row++) for (let col = 0; col < 8; col++) {
       const want = font.pixels[row * font.width + letter * 8 + col];
@@ -182,7 +182,7 @@ test('the splash waits for fire, then the menu shows; fire on START begins the g
   const menu = play(fromSplash(12), [SPACE]);
   assert.equal(menu.word('mode'), 1, 'fire opens the menu');
   assert.equal(menu.word('msel'), 0, 'with START GAME picked');
-  assert.ok(menu.g.screen.pixels.some(v => v === 7 || v === 15), 'and the title letters are on screen');
+  assert.ok(menu.g.screen.pixels.some(v => v === 6), 'and the title letters (white, entry 6) are on screen');
   // After that the key is still held, but a held key is not a new press: the menu waits for the next one.
   const held = play(fromSplash(40), [SPACE]);
   assert.equal(held.word('mode'), 1, 'a held key does not choose START by itself');
@@ -212,8 +212,8 @@ test('two kinds of enemy: the talon is fast, fires a fan of three and is worth t
   assert.ok(talon, 'a talon appears');
   const { r, i } = talon;
   assert.equal(r.word('ehp', i) <= 2, true, 'a talon has 2 hit points');
-  assert.equal(Math.abs(r.word('evx', i) << 16 >> 16), 3, 'and zigzags at speed 3');
-  // Its fan: three bullets leave together, so they stay at one height (same downward speed) with sideways speeds -2, 0, 2.
+  assert.equal(Math.abs(r.word('evx', i) << 16 >> 16), 2, 'and zigzags at speed 2 (the pixels are wide)');
+  // Its fan: three bullets leave together, so they stay at one height (same downward speed) with sideways speeds -1, 0, 1.
   let fan = false;
   for (let n = talon.n; n <= talon.n + 90 && !fan; n += 3) {
     const q = play(frames(n), []);
@@ -222,9 +222,9 @@ test('two kinds of enemy: the talon is fast, fires a fan of three and is worth t
       const key = q.word("by", b);
       speeds.set(key, [...(speeds.get(key) ?? []), q.word('bvx', b) << 16 >> 16]);
     }
-    fan = [...speeds.values()].some(v => v.length === 3 && v.slice().sort((a, b) => a - b).join() === '-2,0,2');
+    fan = [...speeds.values()].some(v => v.length === 3 && v.slice().sort((a, b) => a - b).join() === '-1,0,1');
   }
-  assert.ok(fan, 'three bullets at the same height with sideways speeds -2, 0, 2');
+  assert.ok(fan, 'three bullets at the same height with sideways speeds -1, 0, 1');
 });
 
 // ---- the boss ----
@@ -285,16 +285,18 @@ test('eight kills bring the boss', { skip }, () => {
 
 // ---- stage 2: the armored titan ----
 const withTitan = (hp = 50) => src => src.replace('boss=0 : bhp=0 : bxp=0 : bdir=1 : bclk=0', `boss=1 : bhp=${hp} : bxp=108 : bdir=1 : bclk=40`)
-  .replace('stage=0 : n6=0 : lvl=0', 'stage=0 : n6=0 : lvl=1');
+  .replace('n6=0 : lvl=0', 'n6=0 : lvl=1');
 
 test('stage 2: the titan is drawn, fires a fan of seven and takes fifty hits', { skip }, () => {
   const b = play(withTitan()(frames(60)), []);
   assert.equal(b.word('lvl'), 1);
   assert.equal(b.word('bhp'), 50);
-  const px = b.g.screen.pixels, W = b.g.screen.width, x0 = b.word('bxp');
-  let colored = 0;
-  for (let y = 16; y < 56; y++) for (let x = x0 + 2; x < x0 + 38; x++) if (![0, 1, 2, 3].includes(px[y * W + x])) colored++;
-  assert.ok(colored > 250, `titan pixels on screen (${colored})`);
+  // Its 20x40 cell at y=16 holds colors the stone ground does not (entries other than 0-4); without it, the area holds few.
+  const x0 = b.word('bxp');
+  const colored = q => { const px = q.g.screen.pixels, W = q.g.screen.width; let n = 0;
+    for (let y = 16; y < 56; y++) for (let x = x0; x < x0 + 20; x++) if (![0, 1, 2, 3, 4].includes(px[y * W + x])) n++; return n; };
+  const bare = colored(play(frames(60).replace('n6=0 : lvl=0', 'n6=0 : lvl=1'), []));
+  assert.ok(colored(b) > bare + 100, `titan pixels on screen (${colored(b)}, ${bare} without it)`);
   let fan = false;
   for (let n = 30; n <= 70 && !fan; n += 2) {
     const q = play(withTitan()(frames(n)), []);
@@ -324,8 +326,11 @@ test('stage 2: beating the titan scores twenty and starts stage 1 again; twelve 
   }
   assert.ok(came, 'the 12th kill starts the titan');
   assert.equal(came.word('bhp') <= 50 && came.word('bhp') > 30, true);
-  early = play(frames(400).replace('kills=0', 'kills=7').replace('lvl=0', 'lvl=1'), [SPACE]);
-  assert.equal(early.word('boss'), 0, 'eight kills are not enough in stage 2');
+  for (let n = 100; n <= 600 && !early; n += 50) {
+    const q = play(frames(n).replace('kills=0', 'kills=7').replace('lvl=0', 'lvl=1'), [SPACE]);
+    if (q.word('boss') === 1) early = q;
+  }
+  assert.ok(!early || early.word('kills') >= 12, 'eight kills are not enough in stage 2');
 });
 
 test('started the way BASIC starts it (IRQ unmasked, 60 Hz IRQ on), the game takes no interrupt', { skip }, () => {
@@ -343,35 +348,55 @@ test('started the way BASIC starts it (IRQ unmasked, 60 Hz IRQ on), the game tak
   assert.ok(readScreen(machine), 'the game still opened its screen');
 });
 
-// ---- backgrounds per stage, and GOD mode ----
+// ---- the ground: a tile map per stage, and GOD mode ----
 const G_KEY = 0x70;                       // column 7, row 0 of the keyboard matrix
 const colors = q => { const c = new Set(); for (const v of q.g.screen.pixels) c.add(v); return c; };
+const atStage = bg => src => src.replace('bg=0 : mixn=0 : god=0', `bg=${bg} : mixn=0 : god=0`);
+// The map ring (16 rows of 10 tiles) is at hsp_map in the terrain bank, page $3E at $E000.
+const mapRows = q => {
+  const base = 0x3e * 0x2000 + q.r.linked.symbols.get('hsp_map') - 0xe000;
+  return Array.from({ length: 16 }, (_, row) => Array.from({ length: 10 }, (_, col) => q.g.machine.mmu.readPhys(base + row * 10 + col)));
+};
 
 test('each stage has its own ground; a boss kill brings a mix of this and the next, then the next', { skip }, () => {
+  // Tiles 0-3 stone (entries 2 3 4), 4-6 lava (1 10 11), 7-9 alien (2 7 14).
+  const tilesOf = q => new Set(mapRows(q).slice(0, 9).flat().concat(mapRows(q).slice(15).flat()));
   const first = play(frames(10), []);
   assert.equal(first.word('bg'), 0);
-  assert.ok(colors(first).has(4) && !colors(first).has(10), 'stage 1 is stone (entries 2 3 4, no lava red)');
-  // The boss has one hit point left; the mixed ground lasts 6 frames here instead of 300.
-  const short = src => withBoss(1)(src).replace('mixt=300', 'mixt=6');
+  assert.ok([...tilesOf(first)].every(t => t <= 3) && colors(first).has(4), 'stage 1 is stone (tiles 0-3, entry 4 on screen)');
+  const second = play(atStage(1)(frames(10)), []);
+  assert.ok([...tilesOf(second)].every(t => t >= 4 && t <= 6) && colors(second).has(10), 'stage 2 is lava (tiles 4-6, entry 10)');
+  const third = play(atStage(2)(frames(10)), []);
+  assert.ok([...tilesOf(third)].every(t => t >= 7) && colors(third).has(7) && colors(third).has(14), 'stage 3 is alien (tiles 7-9, entries 7 and 14)');
+  // The boss has one hit point left; the mixed ground lasts 2 map rows here instead of 12.
+  const short = src => withBoss(1)(src).replace('mixn=12 ', 'mixn=2 ');
   let mixed = null;
   for (let n = 40; n <= 400 && !mixed; n += 20) {
     const q = play(short(frames(n)), [SPACE]);
     if (q.word('boss') === 0) mixed = n;
   }
   assert.ok(mixed, 'the boss dies');
-  const after = play(short(frames(mixed + 40)), [SPACE]);
-  assert.equal(after.word('bg'), 1, 'stage 2 after the mix');
-  assert.equal(after.word('mixt'), 0);
-  assert.ok(colors(after).has(10) && !colors(after).has(4), 'stage 2 is lava (entry 10, no stone light gray)');
-  const third = play(frames(10).replace('gosub *stagemap                ;', 'bg=2 : gosub *stagemap ;'), []);
-  assert.ok(colors(third).has(7) && colors(third).has(14), 'stage 3 is alien (entries 7 and 14)');
+  const after = play(short(frames(mixed + 60)), [SPACE]);
+  assert.equal(after.word('bg'), 1, 'stage 2 once the mixed rows are made');
+  assert.equal(after.word('mixn'), 0);
 });
 
-test('the mixed ground holds tiles of both stages', { skip }, () => {
-  const q = play(frames(10).replace('gosub *stagemap                ;', 'gosub *mixmap ;'), []);
-  const c = colors(q);
-  // With the program's fixed random seed the mix has stone and lava slots side by side.
+test('a stage is its main tile, with detail tiles dropped in every row or two; the mix holds both stages', { skip }, () => {
+  const q = play(frames(10), []);
+  const tiles = mapRows(q).flat();
+  const count = t => tiles.filter(v => v === t).length;
+  assert.ok(tiles.every(t => t <= 3), 'stage 1 rows use stone tiles only');
+  assert.ok(count(0) >= 120, `mostly the main tile (${count(0)} of 160)`);
+  assert.ok(count(1) + count(2) + count(3) >= 8, `detail tiles in the rows (${160 - count(0)})`);
+  // Ten rows are made at the start: map rows 8 down to -1 (ring rows 0-8 and 15).
+  const made = mapRows(q).slice(0, 9).concat(mapRows(q).slice(15));
+  const rowsWithDetail = made.filter(row => row.some(t => t > 0)).length;
+  assert.ok(rowsWithDetail >= 5, `at least every other row has a detail (${rowsWithDetail} of 10)`);
+  const mix = play(frames(10).replace('bg=0 : mixn=0 : god=0', 'bg=0 : mixn=12 : god=0'), []);
+  const c = colors(mix);
   assert.ok(c.has(4) && c.has(10), 'stone and lava both on screen');
+  const mt = mapRows(mix).flat();
+  assert.ok(mt.includes(0) && mt.includes(4), 'the mixed rows hold both main tiles');
 });
 
 test('G on the menu turns GOD mode on and off; in GOD mode bullets cost no life', { skip }, () => {
@@ -380,7 +405,7 @@ test('G on the menu turns GOD mode on and off; in GOD mode bullets cost no life'
   assert.equal(on.word('god'), 1, 'a press turns it on (holding it does not flip it back)');
   assert.equal(on.word('n6'), 36, 'the menu shows three more letters: GOD');
   // A bullet dropped onto the ship at frame 30, as in the game-over test.
-  const hit = src => src.replace('  frame+=1\n', '  frame+=1\n  if frame=30 : bx(0)=plx(0)+10 : by(0)=ply(0)+12 : bvx(0)=0 : bvy(0)=0 : nb=1\n');
+  const hit = src => src.replace('  frame+=1\n', '  frame+=1\n  if frame=30 : bx(0)=plx(0)+4 : by(0)=ply(0)+12 : bvx(0)=0 : bvy(0)=0 : nb=1\n');
   const mortal = play(hit(frames(40)), []);
   assert.equal(mortal.word('lives'), 2, 'normally the bullet costs a life');
   const godly = play(hit(frames(40)).replace('god=0 : glast=0', 'god=1 : glast=0'), []);
