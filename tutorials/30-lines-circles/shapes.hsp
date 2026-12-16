@@ -1,0 +1,43 @@
+; 30 Lines, circles and the current position.
+screen 0,320,200
+cls 4
+
+; sky and ground
+palcolor 2 : boxf 0,0,319,139
+palcolor 14 : boxf 0,140,319,199
+
+; a sun: a filled circle (the 5th number 0 would draw only its outline)
+palcolor 13 : circle 230,20,290,80
+
+; rays: line x2,y2,x1,y1 draws from (x1,y1) to (x2,y2)
+repeat 8
+  a = cnt*2
+  line 260+a*5-20, 100, 260, 50
+loop
+
+; a house made with one polyline: after each line the end point becomes the current position
+palcolor 6
+pos 60,160
+line 160,160
+line 160,100
+line 60,100
+line 60,160
+palcolor 11
+pos 60,100
+line 110,60
+line 160,100
+
+; a door and a window
+palcolor 12 : boxf 100,125,120,160
+palcolor 9 : boxf 70,110,90,130
+palcolor 2 : circle 70,110,90,130,0
+
+; wheels of a cart: outlines are not filled
+palcolor 6
+circle 200,170,220,190,0
+circle 240,170,260,190,0
+line 210,180,250,180
+
+; a small ellipse
+palcolor 15 : circle 20,20,70,45
+end

@@ -1058,6 +1058,24 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       case 'palcolor': need(1, 1); return call('hsp_color', [narrow(expression(args[0]))]);
       case 'pset': need(2, 2); return call('hsp_pset', args.map(arg => narrow(expression(arg))));
       case 'boxf': need(4, 4); return call('hsp_boxf', args.map(arg => narrow(expression(arg))));
+      case 'pos': {
+        need(1, 2);
+        call('hsp_posx', [narrow(expression(args[0]))]);
+        if (args[1]) call('hsp_posy', [narrow(expression(args[1]))]);
+        return;
+      }
+      case 'line': {
+        need(2, 4);
+        if (args.length === 3) bad("'line' takes 2 arguments (to x,y) or 4 (to x,y from x,y).", node);
+        const values = args.map(arg => narrow(expression(arg)));
+        if (args.length === 4) { call('hsp_posx', [values[2]]); call('hsp_posy', [values[3]]); }
+        return call('hsp_lineto', [values[0], values[1]]);
+      }
+      case 'circle': {
+        need(4, 5);
+        const values = args.map(arg => narrow(expression(arg)));
+        return call('hsp_circle', [...values.slice(0, 4), values[4] ?? k16(1)]);
+      }
     }
     return bad(`Unsupported graphics command '${node.name}'.`, node);
   }

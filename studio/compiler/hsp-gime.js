@@ -16,6 +16,7 @@ import { Argument, GlobalValue, IRBuilder, IRFunction, IRType, Op, constInt } fr
 
 const I8 = IRType.I8;
 const I16 = IRType.I16;
+const I32 = IRType.I32;
 const PTR = IRType.PTR;
 const k8 = v => constInt(I8, v);
 const k16 = v => constInt(I16, v);
@@ -375,6 +376,235 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     ir.call(IRType.VOID, refs.hsp_hspan, [ir.load(I16, lowX), ir.load(I16, highX), ir.load(I16, rowY)]);
     ir.store(ir.binary(Op.ADD, I16, ir.load(I16, rowY), k16(1)), rowY);
     ir.condbr(ir.icmp('sgt', ir.load(I16, rowY), ir.load(I16, highY)), done, row);
+    ir.setBlock(done);
+    ir.ret();
+  }
+
+  // pos x,y: the current position, the start of 'line' without a start point. hsp_posx / hsp_posy set one coordinate each.
+  const posX = module.addGlobal(new GlobalValue('hsp_gfx_posx', { size: 2 }));
+  const posY = module.addGlobal(new GlobalValue('hsp_gfx_posy', { size: 2 }));
+  {
+    const { ir, params: [x] } = declare('hsp_posx', [I16]);
+    ir.store(x, posX);
+    ir.ret();
+  }
+  {
+    const { ir, params: [y] } = declare('hsp_posy', [I16]);
+    ir.store(y, posY);
+    ir.ret();
+  }
+
+  // hsp_lineto(x2, y2): a straight line (Bresenham, both end points drawn, clipped pixel by pixel) from the current position
+  // to (x2, y2); then (x2, y2) becomes the current position. The error terms are 32-bit so any 16-bit coordinates are safe.
+  {
+    const { fn, ir, params: [x2, y2] } = declare('hsp_lineto', [I16, I16]);
+    const wide = v => ir.convert(Op.SEXT, I32, v);
+    const k32 = v => constInt(I32, v | 0);
+    const x = ir.alloca(2, 'x'); const y = ir.alloca(2, 'y');
+    const err = ir.alloca(4, 'err');
+    const e2slot = ir.alloca(4, 'e2');
+    const dx = ir.alloca(4, 'dx'); const dy = ir.alloca(4, 'dy');
+    const sx = ir.alloca(2, 'sx'); const sy = ir.alloca(2, 'sy');
+    ir.store(ir.load(I16, posX), x);
+    ir.store(ir.load(I16, posY), y);
+    const abs = (value, store) => {
+      const neg = fn.createBlock('neg'); const pos = fn.createBlock('pos'); const join = fn.createBlock('abs');
+      ir.condbr(ir.icmp('slt', value, k32(0)), neg, pos);
+      ir.setBlock(neg); ir.store(ir.unary(Op.NEG, I32, value), store); ir.br(join);
+      ir.setBlock(pos); ir.store(value, store); ir.br(join);
+      ir.setBlock(join);
+    };
+    const sign = (a, b, store) => {   // store 1 when a < b, else -1
+      const up = fn.createBlock('up'); const down = fn.createBlock('down'); const join = fn.createBlock('sign');
+      ir.condbr(ir.icmp('slt', a, b), up, down);
+      ir.setBlock(up); ir.store(k16(1), store); ir.br(join);
+      ir.setBlock(down); ir.store(k16(-1), store); ir.br(join);
+      ir.setBlock(join);
+    };
+    abs(ir.binary(Op.SUB, I32, wide(x2), wide(ir.load(I16, x))), dx);
+    abs(ir.binary(Op.SUB, I32, wide(y2), wide(ir.load(I16, y))), dy);
+    ir.store(ir.unary(Op.NEG, I32, ir.load(I32, dy)), dy);          // dy is kept negative, as in Bresenham's integer form
+    sign(ir.load(I16, x), x2, sx);
+    sign(ir.load(I16, y), y2, sy);
+    ir.store(ir.binary(Op.ADD, I32, ir.load(I32, dx), ir.load(I32, dy)), err);
+    const step = fn.createBlock('step');
+    const move = fn.createBlock('move');
+    const moveX = fn.createBlock('move_x');
+    const afterX = fn.createBlock('after_x');
+    const moveY = fn.createBlock('move_y');
+    const next = fn.createBlock('next');
+    const done = fn.createBlock('done');
+    const checkY = fn.createBlock('check_y');
+    ir.br(step);
+    ir.setBlock(step);
+    ir.call(IRType.VOID, refs.hsp_pset, [ir.load(I16, x), ir.load(I16, y)]);
+    ir.condbr(ir.icmp('eq', ir.load(I16, x), x2), checkY, move);
+    ir.setBlock(checkY);
+    ir.condbr(ir.icmp('eq', ir.load(I16, y), y2), done, move);
+    ir.setBlock(move);
+    const e2 = ir.binary(Op.SHL, I32, ir.load(I32, err), k32(1));
+    ir.store(e2, e2slot);
+    ir.condbr(ir.icmp('sge', ir.load(I32, e2slot), ir.load(I32, dy)), moveX, afterX);
+    ir.setBlock(moveX);
+    ir.store(ir.binary(Op.ADD, I32, ir.load(I32, err), ir.load(I32, dy)), err);
+    ir.store(ir.binary(Op.ADD, I16, ir.load(I16, x), ir.load(I16, sx)), x);
+    ir.br(afterX);
+    ir.setBlock(afterX);
+    ir.condbr(ir.icmp('sle', ir.load(I32, e2slot), ir.load(I32, dx)), moveY, next);
+    ir.setBlock(moveY);
+    ir.store(ir.binary(Op.ADD, I32, ir.load(I32, err), ir.load(I32, dx)), err);
+    ir.store(ir.binary(Op.ADD, I16, ir.load(I16, y), ir.load(I16, sy)), y);
+    ir.br(next);
+    ir.setBlock(next);
+    ir.br(step);
+    ir.setBlock(done);
+    ir.store(x2, posX);
+    ir.store(y2, posY);
+    ir.ret();
+  }
+
+  // hsp_isqrt(n): floor of the square root of an unsigned 32-bit number (bit by bit).
+  {
+    const params = [new Argument(I32, 'p0', 0)];
+    const fn = module.addFunction(new IRFunction('hsp_isqrt', { returnType: I32, params, linkage: 'internal' }));
+    refs.hsp_isqrt = module.addGlobal(new GlobalValue('hsp_isqrt', { isFunction: true, linkage: 'internal' }));
+    const ir = new IRBuilder(fn);
+    ir.setBlock(fn.createBlock('entry'));
+    const k32 = v => constInt(I32, v | 0);
+    const n = ir.alloca(4, 'n'); const res = ir.alloca(4, 'res'); const bit = ir.alloca(4, 'bit');
+    ir.store(params[0], n);
+    ir.store(k32(0), res);
+    ir.store(k32(0x40000000), bit);
+    const trim = fn.createBlock('trim'); const trimStep = fn.createBlock('trim_step');
+    const loop = fn.createBlock('loop'); const body = fn.createBlock('body');
+    const take = fn.createBlock('take'); const skip = fn.createBlock('skip'); const next = fn.createBlock('next'); const done = fn.createBlock('done');
+    ir.br(trim);
+    ir.setBlock(trim);
+    ir.condbr(ir.icmp('ugt', ir.load(I32, bit), ir.load(I32, n)), trimStep, loop);
+    ir.setBlock(trimStep);
+    ir.store(ir.binary(Op.LSHR, I32, ir.load(I32, bit), k32(2)), bit);
+    ir.br(trim);
+    ir.setBlock(loop);
+    ir.condbr(ir.icmp('ne', ir.load(I32, bit), k32(0)), body, done);
+    ir.setBlock(body);
+    const sum = ir.binary(Op.ADD, I32, ir.load(I32, res), ir.load(I32, bit));
+    ir.condbr(ir.icmp('uge', ir.load(I32, n), sum), take, skip);
+    ir.setBlock(take);
+    ir.store(ir.binary(Op.SUB, I32, ir.load(I32, n), ir.binary(Op.ADD, I32, ir.load(I32, res), ir.load(I32, bit))), n);
+    ir.store(ir.binary(Op.ADD, I32, ir.binary(Op.LSHR, I32, ir.load(I32, res), k32(1)), ir.load(I32, bit)), res);
+    ir.br(next);
+    ir.setBlock(skip);
+    ir.store(ir.binary(Op.LSHR, I32, ir.load(I32, res), k32(1)), res);
+    ir.br(next);
+    ir.setBlock(next);
+    ir.store(ir.binary(Op.LSHR, I32, ir.load(I32, bit), k32(2)), bit);
+    ir.br(loop);
+    ir.setBlock(done);
+    ir.ret(ir.load(I32, res));
+  }
+
+  // hsp_cirq(A, B, v): half the width, in half pixels, of the ellipse A wide and B tall at the row whose center is v half
+  // pixels from the ellipse's center: floor(sqrt(A*A*(B*B-v*v)/B/B)), worked out as ((A*w)/B*A)/B with w = B*B-v*v so it
+  // stays inside 32 bits for ellipses up to about 2000 pixels.
+  {
+    const params = [new Argument(I32, 'p0', 0), new Argument(I32, 'p1', 1), new Argument(I32, 'p2', 2)];
+    const fn = module.addFunction(new IRFunction('hsp_cirq', { returnType: I32, params, linkage: 'internal' }));
+    refs.hsp_cirq = module.addGlobal(new GlobalValue('hsp_cirq', { isFunction: true, linkage: 'internal' }));
+    const ir = new IRBuilder(fn);
+    ir.setBlock(fn.createBlock('entry'));
+    const [A, B, v] = params;
+    const w = ir.binary(Op.SUB, I32, ir.binary(Op.MUL, I32, B, B), ir.binary(Op.MUL, I32, v, v));
+    const q = ir.binary(Op.UDIV, I32, ir.binary(Op.MUL, I32, A, w), B);
+    const t = ir.binary(Op.UDIV, I32, ir.binary(Op.MUL, I32, q, A), B);
+    ir.ret(ir.call(I32, refs.hsp_isqrt, [t]));
+  }
+
+  // hsp_circle(x1, y1, x2, y2, fill): the ellipse inscribed in the rectangle whose corners (both inclusive) are given; filled
+  // when fill is not 0, otherwise just its outline. Each pixel row is sampled at its center, so a filled circle is a stack of
+  // horizontal spans; the outline row is the part of the row's span not covered by the row just outside it.
+  {
+    const { fn, ir, params: [px1, py1, px2, py2, fill] } = declare('hsp_circle', [I16, I16, I16, I16, I16]);
+    const wide = v => ir.convert(Op.SEXT, I32, v);
+    const k32 = v => constInt(I32, v | 0);
+    const x1 = ir.alloca(2, 'x1'); const y1 = ir.alloca(2, 'y1'); const x2 = ir.alloca(2, 'x2'); const y2 = ir.alloca(2, 'y2');
+    const order = (a, b, lo, hi) => {
+      const swap = fn.createBlock('swap'); const keep = fn.createBlock('keep'); const joined = fn.createBlock('ordered');
+      ir.condbr(ir.icmp('sgt', a, b), swap, keep);
+      ir.setBlock(swap); ir.store(b, lo); ir.store(a, hi); ir.br(joined);
+      ir.setBlock(keep); ir.store(a, lo); ir.store(b, hi); ir.br(joined);
+      ir.setBlock(joined);
+    };
+    order(px1, px2, x1, x2);
+    order(py1, py2, y1, y2);
+    const A = ir.alloca(4, 'A'); const B = ir.alloca(4, 'B'); const cs = ir.alloca(4, 'cs'); const ys = ir.alloca(4, 'ys');
+    ir.store(ir.binary(Op.ADD, I32, ir.binary(Op.SUB, I32, wide(ir.load(I16, x2)), wide(ir.load(I16, x1))), k32(1)), A);
+    ir.store(ir.binary(Op.ADD, I32, ir.binary(Op.SUB, I32, wide(ir.load(I16, y2)), wide(ir.load(I16, y1))), k32(1)), B);
+    ir.store(ir.binary(Op.ADD, I32, wide(ir.load(I16, x1)), wide(ir.load(I16, x2))), cs);
+    ir.store(ir.binary(Op.ADD, I32, wide(ir.load(I16, y1)), wide(ir.load(I16, y2))), ys);
+    const done = fn.createBlock('done');
+    // too big to work out in 32 bits (more than 2000 pixels either way): nothing is drawn
+    const sizeOk = fn.createBlock('size_ok');
+    const tooBig = ir.binary(Op.OR, I16, ir.convert(Op.ZEXT, I16, ir.icmp('sgt', ir.load(I32, A), k32(2000))), ir.convert(Op.ZEXT, I16, ir.icmp('sgt', ir.load(I32, B), k32(2000))));
+    ir.condbr(ir.icmp('ne', tooBig, k16(0)), done, sizeOk);
+    ir.setBlock(sizeOk);
+    // rows outside the screen are skipped
+    const row = ir.alloca(2, 'row'); const last = ir.alloca(2, 'last');
+    const v = ir.alloca(4, 'v'); const u = ir.alloca(4, 'u'); const left = ir.alloca(4, 'left'); const right = ir.alloca(4, 'right');
+    const outerRow = ir.alloca(4, 'outer');
+    const low = fn.createBlock('low'); const lowOk = fn.createBlock('low_ok'); const high = fn.createBlock('high'); const highOk = fn.createBlock('high_ok');
+    ir.store(ir.load(I16, y1), row);
+    ir.store(ir.load(I16, y2), last);
+    ir.condbr(ir.icmp('slt', ir.load(I16, row), k16(0)), low, lowOk);
+    ir.setBlock(low); ir.store(k16(0), row); ir.br(lowOk);
+    ir.setBlock(lowOk);
+    ir.condbr(ir.icmp('sgt', ir.load(I16, last), k16(height - 1)), high, highOk);
+    ir.setBlock(high); ir.store(k16(height - 1), last); ir.br(highOk);
+    ir.setBlock(highOk);
+    const loop = fn.createBlock('row');
+    ir.condbr(ir.icmp('sgt', ir.load(I16, row), ir.load(I16, last)), done, loop);
+    ir.setBlock(loop);
+    ir.store(ir.binary(Op.SUB, I32, ir.binary(Op.SHL, I32, wide(ir.load(I16, row)), k32(1)), ir.load(I32, ys)), v);
+    ir.store(ir.call(I32, refs.hsp_cirq, [ir.load(I32, A), ir.load(I32, B), ir.load(I32, v)]), u);
+    ir.store(ir.binary(Op.ASHR, I32, ir.binary(Op.ADD, I32, ir.binary(Op.SUB, I32, ir.load(I32, cs), ir.load(I32, u)), k32(1)), k32(1)), left);
+    ir.store(ir.binary(Op.ASHR, I32, ir.binary(Op.ADD, I32, ir.load(I32, cs), ir.load(I32, u)), k32(1)), right);
+    const narrow = value => ir.convert(Op.TRUNC, I16, value);
+    const span = (a, b) => ir.call(IRType.VOID, refs.hsp_boxf, [narrow(a), ir.load(I16, row), narrow(b), ir.load(I16, row)]);
+    const solid = fn.createBlock('solid'); const outline = fn.createBlock('outline');
+    ir.condbr(ir.icmp('ne', fill, k16(0)), solid, outline);
+    ir.setBlock(solid);
+    span(ir.load(I32, left), ir.load(I32, right));
+    const next = fn.createBlock('next');
+    ir.br(next);
+    ir.setBlock(outline);
+    const mid = fn.createBlock('mid'); const edge = fn.createBlock('edge'); const inner = fn.createBlock('inner');
+    ir.condbr(ir.icmp('eq', ir.load(I32, v), k32(0)), mid, edge);
+    ir.setBlock(mid);                                       // the middle row: just the two end pixels
+    span(ir.load(I32, left), ir.load(I32, left));
+    span(ir.load(I32, right), ir.load(I32, right));
+    ir.br(next);
+    ir.setBlock(edge);
+    // outerRow: the neighbor row on the outside: above for the top half, below for the bottom
+    const above = fn.createBlock('above'); const below = fn.createBlock('below'); const joined = fn.createBlock('outer_row');
+    ir.condbr(ir.icmp('slt', ir.load(I32, v), k32(0)), above, below);
+    ir.setBlock(above); ir.store(ir.binary(Op.ADD, I32, ir.load(I32, v), k32(-2)), outerRow); ir.br(joined);
+    ir.setBlock(below); ir.store(ir.binary(Op.ADD, I32, ir.load(I32, v), k32(2)), outerRow); ir.br(joined);
+    ir.setBlock(joined);
+    // the outermost row (|v| as large as the rectangle allows) has no row outside it: its whole span is the outline
+    const top = fn.createBlock('whole');
+    ir.condbr(ir.icmp('sgt', ir.binary(Op.MUL, I32, ir.load(I32, outerRow), ir.load(I32, outerRow)), ir.binary(Op.MUL, I32, ir.binary(Op.SUB, I32, ir.load(I32, B), k32(1)), ir.binary(Op.SUB, I32, ir.load(I32, B), k32(1)))), top, inner);
+    ir.setBlock(top);
+    span(ir.load(I32, left), ir.load(I32, right));
+    ir.br(next);
+    ir.setBlock(inner);
+    const uo = ir.call(I32, refs.hsp_cirq, [ir.load(I32, A), ir.load(I32, B), ir.load(I32, outerRow)]);
+    const leftOuter = ir.binary(Op.ASHR, I32, ir.binary(Op.ADD, I32, ir.binary(Op.SUB, I32, ir.load(I32, cs), uo), k32(1)), k32(1));
+    const rightOuter = ir.binary(Op.ASHR, I32, ir.binary(Op.ADD, I32, ir.load(I32, cs), uo), k32(1));
+    span(ir.load(I32, left), leftOuter);
+    span(rightOuter, ir.load(I32, right));
+    ir.br(next);
+    ir.setBlock(next);
+    ir.store(ir.binary(Op.ADD, I16, ir.load(I16, row), k16(1)), row);
+    ir.condbr(ir.icmp('sgt', ir.load(I16, row), ir.load(I16, last)), done, loop);
     ir.setBlock(done);
     ir.ret();
   }

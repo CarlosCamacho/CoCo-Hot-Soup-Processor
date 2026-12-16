@@ -37,7 +37,7 @@ Reals: `double`, `sqrt`, `sin`, `cos`, `tan`, `atan` (1 or 2 arguments), `deg2ra
 Names are `NAME.EXT[:drive]`; ints are saved as HSP's little-endian image. A missing file, full disk or disk error stops with `FILE I/O ERROR`. `bsave` with a file offset is not supported.
 
 ## Graphics (CoCo 3 GIME, 16 colors)
-`screen`, `cls`, `color`, `palcolor`, `palrgb` **(extension)**, `pset`, `boxf`, `redraw`, `scroll`
+`screen`, `cls`, `color`, `palcolor`, `palrgb` **(extension)**, `pset`, `boxf`, `line`, `circle`, `pos`, `redraw`, `scroll`
 `sprload`, `sprput`, `tileload`, `tilerow`, `terrain`
 `objdef`, `objput`, `objerase`, `objsync`, `objclear`, `objdraw`
 
@@ -45,4 +45,4 @@ Names are `NAME.EXT[:drive]`; ints are saved as HSP's little-endian image. A mis
 `sfx` **(extension)**
 
 ## Not supported yet (each stops the build with a clear message)
-`pos`, `font`, `line`, `circle`, `gcopy`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`
+`font`, `gcopy`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`
