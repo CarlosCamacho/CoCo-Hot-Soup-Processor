@@ -1,0 +1,19 @@
+; 28 Powers, exponentials and logarithms (reals are 16.16 fixed point).
+mes "2^3     = " + powf(2,3)
+mes "10^2    = " + powf(10,2)
+mes "2^-3    = " + powf(2,0-3)
+mes "(-2)^3  = " + powf(0-2,3)
+mes "1.5^4   = " + powf(1.5,4)
+
+; non-whole powers and exp/log are close, not exact: show 3 decimals
+mes "sqrt 9  = " + strf("%.3f",powf(9,0.5))
+mes "e       = " + strf("%.3f",expf(1))
+mes "ln 10   = " + strf("%.3f",logf(10))
+mes "ln e    = " + strf("%.3f",logf(expf(1)))
+
+; compound growth: 100 at 5 percent for 10 years (the left side is real, so the math stays real)
+mes "growth  = " + strf("%.1f",100.0*powf(1.05,10))
+
+; how many doublings reach 1000?
+mes "doublings = " + strf("%.2f",logf(1000)/logf(2))
+stop

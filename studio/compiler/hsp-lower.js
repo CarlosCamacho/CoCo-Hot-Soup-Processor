@@ -170,7 +170,7 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
     strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2,
     double: 1, sin: 1, cos: 1, tan: 1, atan: -1, sqrt: 1, deg2rad: 1, rad2deg: 1, absf: 1, limitf: 3, powf: -1, expf: -1, logf: -1,
   };
-  const realFunctions = new Set(['double', 'sin', 'cos', 'tan', 'atan', 'sqrt', 'deg2rad', 'rad2deg', 'absf', 'limitf']);
+  const realFunctions = new Set(['double', 'sin', 'cos', 'tan', 'atan', 'sqrt', 'deg2rad', 'rad2deg', 'absf', 'limitf', 'powf', 'expf', 'logf']);
   const isBuiltin = node => Object.hasOwn(builtins, node.name) && !arrays.has(node.name) && !sarrays.has(node.name);
   const peekWidths = { peek: 1, wpeek: 2, lpeek: 4 };
   const isIntrinsic = node => Object.hasOwn(intrinsics, node.name) && !arrays.has(node.name) && !sarrays.has(node.name);
@@ -1054,6 +1054,9 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       }
       case 'atan': return args.length === 1 ? ir.call(I32, r.hsp_fatan, [args[0]]) : ir.call(I32, r.hsp_fatan2, [args[0], args[1]]);
       case 'sqrt': return ir.call(I32, r.hsp_fsqrt, [args[0]]);
+      case 'powf': return ir.call(I32, r.hsp_fpow, [args[0], args[1]]);
+      case 'expf': return ir.call(I32, r.hsp_fexp, [args[0]]);
+      case 'logf': return ir.call(I32, r.hsp_flog, [args[0]]);
       case 'deg2rad': return ir.binary(Op.SDIV, I32, ir.call(I32, r.hsp_fmul, [args[0], k32(205887)]), k32(180));
       case 'rad2deg': return ir.call(I32, r.hsp_fdiv, [ir.binary(Op.MUL, I32, args[0], k32(180)), k32(205887)]);
       case 'absf': {
@@ -1153,7 +1156,13 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null 
       case 'strmid': want(node.args[0], 'str'); want(node.args[1], 'int'); want(node.args[2], 'int'); return 'str';
       case 'str': if (typeOf(node.args[0]) === 'str') bad("'str' needs a number here.", node.args[0]); return 'str';
       case 'int': typeOf(node.args[0]); return 'int';
-      case 'powf': case 'expf': case 'logf': return bad(`'${node.name}' is not supported yet (reals have sin, cos, tan, atan, sqrt, double, absf, limitf, deg2rad and rad2deg).`, node);
+      case 'powf': case 'expf': case 'logf': {
+        const count = node.name === 'powf' ? 2 : 1;
+        if (INT !== I32) bad('Real numbers need 32-bit ints (not #int16).', node);
+        if (node.args.length !== count) bad(`'${node.name}' takes ${count} argument${count > 1 ? 's' : ''}.`, node);
+        node.args.forEach(arg => { if (typeOf(arg) === 'str') bad(`'${node.name}' needs numbers.`, arg); });
+        return 'dbl';
+      }
       case 'atan':
         if (node.args.length < 1 || node.args.length > 2) bad("'atan' takes one or two arguments.", node);
         node.args.forEach(arg => { if (typeOf(arg) === 'str') bad("'atan' needs numbers.", arg); });

@@ -548,5 +548,162 @@ export function addRealRoutines(module, strings) {
     ir.setBlock(inside);
     ir.ret(x);
   }
+  const REAL_MAX = 0x7FFFFFFF;
+  const REAL_MIN = -0x80000000;
+  const LN2 = 45426;                     // ln 2 * 65536, rounded
+
+  // hsp_flog(x): natural log. x = m * 2^e with m in [1,2); ln m = 2 atanh((m-1)/(m+1)) by its odd series. x <= 0 gives -32768.
+  {
+    const { fn, ir, params: [x] } = declare('hsp_flog', I32, [I32]);
+    const m = ir.alloca(4, 'm');
+    const e = ir.alloca(2, 'e');
+    const bad = fn.createBlock('bad');
+    const go = fn.createBlock('go');
+    const down = fn.createBlock('down');
+    const downStep = fn.createBlock('down_step');
+    const up = fn.createBlock('up');
+    const upStep = fn.createBlock('up_step');
+    const series = fn.createBlock('series');
+    ir.condbr(ir.icmp('sle', x, k32(0)), bad, go);
+    ir.setBlock(bad);
+    ir.ret(k32(REAL_MIN));
+    ir.setBlock(go);
+    ir.store(x, m);
+    ir.store(k16(0), e);
+    ir.br(down);
+    ir.setBlock(down);
+    ir.condbr(ir.icmp('uge', ir.load(I32, m), k32(131072)), downStep, up);
+    ir.setBlock(downStep);
+    ir.store(ir.binary(Op.LSHR, I32, ir.load(I32, m), k32(1)), m);
+    ir.store(ir.binary(Op.ADD, I16, ir.load(I16, e), k16(1)), e);
+    ir.br(down);
+    ir.setBlock(up);
+    ir.condbr(ir.icmp('ult', ir.load(I32, m), k32(65536)), upStep, series);
+    ir.setBlock(upStep);
+    ir.store(ir.binary(Op.SHL, I32, ir.load(I32, m), k32(1)), m);
+    ir.store(ir.binary(Op.SUB, I16, ir.load(I16, e), k16(1)), e);
+    ir.br(up);
+    ir.setBlock(series);
+    const mv = ir.load(I32, m);
+    const z = call32(ir, 'hsp_fdiv', [sub32(ir, mv, k32(65536)), add32(ir, mv, k32(65536))]);
+    const z2 = call32(ir, 'hsp_fmul', [z, z]);
+    let t = k32(7282);                   // 1/9
+    for (const c of [9362, 13107, 21845, 65536]) t = add32(ir, call32(ir, 'hsp_fmul', [z2, t]), k32(c));   // 1/7 1/5 1/3 1
+    const lnm = ir.binary(Op.SHL, I32, call32(ir, 'hsp_fmul', [z, t]), k32(1));
+    ir.ret(add32(ir, mul32(ir, ir.convert(Op.SEXT, I32, ir.load(I16, e)), k32(LN2)), lnm));
+  }
+
+  // hsp_fexp(x): e^x = 2^n * e^r with r = x - n ln 2 (|r| < 0.7, a short Taylor series). Saturates at both ends.
+  {
+    const { fn, ir, params: [x] } = declare('hsp_fexp', I32, [I32]);
+    const big = fn.createBlock('big');
+    const chkLow = fn.createBlock('chk_low');
+    const tiny = fn.createBlock('tiny');
+    const go = fn.createBlock('go');
+    const shiftUp = fn.createBlock('shift_up');
+    const shiftDown = fn.createBlock('shift_down');
+    ir.condbr(ir.icmp('sge', x, k32(681394)), big, chkLow);       // ln 32768 * 65536
+    ir.setBlock(big);
+    ir.ret(k32(REAL_MAX));
+    ir.setBlock(chkLow);
+    ir.condbr(ir.icmp('slt', x, k32(-726800)), tiny, go);
+    ir.setBlock(tiny);
+    ir.ret(k32(0));
+    ir.setBlock(go);
+    const n = ir.binary(Op.ASHR, I32, call32(ir, 'hsp_fmul', [x, k32(94548)]), k32(16));   // floor(x / ln 2)
+    const r = sub32(ir, x, mul32(ir, n, k32(LN2)));
+    let sum = k32(65536);
+    for (const d of [7, 6, 5, 4, 3, 2, 1]) sum = add32(ir, k32(65536), ir.binary(Op.SDIV, I32, call32(ir, 'hsp_fmul', [r, sum]), k32(d)));
+    ir.condbr(ir.icmp('sge', n, k32(0)), shiftUp, shiftDown);
+    ir.setBlock(shiftUp);
+    ir.ret(ir.binary(Op.SHL, I32, sum, n));
+    ir.setBlock(shiftDown);
+    ir.ret(ir.binary(Op.LSHR, I32, sum, ir.unary(Op.NEG, I32, n)));
+  }
+
+  // hsp_fpow(x, y): x^y. A whole-number y up to +-32 is exact repeated multiplication (so 2^3 is 8); otherwise e^(y ln x).
+  // A negative x with a fractional y has no real answer (the PC prints nan); this gives 0. 0^negative saturates.
+  {
+    const { fn, ir, params: [x, y] } = declare('hsp_fpow', I32, [I32, I32]);
+    const res = ir.alloca(4, 'res');
+    const base = ir.alloca(4, 'base');
+    const cnt = ir.alloca(4, 'cnt');
+    const isZero = fn.createBlock('y_zero');
+    const chkX = fn.createBlock('chk_x');
+    const xZero = fn.createBlock('x_zero');
+    const xZeroNeg = fn.createBlock('x_zero_neg');
+    const xZeroPos = fn.createBlock('x_zero_pos');
+    const chkInt = fn.createBlock('chk_int');
+    const chkRange = fn.createBlock('chk_range');
+    const intPath = fn.createBlock('int_path');
+    const loop = fn.createBlock('loop');
+    const body = fn.createBlock('body');
+    const mulStep = fn.createBlock('mul_step');
+    const sq = fn.createBlock('square');
+    const finish = fn.createBlock('finish');
+    const recip = fn.createBlock('recip');
+    const recipZero = fn.createBlock('recip_zero');
+    const recipGo = fn.createBlock('recip_go');
+    const positive = fn.createBlock('positive');
+    const negFrac = fn.createBlock('neg_frac');
+    const viaLog = fn.createBlock('via_log');
+    ir.condbr(ir.icmp('eq', y, k32(0)), isZero, chkX);
+    ir.setBlock(isZero);
+    ir.ret(k32(65536));
+    ir.setBlock(chkX);
+    ir.condbr(ir.icmp('eq', x, k32(0)), xZero, chkInt);
+    ir.setBlock(xZero);
+    ir.condbr(ir.icmp('slt', y, k32(0)), xZeroNeg, xZeroPos);
+    ir.setBlock(xZeroNeg);
+    ir.ret(k32(REAL_MAX));
+    ir.setBlock(xZeroPos);
+    ir.ret(k32(0));
+    ir.setBlock(chkInt);
+    ir.condbr(ir.icmp('eq', ir.binary(Op.AND, I32, y, k32(0xFFFF)), k32(0)), chkRange, positive);
+    ir.setBlock(chkRange);
+    const absY = ir.alloca(4, 'abs_y');
+    ir.store(y, absY);
+    const flip = fn.createBlock('flip_y');
+    const keepY = fn.createBlock('keep_y');
+    ir.condbr(ir.icmp('slt', y, k32(0)), flip, keepY);
+    ir.setBlock(flip);
+    ir.store(ir.unary(Op.NEG, I32, y), absY);
+    ir.br(keepY);
+    ir.setBlock(keepY);
+    ir.condbr(ir.icmp('ule', ir.load(I32, absY), k32(32 * 65536)), intPath, positive);
+    ir.setBlock(intPath);
+    ir.store(k32(65536), res);
+    ir.store(x, base);
+    ir.store(ir.binary(Op.LSHR, I32, ir.load(I32, absY), k32(16)), cnt);
+    ir.br(loop);
+    ir.setBlock(loop);
+    ir.condbr(ir.icmp('ne', ir.load(I32, cnt), k32(0)), body, finish);
+    ir.setBlock(body);
+    ir.condbr(ir.icmp('ne', ir.binary(Op.AND, I32, ir.load(I32, cnt), k32(1)), k32(0)), mulStep, sq);
+    ir.setBlock(mulStep);
+    ir.store(call32(ir, 'hsp_fmul', [ir.load(I32, res), ir.load(I32, base)]), res);
+    ir.br(sq);
+    ir.setBlock(sq);
+    ir.store(call32(ir, 'hsp_fmul', [ir.load(I32, base), ir.load(I32, base)]), base);
+    ir.store(ir.binary(Op.LSHR, I32, ir.load(I32, cnt), k32(1)), cnt);
+    ir.br(loop);
+    ir.setBlock(finish);
+    const wholeDone = fn.createBlock('whole_done');
+    ir.condbr(ir.icmp('slt', y, k32(0)), recip, wholeDone);
+    ir.setBlock(wholeDone);
+    ir.ret(ir.load(I32, res));
+    ir.setBlock(recip);
+    ir.condbr(ir.icmp('eq', ir.load(I32, res), k32(0)), recipZero, recipGo);
+    ir.setBlock(recipZero);
+    ir.ret(k32(REAL_MAX));
+    ir.setBlock(recipGo);
+    ir.ret(call32(ir, 'hsp_fdiv', [k32(65536), ir.load(I32, res)]));
+    ir.setBlock(positive);
+    ir.condbr(ir.icmp('slt', x, k32(0)), negFrac, viaLog);
+    ir.setBlock(negFrac);
+    ir.ret(k32(0));
+    ir.setBlock(viaLog);
+    ir.ret(call32(ir, 'hsp_fexp', [call32(ir, 'hsp_fmul', [y, call32(ir, 'hsp_flog', [x])])]));
+  }
   return refs;
 }

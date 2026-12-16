@@ -19,7 +19,7 @@ Numbers: whole numbers (32-bit; 16-bit with `#int16` **extension**), reals `1.5`
 `strlen`, `instr`, `strmid`, `str`, `int`, `strf` (`%d %i %u %x %X %o %c %s %f %%`)
 `peek`, `wpeek`, `lpeek`, `poke`, `wpoke`, `lpoke`
 `abs`, `limit`, `rnd` (own generator, not HSP's), `randomize`
-Reals: `double`, `sqrt`, `sin`, `cos`, `tan`, `atan` (1 or 2 arguments), `deg2rad`, `rad2deg`, `absf`, `limitf`
+Reals: `double`, `sqrt`, `sin`, `cos`, `tan`, `atan` (1 or 2 arguments), `deg2rad`, `rad2deg`, `absf`, `limitf`, `powf(x,y)`, `expf(x)`, `logf(x)` (whole-number powers are exact; the rest are within about 0.03 percent; out-of-range results saturate at +-32768)
 
 ## Preprocessor
 `#define` (plain, command-style and `ctype`), `#undef`, `#const`, `#enum`, `#include`, `#addition`
@@ -45,4 +45,4 @@ Names are `NAME.EXT[:drive]`; ints are saved as HSP's little-endian image. A mis
 `sfx` **(extension)**
 
 ## Not supported yet (each stops the build with a clear message)
-`pos`, `font`, `line`, `circle`, `gcopy`, `powf`, `expf`, `logf`, recursion in `#deffunc`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`
+`pos`, `font`, `line`, `circle`, `gcopy`, recursion in `#deffunc`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`

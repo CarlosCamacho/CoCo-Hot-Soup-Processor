@@ -123,6 +123,28 @@ test('sin, cos, sqrt, atan, tan, deg2rad and rad2deg stay within a few steps of 
   assert.ok(Math.abs(angles[0] - Math.PI) < 2e-4 && Math.abs(angles[1] - 180 / Math.PI) < 1e-3 && Math.abs(angles[2] - Math.PI / 2) < 2e-4, angles.join());
 });
 
+test('expf, logf and powf stay close to Math and are exact for whole powers', { skip }, () => {
+  const lit = x => x.toFixed(4);
+  const xs = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 7.25, 10, 100, 1000, 20000];
+  const logs = runLines(xs.map(x => `mes strf("%.6f",logf(${lit(x)}))`), 8).map(Number);
+  xs.forEach((x, i) => assert.ok(Math.abs(logs[i] - Math.log(x)) < 1e-4, `log ${x}: ${logs[i]}`));
+  const es = [-11, -8, -5, -2.5, -1, -0.5, -0.1, 0, 0.1, 0.5, 1, 2, 3.3, 5, 8, 10];
+  const lite = x => (x < 0 ? `(0.0-${(-x).toFixed(4)})` : x.toFixed(4));
+  const exps = runLines(es.map(x => `mes strf("%.6f",expf(${lite(x)}))`), 8).map(Number);
+  es.forEach((x, i) => assert.ok(Math.abs(exps[i] - Math.exp(x)) < 2e-5 + Math.exp(x) * 4e-5, `exp ${x}: ${exps[i]}`));
+  // non-whole powers go through exp(y*log x)
+  const cases = [[9, 0.5], [2, 0.5], [2, 1.5], [10, 1.5], [0.5, 2.5], [1.5, 7.5], [100, 0.25], [3, 3.5]];
+  const pows = runLines(cases.map(([x, y]) => `mes strf("%.6f",powf(${lit(x)},${lit(y)}))`), 8).map(Number);
+  cases.forEach(([x, y], i) => assert.ok(Math.abs(pows[i] - x ** y) < 1e-4 + x ** y * 6e-4, `pow ${x} ${y}: ${pows[i]}`));
+  // whole exponents multiply exactly, including negative bases and exponents
+  assert.equal(runs('mes powf(2,3)\nmes powf(10,2)\nmes powf(2,0-1)\nmes powf(0-2,2)\nmes powf(0-2,3)\nmes powf(0.5,2)\nmes powf(5,0)\nmes powf(1.5,4)\nmes powf(2,0-3)\n'),
+    '8.000000\n100.000000\n0.500000\n4.000000\n-8.000000\n0.250000\n1.000000\n5.062500\n0.125000\n');
+  assert.equal(runs('a=2\nb=3\nmes powf(a,b)\nmes powf(0,0)\nmes powf(0,2)\nmes powf(1,40)\n'), '8.000000\n1.000000\n0.000000\n1.000000\n');
+  // out of range: the 16.16 type saturates where a PC would print inf or nan
+  assert.equal(runs('mes logf(0)\nmes logf(0-1)\nmes expf(20)\nmes expf(0-20)\nmes powf(0-8,0.5)\nmes powf(0,0-1)\n'),
+    '-32768.000000\n-32768.000000\n32767.999985\n0.000000\n0.000000\n32767.999985\n');
+});
+
 test('reals: errors at run time and the type rules', { skip }, () => {
   assert.equal(runs('a=1.0\nz=0.0\nmes 1\nmes a/z\nmes 2\n'), '1\nDIVISION BY ZERO\n');
   assert.equal(runs('a=1.0\nmes 1\nmes a\\0\nmes 2\n'), '1\nDIVISION BY ZERO\n');
@@ -140,8 +162,10 @@ test('reals: unsupported uses are diagnosed', { skip }, () => {
   rejected('a=1.5\nmes a&1\n', /not supported on reals/);
   rejected('a=1.5\nb=a|1\n', /not supported on reals/);
   rejected('a=1.5\na^=1\n', /not supported on reals/);
-  rejected('mes powf(2,3)\n', /not supported yet/);
-  rejected('mes expf(1)\nmes logf(1)\n', /not supported yet/);
+  rejected('mes powf(2)\n', /takes 2 arguments/);
+  rejected('mes expf(1,2)\n', /takes 1 argument/);
+  rejected('mes logf("a")\n', /needs numbers/);
+  rejected('#int16\nmes expf(1.0)\n', /32-bit ints/);
   rejected('mes double("2.5")\n', /double\(\) of text/);
   rejected('mes sin("a")\n', /needs numbers/);
   rejected('mes 99999.5\n', /too large/);
