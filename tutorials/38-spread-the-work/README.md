@@ -16,6 +16,7 @@ The work is the same; no frame pays for all of it.
 The shooter also cut its average frame from about 53K to about 47K cycles in play (measured in Core's emulator): object
 groups now call sprite code directly instead of through a bank veneer, the keyboard scan uses shifts instead of
 multiplies, the menu's bobbing letters use a table instead of a division, and the letters group is only erased while
-letters are on screen.
+letters are on screen. Later `rnd(n)` for n under 256 became one 8x8 multiply (the random number's high byte times n)
+instead of a software division of about 600 cycles.
 
 Try it: make all ten cells on `rowc=0` and count how much longer that one frame takes.

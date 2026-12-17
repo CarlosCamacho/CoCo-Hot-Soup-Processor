@@ -105,10 +105,9 @@ test('the HUD shows the score and lives with the font digits', { skip }, () => {
     }
     return wrong;
   };
-  // Score 01234 shows as 1234 (no leading zero), then S1 for the stage and the 2 lives on the right.
-  for (const [digit, x] of [[1, 12], [2, 20], [3, 28], [4, 36], [1, 120], [2, 144]]) assert.equal(shows(digit, x), 0, `digit ${digit} at x=${x}`);
+  // Score 01234 shows all five digits (the leading zero too), then S1 for the stage and the 2 lives on the right.
+  for (const [digit, x] of [[0, 4], [1, 12], [2, 20], [3, 28], [4, 36], [1, 120], [2, 144]]) assert.equal(shows(digit, x), 0, `digit ${digit} at x=${x}`);
   assert.equal(shows(9 + 10, 112), 0, 'S for the stage (letter 9 of the font row after the ten digits)');
-  assert.ok(shows(0, 4) > 0, 'no leading zero');
 });
 
 test('a destroyed enemy leaves an explosion that ends', { skip }, () => {
@@ -222,7 +221,9 @@ test('two kinds of enemy: the talon is fast, fires a fan of three and is worth t
   assert.ok(talon, 'a talon appears');
   const { r, i } = talon;
   assert.equal(r.word('ehp', i) <= 2, true, 'a talon has 2 hit points');
-  assert.equal(Math.abs(r.word('evx', i) << 16 >> 16), 2, 'and zigzags at speed 2 (the pixels are wide)');
+  // It dives straight (sideways speed 0), and below row 40 swerves at the ship at speed 2 (the pixels are wide).
+  const vx = Math.abs(r.word('evx', i) << 16 >> 16), ey = r.word('ey', i);
+  assert.ok(ey <= 40 ? vx === 0 : vx === 0 || vx === 2, `sideways speed ${vx} at row ${ey}`);
   // Its fan: three bullets leave together, so they stay at one height (same downward speed) with sideways speeds -1, 0, 1.
   let fan = false;
   for (let n = talon.n; n <= talon.n + 90 && !fan; n += 3) {
@@ -237,6 +238,15 @@ test('two kinds of enemy: the talon is fast, fires a fan of three and is worth t
   assert.ok(fan, 'three bullets at the same height with sideways speeds -1, 0, 1');
 });
 
+test('a game lost during a boss fight starts the next one from the beginning (no boss, no kills)', { skip }, () => {
+  // Owner's VCCA bug: died fighting the boss, back to the menu, new game: the same boss was there at once.
+  const q = play(withBoss()(frames(5)).replace('over=0 :', 'over=2 :').replace('kills=0 :', 'kills=7 :'), []);
+  assert.equal(q.word('over'), 0, 'the game-over pause ended');
+  assert.equal(q.word('boss'), 0, 'no boss');
+  assert.equal(q.word('kills'), 0, 'kills counted from zero');
+  assert.equal(q.word('stg'), 0, 'stage 1');
+});
+
 // ---- the boss ----
 const withBoss = (hp = 30) => src => src.replace('boss=0 : bhp=0 : bxp=0 : bdir=1 : bclk=0', `boss=1 : bhp=${hp} : bxp=108 : bdir=1 : bclk=40`);
 
@@ -246,10 +256,10 @@ test('the boss sweeps across the top, fires a fan of five and shows on screen', 
   const b = play(withBoss()(frames(60)), []);
   assert.ok(b.word('bxp') !== a.word('bxp'), 'it moves sideways');
   assert.equal(b.word('bhp'), 30, 'nobody has hurt it');
-  // The sprite is at y=14: the area is not bare terrain (palette entries other than the ground's 0, 1, 7, 8 are in it).
+  // The sprite is at y=14: the area is not bare terrain (palette entries other than the ground's 0, 7, 8, 9 are in it).
   const px = b.g.screen.pixels, W = b.g.screen.width, x0 = b.word('bxp');
   let colored = 0;
-  for (let y = 22; y < 46; y++) for (let x = x0 + 2; x < x0 + 36; x++) if (![0, 1, 7, 8].includes(px[y * W + x])) colored++;
+  for (let y = 22; y < 46; y++) for (let x = x0 + 2; x < x0 + 36; x++) if (![0, 7, 8, 9].includes(px[y * W + x])) colored++;
   assert.ok(colored > 150, `boss pixels on screen (${colored})`);
   // Its fan: five bullets at one height with sideways speeds -2..2.
   let fan = false;
@@ -301,10 +311,10 @@ test('stage 2: the titan is drawn, fires a fan of seven and takes fifty hits', {
   const b = play(withTitan()(frames(60)), []);
   assert.equal(b.word('lvl'), 1);
   assert.equal(b.word('bhp'), 50);
-  // Its 20x40 cell at y=16 holds colors the blue stone ground does not (entries other than 0, 1, 7, 8); without it, the area holds few.
+  // Its 20x40 cell at y=16 holds colors the blue stone ground does not (entries other than 0, 7, 8, 9); without it, the area holds few.
   const x0 = b.word('bxp');
   const colored = q => { const px = q.g.screen.pixels, W = q.g.screen.width; let n = 0;
-    for (let y = 16; y < 56; y++) for (let x = x0; x < x0 + 20; x++) if (![0, 1, 7, 8].includes(px[y * W + x])) n++; return n; };
+    for (let y = 16; y < 56; y++) for (let x = x0; x < x0 + 20; x++) if (![0, 7, 8, 9].includes(px[y * W + x])) n++; return n; };
   const bare = colored(play(frames(60).replace('n6=0 : lvl=0', 'n6=0 : lvl=1'), []));
   assert.ok(colored(b) > bare + 100, `titan pixels on screen (${colored(b)}, ${bare} without it)`);
   let fan = false;
@@ -443,7 +453,7 @@ test('power-ups: P gives a twin shot for a while, 1UP a life; one is drawn on sc
   const shown = play(frames(31).replace('  frame+=1\n', '  frame+=1\n  if frame=30 : pu=1 : pux=40 : puy=60 : puk=0\n'), []);
   const px = shown.g.screen.pixels, W = shown.g.screen.width;
   let lit = 0;
-  for (let y = 60; y < 76; y++) for (let x = 40; x < 56; x++) if (![0, 1, 7, 8].includes(px[y * W + x])) lit++;
+  for (let y = 60; y < 76; y++) for (let x = 40; x < 56; x++) if (![0, 7, 8, 9].includes(px[y * W + x])) lit++;
   assert.ok(lit > 30, `power-up pixels on screen (${lit})`);
 });
 
@@ -451,11 +461,11 @@ test('each stage has its own enemies, and each leans the way it flies: frame = (
   assert.match(original, /objdef 1,60,3,12 /);
   // The same scene at stage 1 and stage 2 draws different ships where the enemies are.
   const scene = (lvl, vx = 0) => play(frames(31).replace('n6=0 : lvl=0', `n6=0 : lvl=${lvl}`)
-    .replace('  frame+=1\n', `  frame+=1\n  if frame=30 : ne=2 : ex(0)=30 : ey(0)=60 : ety(0)=0 : ex(1)=100 : ey(1)=60 : ety(1)=1 : eclock(0)=99 : eclock(1)=99 : evx(0)=${vx} : evx(1)=${vx} : spawn=99\n`), []);
+    .replace('  frame+=1\n', `  frame+=1\n  if frame=30 : ne=2 : ex(0)=30 : ey(0)=20 : ety(0)=0 : ex(1)=100 : ey(1)=20 : ety(1)=1 : eclock(0)=99 : eclock(1)=99 : evx(0)=${vx} : evx(1)=${vx} : spawn=99\n`), []);
   const a = scene(0).g.screen.pixels, b = scene(1).g.screen.pixels, W = 160;
   for (const x0 of [30, 100]) {
     let diff = 0;
-    for (let y = 60; y < 90; y++) for (let x = x0; x < x0 + 14; x++) if (a[y * W + x] !== b[y * W + x]) diff++;
+    for (let y = 21; y < 51; y++) for (let x = x0; x < x0 + 14; x++) if (a[y * W + x] !== b[y * W + x]) diff++;
     assert.ok(diff > 40, `the ship at x=${x0} differs between stages (${diff} pixels)`);
   }
   // hsp_fr_1 is the frame the last enemy (the stage's diver, type 1) was drawn with: moving right is bank 0.
@@ -485,7 +495,8 @@ test('stations: on the map, shown at once; three hits destroy one for three poin
   for (let y = 56; y < 78; y++) for (let x = 66; x < 78; x++) if (px[y * W + x] === 2 || px[y * W + x] === 4) pad++;
   assert.ok(pad > 40, `the station shows (${pad} pad and gray pixels)`);
   const shot = play(station(10)(frames(80)), [SPACE]);
-  assert.equal(shot.word('ng'), 0, 'destroyed');
+  // Destroyed: no station left at map row 1 (new ones keep being made further up as the map grows).
+  assert.ok(!Array.from({ length: shot.word('ng') }, (_, i) => shot.word('gr', i)).includes(1), 'destroyed');
   assert.ok(shot.word('score') >= 3, `three points (score ${shot.word('score')})`);
   assert.equal(ring(shot, 1, 4), 0, 'the ground tile is back in the map');
   let left = 0;

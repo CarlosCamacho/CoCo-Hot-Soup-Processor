@@ -11,7 +11,7 @@ The shooter's HUD used eight digit objects and cost about 17K cycles a frame, cl
 - Each frame: `objclear` the see-through group, `objput` it again, then stamp the digits.
 
 In the shooter two see-through areas (the score, and the stage and lives) and stamped digits brought the HUD down from
-about 17K to about 8K cycles a frame. The score also skips leading zeros, since each digit drawn costs time.
+about 17K to about 8K cycles a frame. (The score skipped leading zeros for a while to save time; the owner wanted them back, at about 1.5K cycles a frame.)
 
 This program counts from 00000 to 00039 while the ground scrolls under the digits.
 

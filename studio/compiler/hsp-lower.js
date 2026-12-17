@@ -816,7 +816,8 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     // so thin wings and antennae survive). Add them: 7 = the first three, 15 = all four. The art is 48x56 ships; at full size one
     // costs ~28K cycles to move.
     // 16 = half width (each pair of pixels side by side becomes one: the left one, or the right one if the left is see-through),
-    // for the 160-wide screen, whose pixels are twice as wide as they are high. It is applied after the others.
+    // for the 160-wide screen, whose pixels are twice as wide as they are high. It is applied after half size and before
+    // the outline, so the outline is one (wide) pixel all round; narrowing after it dropped the outline on the right side.
     const flags = even?.value ?? 0;
     if (flags < 0 || flags > 31) throw new CompileError("'sprload' flags are 1 (even x only), 2 (half size), 4 (outline), 8 (thick half size) and 16 (half width); add them together.", node.token);
     let width = w.value, height = h.value, shown = pixels;
@@ -838,6 +839,15 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         }
       }
     }
+    if (flags & 16) {
+      const half = Math.ceil(width / 2);
+      const narrow = new Uint8Array(half * height).fill(transparent);
+      for (let r = 0; r < height; r++) for (let c = 0; c < half; c++) {
+        const left = shown[r * width + 2 * c], right = 2 * c + 1 < width ? shown[r * width + 2 * c + 1] : transparent;
+        narrow[r * half + c] = left !== transparent ? left : right;
+      }
+      shown = narrow; width = half;
+    }
     if (flags & 4) {
       // Pad by one pixel all round, then every see-through pixel that touches (even diagonally) a shown one becomes black.
       const outlined = new Uint8Array((width + 2) * (height + 2)).fill(transparent);
@@ -851,15 +861,6 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         }
       }
       shown = outlined; width += 2; height += 2;
-    }
-    if (flags & 16) {
-      const half = Math.ceil(width / 2);
-      const narrow = new Uint8Array(half * height).fill(transparent);
-      for (let r = 0; r < height; r++) for (let c = 0; c < half; c++) {
-        const left = shown[r * width + 2 * c], right = 2 * c + 1 < width ? shown[r * width + 2 * c + 1] : transparent;
-        narrow[r * half + c] = left !== transparent ? left : right;
-      }
-      shown = narrow; width = half;
     }
     try {
       added.defineSprite({ id: id.value, width, height, pixels: shown, transparent, evenOnly: Boolean(flags & 1), withPut: sprputIds.has(id.value) });

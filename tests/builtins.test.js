@@ -30,6 +30,8 @@ test('rnd stays in range, covers it, and randomize makes it repeatable', { skip 
   assert.equal(a, b);
   assert.notEqual(a, c);
   assert.equal(run('#int16\nrepeat 500\nv=rnd(32767)\nif v<0 : mes "negative"\nloop\nmes "ok"\n').text, 'ok\n');
+  // n < 256 takes the high byte times n (no division): every value 0 to n-1 comes up, nothing at n or above.
+  assert.equal(run('#int16\ndim c,255\nrepeat 6000\nc(rnd(255))+=1\nloop\nz=0\nrepeat 255\nif c(cnt)=0 : z+=1\nloop\nmes z\nhi=0\nrepeat 600\nv=rnd(3)\nif v>hi : hi=v\nloop\nmes hi\n').text, '0\n2\n');
 });
 
 test('vsync and wait take about one video field each in the model', { skip }, () => {

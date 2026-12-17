@@ -5,9 +5,10 @@
 # tile is squashed to 16x24 (the 160x200 screen's map tiles are 16 pixels wide; its pixels are about 1.6 times as wide
 # as they are high, so 16x24 looks close to square, like the 32x32 source) and reduced to three
 # palette entries by brightness share, mostly the darkest, so sprites stay easy to see:
-#   tiles 0-3  stage 1, stone:  S11 S14 S15 S17  -> entries 1 (black), 7 (dark blue), 8 (blue);  62% / 32% / 6%
+#   tiles 0-3  stage 1, stone:  S11 S14 S15 S17  -> entries 7 (dark blue), 8 (blue), 9 (light blue); 62% / 32% / 6%
 #              (blue stone: the ships are mostly navy and grays, entries 2-4, and vanished on gray stone)
-#   tiles 4-6  stage 2, lava:   L1 L3 L4         -> entries 1 (black), 10 (dark red), 11 (red);   65% / 30% / 5%
+#   tiles 4-6  stage 2, lava:   L1 L3 L4         -> entries 10 (dark red), 11 (red), 12 (orange);    65% / 30% / 5%
+#   No ground uses entry 1 (near black): it is the sprites' outline, which vanished on grounds that were mostly black.
 #   tiles 7-9  stage 3, alien:  A6 A8 A11        -> entries 2 (navy), 7 (blue), 14 (green);        62% / 28% / 10%
 # (Sn = tile n of the stone sheet counted left to right, top to bottom; L and A likewise.)
 from PIL import Image
@@ -15,8 +16,8 @@ from PIL import Image
 PALETTE = [(255,0,255),(17,14,27),(48,43,69),(91,84,120),(153,146,179),(222,221,235),(255,255,244),(25,42,145),
            (48,102,224),(92,198,255),(144,24,45),(239,65,48),(255,154,43),(255,226,104),(76,147,92),(177,60,180)]
 SHEETS = {'S': 'src/stone_metal_20tiles_32px.png', 'L': 'src/fire_lava_8tiles_32px.png', 'A': 'src/alien_world_15tiles_32px.png'}
-STAGES = [(['S11', 'S14', 'S15', 'S17'], [1, 7, 8], (0.62, 0.94)),
-          (['L1', 'L3', 'L4'], [1, 10, 11], (0.65, 0.95)),
+STAGES = [(['S11', 'S14', 'S15', 'S17'], [7, 8, 9], (0.62, 0.94)),
+          (['L1', 'L3', 'L4'], [10, 11, 12], (0.65, 0.95)),
           (['A6', 'A8', 'A11'], [2, 7, 14], (0.62, 0.90))]
 W, H = 16, 24
 

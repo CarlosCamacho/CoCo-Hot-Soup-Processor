@@ -137,7 +137,7 @@ ns=0 : ne=0 : nb=0             ; how many of each are alive
 plx(0)=72 : ply(0)=160
 lives=3 : hurt=0 : score=0 : over=0 : wave=0 : cooldown=0 : frame=0 : spawn=30 : usejoy=0
 soundon=1 : msel=0 : jlast=0 : boss=0 : bhp=0 : bxp=0 : bdir=1 : bclk=0 : kills=0 : n6=0 : lvl=0 : bg=0 : mixn=0 : god=0 : glast=0
-tv=0 : sc=0 : mr=8 : rowc=23 : l6=0 : pf=1 : cu1=99 : cu2=99 : gcol=99 : gt0=0 : cup=1 : pu=0 : pux=0 : puy=0 : puk=0 : twin=0   ; pu: a power-up is out; twin: frames of twin shot left   ; tv: 1 = colors for a TV. sc: the scroll; mr: the next map row to make
+tv=0 : sc=0 : mr=8 : rowc=23 : l6=0 : pf=1 : cu1=99 : cu2=99 : cu3=99 : gcol=99 : gt0=0 : cup=1 : pu=0 : pux=0 : puy=0 : puk=0 : twin=0   ; pu: a power-up is out; twin: frames of twin shot left   ; tv: 1 = colors for a TV. sc: the scroll; mr: the next map row to make
 
 ; --- text: a line is a run of letters kept two to a number (6 bits each) so it costs little memory.
 ;     Codes 0-15 are the frames of group 6 (G A M E O V R C H S P T I U N D), 63 is a space.
@@ -217,7 +217,7 @@ terrfill
     over-=1
     if over=0 {
       lvl=0 : lives=3 : ne=0 : nb=0 : ns=0 : nx=0 : hurt=0 : score=0 : dg(0)=0 : dg(1)=0 : dg(2)=0 : dg(3)=0 : dg(4)=0
-      lvl=0 : bg=0 : mixn=0 : pu=0 : twin=0 : stg=0 : stgd=1
+      lvl=0 : bg=0 : mixn=0 : pu=0 : twin=0 : stg=0 : stgd=1 : boss=0 : kills=0 : bhp=0 : spawn=30 : wave=0
       mode=1 : msel=0
     }
   } else {
@@ -235,7 +235,7 @@ terrfill
 
 ; --- the ground: map row mr is made one cell (column) at a time, cell 0 first; after cell 9, mr-=1 (rows go up the world:
 ;     each new one is just above the last). The main loop makes a cell a frame, so no frame pays for a whole row.
-;     A stage's ground is its main tile everywhere, with one or two of its detail tiles dropped in at random every 1 or 2 rows.
+;     A stage's ground is its main tile everywhere, with two or three of its detail tiles dropped in at random in every row.
 ;     After a boss, for 12 rows each tile is the main tile of this stage or the next, the next more and more often. ---
 *maprow                               ; a whole row at once (the first screen)
   repeat 10
@@ -248,17 +248,13 @@ terrfill
     tb=bg*3 : tn=3
     if bg>0 : tb+=1
     if bg=0 : tn=4
-    cu1=99 : cu2=99 : gcol=99
+    cu1=99 : cu2=99 : cu3=99 : gcol=99
     if mixn>0 {
       nb2=bg+1 : if nb2>=3 : nb2=0
       nt=nb2*3 : if nb2>0 : nt+=1
     } else {
-      cup-=1
-      if cup<=0 {
-        cu1=rnd(10)
-        if rnd(2) : cu2=rnd(10)
-        cup=1+rnd(2)
-      }
+      cu1=rnd(10) : cu2=rnd(10)        ; two or three detail tiles in every row
+      if rnd(2) : cu3=rnd(10)
       scd-=1
       if scd<=0 : if ng<4 {            ; a station every 3 to 5 rows: one of this stage's three, away from the edges
         scd=3+rnd(3)
@@ -272,6 +268,7 @@ terrfill
   if mixn>0 : if rnd(13)>=mixn : t=nt
   if cell=cu1 : t=tb+1+rnd(tn-1)
   if cell=cu2 : t=tb+1+rnd(tn-1)
+  if cell=cu3 : t=tb+1+rnd(tn-1)
   if cell=gcol : t=gt0
   terrmap mr,cell,t
   if cell=9 {
@@ -395,8 +392,8 @@ terrfill
 
 ; --- the player: arrows or joystick move, space or the joystick button fires ---
 *player
-  stick k,15
-  getkey fire,32
+  stick k,31                        ; arrows and space held (one keyboard scan for both)
+  fire=(k>>4)&1
   cocojoy j
   if j&16 : usejoy=1                ; the joystick is only used once its button has been pressed,
   if usejoy : k=k|(j&15) : fire=fire|((j>>4)&1)   ; so a missing joystick cannot move the ship
@@ -442,13 +439,22 @@ terrfill
   spawn-=1
   if boss=0 : if spawn<=0 : if ne<3 {
     ex(ne)=4+rnd(130) : ey(ne)=14 : evx(ne)=rnd(3)-1 : ehp(ne)=3 : eclock(ne)=20+rnd(40) : ety(ne)=0
-    wave+=1 : if wave>=3 : wave=0 : evx(ne)=2 : ehp(ne)=2 : eclock(ne)=30+rnd(30) : ety(ne)=1
+    wave+=1 : if wave>=3 : wave=0 : evx(ne)=0 : ehp(ne)=2 : eclock(ne)=30+rnd(30) : ety(ne)=1
     ehp(ne)+=lvl
     ne+=1 : spawn=30+rnd(20)-lvl*10
   }
   i=0
   repeat
     if i>=ne : break
+    if ety(i) {                         ; a diver dives straight, then swerves at the ship (banking) and dives on once lined up
+      if ey(i)>40 {
+        evx(i)=0
+        if plx(0)>ex(i)+4 : evx(i)=2
+        if plx(0)<ex(i)-4 : evx(i)=0-2
+      }
+    } else {
+      if (eclock(i)&15)=0 : evx(i)=rnd(3)-1   ; a drifter changes its sideways drift now and then (and leans into it)
+    }
     ey(i)+=1+ety(i) : ex(i)+=evx(i)
     if ex(i)<0 : evx(i)=0-evx(i) : ex(i)=0
     if ex(i)>146 : evx(i)=0-evx(i) : ex(i)=146
@@ -552,7 +558,7 @@ terrfill
           if soundon : sfx 1
           kills+=1
           if kills>=8+lvl*4 : if boss=0 : boss=1 : bhp=30+lvl*20 : bxp=70 : bclk=40
-          if pu=0 : if rnd(5)=0 {         ; one kill in five or so leaves a power-up (a life one time in four)
+          if pu=0 : if rnd(3)=0 {         ; one kill in three or so leaves a power-up (a life one time in four)
             pu=1 : pux=(ex(j)+3)&254 : puy=ey(j)+6 : puk=0
             if rnd(4)=0 : puk=1
           }
@@ -622,10 +628,8 @@ terrfill
 ; --- score (up to five digits, left); stage (S and a digit) and lives (one digit) on the right ---
 *hud
   objput 9,0,4,2 : objput 9,1,112,2                       ; the see-through areas (their erase next time is the HUD's)
-  z=0
-  repeat 5                          ; the score, without leading zeros (each digit drawn costs time)
-    if dg(cnt) : z=1
-    if z|(cnt=4) : objstamp 4,4+cnt*8,2,dg(cnt)
+  repeat 5                          ; the score, five digits with leading zeros
+    objstamp 4,4+cnt*8,2,dg(cnt)
   loop
   objstamp 6,112,2,9                ; S and the stage number, then the lives
   objstamp 4,120,2,stgd

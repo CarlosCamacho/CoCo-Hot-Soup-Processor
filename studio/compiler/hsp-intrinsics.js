@@ -41,6 +41,14 @@ export function addIntrinsics(module, INT) {
     ir.store(ir.binary(Op.XOR, I16, ir.load(I16, x), ir.binary(Op.LSHR, I16, ir.load(I16, x), k16(9))), x);
     ir.store(ir.binary(Op.XOR, I16, ir.load(I16, x), ir.binary(Op.SHL, I16, ir.load(I16, x), k16(8))), x);
     ir.store(ir.load(I16, x), state);
+    // n < 256 (nearly every call): the high byte times n, high byte of that: 0..n-1 with one 8x8 multiply instead of a
+    // software division (~600 cycles). Larger n: the remainder.
+    const small = fn.createBlock('small');
+    const big = fn.createBlock('big');
+    ir.condbr(ir.icmp('ult', n, k16(256)), small, big);
+    ir.setBlock(small);
+    ir.ret(ir.binary(Op.LSHR, I16, ir.binary(Op.MUL, I16, ir.binary(Op.LSHR, I16, ir.load(I16, x), k16(8)), n), k16(8)));
+    ir.setBlock(big);
     ir.ret(ir.binary(Op.UREM, I16, ir.load(I16, x), n));
   }
 
