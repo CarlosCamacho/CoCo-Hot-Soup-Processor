@@ -69,6 +69,10 @@ class Model {
   }
   clear(g, count) { for (let i = count - 1; i >= 0; i--) this.erase(g, i); }
   terrmap(row, col, tile) { this.map[mod(row, this.R) * 10 + col] = tile; }
+  // terrback: see-through tiles (from this.see) are their own pixels over ground tile g; color 0 is see-through.
+  setGround(g) {
+    for (let k = this.see; k < this.tiles.length; k++) this.tiles[k] = this.own[k].map((v, i) => v || this.tiles[g][i]);
+  }
   // terrcell: tile rows r0 to r1-1 of the cell, on the page being drawn now; on the shown page once it is the page being
   // drawn again (after the next redraw, from the map as it is then), or now when 8 are already waiting.
   drawCell(p, row, col, r0, r1) {
@@ -99,12 +103,15 @@ test('a scrolling tile map, objects and page flips match the reference', { skip 
     const rand = random(9090 + seed);
     const assets = new Map();
     const lines = ['#int16', `screen 0,${W},${H},${P},2`];
-    const tiles = [];
-    for (let k = 0, count = seed === 1 ? 22 : 2 + rand(5); k < count; k++) {     // seed 1: more than fit the bank, some in low memory
-      const pix = Uint8Array.from({ length: 16 * P }, () => rand(16));
+    const tiles = [], own = [];
+    // Seeds 2 and 3: the last two tiles are see-through (flag 8; about a third of their pixels are color 0).
+    const count = seed === 1 ? 22 : 2 + rand(5), see = seed === 2 || seed === 3 ? Math.max(1, count - 2) : count;
+    for (let k = 0; k < count; k++) {
+      const pix = Uint8Array.from({ length: 16 * P }, () => (k >= see && rand(3) === 0 ? 0 : rand(16)));
       assets.set(`t${k}.gif`, writeGif(16, P, pix, [[255, 0, 255]]));
-      tiles.push(pix);
-      lines.push(`terrain "t${k}.gif",0,0,16,${P},2`);
+      own.push(pix);
+      tiles.push(k >= see ? pix.map((v, i) => v || tiles[0][i]) : pix);
+      lines.push(`terrain "t${k}.gif",0,0,16,${P},${k >= see ? 10 : 2}`);
     }
     const sprites = {};
     for (let id = 1; id <= 3; id++) {
@@ -117,6 +124,7 @@ test('a scrolling tile map, objects and page flips match the reference', { skip 
     lines.push('objdef 0,1,3', 'objdef 1,2,4', 'objdef 2,3,2');
     const counts = [3, 4, 2];
     const model = new Model(P, tiles, sprites);
+    model.see = see; model.own = own;
     let top = 0, puts = 0, flips = 0, scrolls = 0, maps = 0;
     for (let step = 0; step < 160; step++) {
       const pick = rand(100);
@@ -128,6 +136,7 @@ test('a scrolling tile map, objects and page flips match the reference', { skip 
         const row = Math.floor(top / P) - 1 + rand(4), col = rand(10), tile = rand(tiles.length);
         lines.push(`terrmap ${n(row)},${col},${tile}`); model.terrmap(row, col, tile); maps++;
       } else if (pick < 36) { lines.push('terrfill'); model.fill(); }
+      else if (pick < 38 && see < count) { const g = rand(see); lines.push(`terrback ${g}`); model.setGround(g); }
       else if (pick < 44) {
         const row = Math.floor(top / P) - 2 + rand(Math.ceil(H / P) + 4), col = rand(10);
         if (rand(2)) { lines.push(`terrcell ${n(row)},${col}`); model.cell(row, col); }
@@ -178,6 +187,8 @@ test('160x200 map diagnostics', () => {
   rejects('screen 0,160,200,24,2\nterrain "a.gif",0,0,16,24,2\nterrmap 1,2\n', /terrmap/);
   rejects('screen 0,256,200,24,2\nterrain "b.gif",0,0,32,12,1\nterrcell 1,2\n', /tile-map screen/);
   rejects('screen 0,160,200,24,2\nterrain "a.gif",0,0,16,24,2\nterrcell 1,2,3\n', /first row,end row/);
+  rejects('screen 0,160,200,24,2\nterrain "a.gif",0,0,16,24,2\nterrback 0\n', /see-through terrain tiles/);
+  rejects('screen 0,160,200,24,2\nterrain "a.gif",0,0,16,24,10\nterrain "a.gif",0,0,16,24,2\n', /must come after all the others/);
   rejects('screen 0,256,200\nsprload 1,"a.gif",0,0,4,4\nobjdef 0,1,2\nobjstamp 0,1,1\n', /double-buffered screen/);
   rejects('screen 0,160,200,24,2\nterrain "a.gif",0,0,16,24,2\nobjstamp 0,1,1\n', /has not been defined/);
 });

@@ -55,5 +55,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 37 | `37-banking-frames` | a ship that leans the way it flies (object frames) |
 | 38 | `38-spread-the-work` | spread a big job over frames to keep 30 fps |
 | 39 | `39-animated-cells` | animated map cells: `terrcell` rows, tiles in low memory |
+| 40 | `40-see-through-tiles` | see-through tiles: `terrback` |
 
 The whole game built from these lessons is `games/shooter/`.

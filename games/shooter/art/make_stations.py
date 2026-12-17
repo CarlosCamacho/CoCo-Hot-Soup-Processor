@@ -2,10 +2,10 @@
 # and prints, for each station, the tile rows its frames differ in (the rows terrcell has to redraw for a new frame).
 # Run: python3 make_stations.py
 # Source: the owner's Shikoku-44 stationary sprite pack (src/stations/; 48x56 cells, columns N NE E SE S SW W NW,
-# four animation rows). The art is about 21-27 pixels square, so it is kept at its own size: every other column (the
-# 160-wide screen's pixels are about twice as wide as high) and every row, squashed only where it is taller than the
-# tile's 24 rows. One crop box per station keeps its frames lined up. Each frame sits on a light concrete pad set into
-# the ground (PAD below) so it reads on every stage's ground. The pack's palette has the same 16 colors in another
+# four animation rows). The art is about 21-27 pixels square, so it is kept at its own size: each pair of columns made
+# one (the brighter pixel, the darker at the art's edge; the 160-wide screen's pixels are about twice as wide as high) and every row, squashed only where it is taller than the
+# tile's 24 rows. One crop box per station keeps its frames lined up. Around the art is color 0, see-through: the
+# game loads these tiles with terrain flag 8 and 'terrback' draws them over the stage's own ground (no pad, no box). The pack's palette has the same 16 colors in another
 # order: remapped by RGB.
 #   frames  0-3   supply bunker: closed, opening, open, closing (row 0-3, facing S)
 #           4-7   fuel depot: the same four
@@ -27,18 +27,6 @@ KINDS = [
 W, H = 16, 24
 
 
-def PAD(x, y):
-    # A light concrete pad set into the ground: its top and left edges are the recess's shadow (entry 2), its lower and
-    # right lip catches the light (entry 5). (A dark pad with a black rim all round read as a shadow: the station seemed
-    # to float.) Light gray also keeps the mostly black and dark gray art clear.
-    if (x, y) in ((0, H - 1), (W - 1, 0)):
-        return 4
-    if x == 0 or y == 0:
-        return 2
-    if x == W - 1 or y == H - 1:
-        return 5
-    return 4
-
 tiles = []
 for label, name, frames in KINDS:
     sheet = Image.open(f'src/stations/{name}.gif')
@@ -54,11 +42,16 @@ for label, name, frames in KINDS:
     ox, oy = (W - len(cols)) // 2, (H - h) // 2
     first = len(tiles)
     for cell in cells:
-        t = [[PAD(x, y) for x in range(W)] for y in range(H)]
+        t = [[0] * W for y in range(H)]
         for i, sy in enumerate(rows):
             for j, sx in enumerate(cols):
-                if cell[sy][sx]:
-                    t[oy + i][ox + j] = cell[sy][sx]
+                # Two source pixels make one: inside the art the brighter, so thin light lines (a diagonal barrel) are
+                # not lost; at its outer edge the darker, so the black outline stays and the art reads on any ground.
+                at = lambda x: cell[sy][x] if 0 <= x < 48 else 0
+                pair = [v for v in (at(sx), at(sx + 1)) if v]
+                if pair:
+                    edge = not at(sx - 1) or not at(sx + 2)
+                    t[oy + i][ox + j] = (min if edge else max)(pair, key=lambda v: sum(GAME[v]))
         tiles.append(t)
     diff = [y for y in range(H) if any(tiles[a][y] != tiles[first][y] for a in range(first, len(tiles)))]
     print(f'{label}: frames {first}-{len(tiles) - 1}, rows that change {diff[0] if diff else 0}-{diff[-1] + 1 if diff else 0}')

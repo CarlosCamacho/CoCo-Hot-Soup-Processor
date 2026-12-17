@@ -1,0 +1,22 @@
+#int16
+; Tutorial 40: see-through tiles, so a building stands on whatever ground is under it.
+;
+; A map tile is a solid block. Flag 8 on a terrain tile makes its color 0 see-through: the tile is drawn over a ground
+; tile, tile 0 at first and then whichever 'terrback' names. Here the bunker starts on stone; at frame 20 the ground
+; becomes lava and terrback puts the bunker on lava too (terrback changes the tiles, so terrfill redraws the screen).
+screen 0,160,200,24,2
+terrain "../../games/shooter/art/terrain.gif",0,0,16,24,2        ; tile 0: stone
+terrain "../../games/shooter/art/terrain.gif",64,0,16,24,2       ; tile 1: lava
+terrain "../../games/shooter/art/stations.gif",0,0,16,24,10      ; tile 2: a bunker, see-through around it (2 + 8)
+terrmap 3,4,2                   ; the bunker in map row 3, column 4
+terrfill
+repeat 30
+  if cnt=20 {                   ; a new stage: lava everywhere, and the bunker on lava
+    repeat 16 : r=cnt : repeat 10 : terrmap r,cnt,1 : loop : loop
+    terrmap 3,4,2
+    terrback 1
+    terrfill
+  }
+  redraw
+loop
+end

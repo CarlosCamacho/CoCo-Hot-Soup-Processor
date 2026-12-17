@@ -945,7 +945,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   // hsp_m_w2.. and hsp_mflip swaps them after each redraw. hsp_mscroll(n) moves the page being drawn to world row n: moving up
   // (n < W, the world slides down the screen) draws only the new rows at the top; moving down or by 200 rows or more redraws
   // the page. Objects are erased by copying the tiles back (hsp_merase): no saved pixels.
-  function defineMap({ count, data }) {
+  function defineMap({ count, data, see = count }) {
     const cells = 10;
     let ringRows = 1;
     while (ringRows < Math.ceil(height / tileH) + 3) ringRows *= 2;
@@ -955,6 +955,12 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     const tileBytes = tileH * 16;
     const doubled = new Uint8Array(count * tileBytes);
     for (let k = 0; k < count; k++) for (let r = 0; r < tileH; r++) for (let b = 0; b < 16; b++) doubled[k * tileBytes + r * 16 + b] = data[(k * tileH + r) * 8 + (b & 7)];
+    // A see-through tile (terrain flag 8, numbers see and up) keeps its own pixels in its second copy (bytes 8-15 of a
+    // row; color 0 = see-through) and is drawn from its first copy, made from them over a ground tile: tile 0 at first,
+    // then whatever hsp_tback is given (terrback). The erase never treats it as equal to its neighbor, so its second
+    // copy is never drawn.
+    const over = (own, ground) => ((own & 0xf0) ? own & 0xf0 : ground & 0xf0) | ((own & 0x0f) ? own & 0x0f : ground & 0x0f);
+    for (let k = see; k < count; k++) for (let r = 0; r < tileH; r++) for (let b = 0; b < 8; b++) doubled[k * tileBytes + r * 16 + b] = over(doubled[k * tileBytes + r * 16 + 8 + b], doubled[r * 16 + b]);
     const fcb = bytes => {
       const out = [];
       for (let k = 0; k < bytes.length; k += 16) out.push(`        FCB     ${Array.from(bytes.slice(k, k + 16), v => '$' + v.toString(16).padStart(2, '0')).join(',')}`);
@@ -986,10 +992,22 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
         '        DEC     >hsp_m_rows', `        BNE     hsp_mc${n}_l`, `hsp_mc${n}_x`, '        RTS');
     }
     D.push('hsp_tiles', ...fcb(doubled.slice(0, inPage * tileBytes)));
-    const dataLabels = ['hsp_ttab', 'hsp_map', 'hsp_tiles', 'hsp_mc_tab'];
+    if (see < count) {
+      // hsp_tback: A = ground tile; redraw the first copy of every see-through tile from its own pixels over that tile's.
+      D.push('        EXPORT  hsp_tback', '        IMPORT  hsp_tb_g', '        IMPORT  hsp_tb_k', '        IMPORT  hsp_tb_r', '        IMPORT  hsp_tb_c',
+        'hsp_tback', '        ASLA', '        LDX     #hsp_ttab', '        LDY     A,X', '        STY     >hsp_tb_g', `        LDB     #${see}`,
+        'hsp_tb_t', '        STB     >hsp_tb_k', '        ASLB', '        LDX     #hsp_ttab', '        LDU     B,X', '        LDY     >hsp_tb_g', `        LDA     #${tileH}`, '        STA     >hsp_tb_r',
+        'hsp_tb_row', '        LDB     #8', '        STB     >hsp_tb_c',
+        'hsp_tb_b', '        LDA     8,U', '        BITA    #$F0', '        BNE     hsp_tb_h', '        LDB     ,Y', '        ANDB    #$F0', '        PSHS    B', '        ORA     ,S+',
+        'hsp_tb_h', '        BITA    #$0F', '        BNE     hsp_tb_l', '        LDB     ,Y', '        ANDB    #$0F', '        PSHS    B', '        ORA     ,S+',
+        'hsp_tb_l', '        STA     ,U+', '        LEAY    1,Y', '        DEC     >hsp_tb_c', '        BNE     hsp_tb_b',
+        '        LEAU    8,U', '        LEAY    8,Y', '        DEC     >hsp_tb_r', '        BNE     hsp_tb_row',
+        '        LDB     >hsp_tb_k', '        INCB', `        CMPB    #${count}`, '        BNE     hsp_tb_t', '        RTS');
+    }
+    const dataLabels = ['hsp_ttab', 'hsp_map', 'hsp_tiles', 'hsp_mc_tab', ...(see < count ? ['hsp_tback'] : [])];
     for (let n = 1; n <= 16; n++) dataLabels.push(`hsp_mc${n}`, `hsp_mc${n}_e`, `hsp_mc${n}_l`, `hsp_mc${n}_x`);
     objects.push({ name: 'hsp_tdata.asm', text: D.join('\n') + '\n', bank: terrainPage, dataLabels });
-    const L = ['        SECTION .text', '        EXPORT  hsp_terrain', '        EXPORT  hsp_mscroll', '        EXPORT  hsp_mflip', '        EXPORT  hsp_terrmap', '        EXPORT  hsp_terrcell', '        EXPORT  hsp_merase', '        EXPORT  hsp_m_rows',
+    const L = ['        SECTION .text', '        EXPORT  hsp_terrain', '        EXPORT  hsp_mscroll', '        EXPORT  hsp_mflip', '        EXPORT  hsp_terrmap', '        EXPORT  hsp_terrcell', '        EXPORT  hsp_merase', '        EXPORT  hsp_m_rows', ...(see < count ? ['        EXPORT  hsp_terrback', '        EXPORT  hsp_tb_g', '        EXPORT  hsp_tb_k', '        EXPORT  hsp_tb_r', '        EXPORT  hsp_tb_c', '        IMPORT  hsp_tback'] : []),
       '        IMPORT  hsp_gfx_bank', '        IMPORT  hsp_gfx_sv', '        IMPORT  hsp_gfx_page', '        IMPORT  hsp_gfx_scroll', '        IMPORT  hsp_ttab', '        IMPORT  hsp_map', '        IMPORT  hsp_mc_tab'];
     const o = (...lines) => L.push(...lines.map(line => (/^hsp_/.test(line) ? line : '        ' + line)));
     // Map the screen window at the block of offset D (0..63,999 in the two pages) and point X at it.
@@ -1051,6 +1069,13 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     mapT();
     o('LDA     7,S', `ANDA    #${R1}`, `LDB     #${cells}`, 'MUL', 'ADDB    9,S', 'ADCA    #0', 'ADDD    #hsp_map', 'TFR     D,X', 'LDA     11,S', 'STA     ,X', 'LDA     #$3F', 'STA     >$FFA7', 'PULS    Y,U,PC',
       'hsp_tm_bad', 'LDA     #$24', 'STA     >$FFB0', 'STA     >$FF9A', ...(exit === 'reset' ? ['hsp_tm_stop', 'BRA     hsp_tm_stop'] : []), 'PULS    Y,U,PC');
+    if (see < count) {
+      o('hsp_terrback', 'PSHS    U,Y', 'LDB     7,S', 'TST     6,S', 'BNE     hsp_tbk_out', `CMPB    #${count}`, 'BHS     hsp_tbk_out');
+      mapT();
+      o('TFR     B,A', 'JSR     hsp_tback');
+      unmapT();
+      o('hsp_tbk_out', 'PULS    Y,U,PC');
+    }
     // hsp_terrcell(row, col, r0, r1): draw tile rows r0..r1-1 of map cell (row, col) again, wherever they are in view,
     // after a terrmap that changes a row already on the screen (a destroyed building, a station's next frame). The page
     // being drawn gets it now; the shown page is queued and drawn by hsp_mflip right after the next redraw makes it the
@@ -1132,12 +1157,12 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
       'LDA     >hsp_e_t', 'LDB     #16', 'MUL', 'STD     >hsp_m_t8', 'ADDB    >hsp_e_o0', 'ADCA    #0', 'STD     >hsp_e_t16o',
       'LDA     >hsp_e_mode', 'BEQ     hsp_e_one', 'DECA', 'BEQ     hsp_e_two', 'LBRA    hsp_e_gen',
       'hsp_e_one', 'LDA     ,Y', 'hsp_e_go', 'ASLA', 'LDU     #hsp_ttab', 'LDU     A,U', 'LDD     >hsp_e_t16o', 'LEAU    D,U', 'LDB     >hsp_e_run', 'JSR     [hsp_e_j]', 'BRA     hsp_e_adv',
-      'hsp_e_two', 'LDA     ,Y', 'CMPA    1,Y', 'BEQ     hsp_e_go',
+      'hsp_e_two', 'LDA     ,Y', ...(see < count ? [`CMPA    #${see}`, 'BHS     hsp_e_ne'] : []), 'CMPA    1,Y', 'BEQ     hsp_e_go', ...(see < count ? ['hsp_e_ne'] : []),
       'ASLA', 'LDU     #hsp_ttab', 'LDU     A,U', 'LDD     >hsp_e_t16o', 'LEAU    D,U', 'LDB     >hsp_e_run', 'JSR     [hsp_e_j1]',
       'LDA     1,Y', 'ASLA', 'LDU     #hsp_ttab', 'LDU     A,U', 'LDD     >hsp_m_t8', 'LEAU    D,U', 'LDX     >hsp_e_x', 'LDB     >hsp_e_k1', 'ABX', 'LDB     >hsp_e_run', 'JSR     [hsp_e_j2]', 'BRA     hsp_e_adv',
       // the general loop: one stretch of equal tiles at a time
       'hsp_e_gen', 'LDX     >hsp_e_x', 'STX     >hsp_e_xs', 'LDA     >hsp_e_o0', 'STA     >hsp_e_o8', 'LDA     >hsp_e_fb', 'STA     >hsp_e_left',
-      'hsp_e_seg', 'LDA     ,Y+', 'LDB     #8', 'SUBB    >hsp_e_o8', 'CMPB    >hsp_e_left', 'BHS     hsp_e_n1', 'CMPA    ,Y', 'BNE     hsp_e_n2', 'LEAY    1,Y', 'ADDB    #8', 'CMPB    >hsp_e_left', 'BLS     hsp_e_n2',
+      'hsp_e_seg', 'LDA     ,Y+', 'LDB     #8', 'SUBB    >hsp_e_o8', 'CMPB    >hsp_e_left', 'BHS     hsp_e_n1', ...(see < count ? [`CMPA    #${see}`, 'BHS     hsp_e_n2'] : []), 'CMPA    ,Y', 'BNE     hsp_e_n2', 'LEAY    1,Y', 'ADDB    #8', 'CMPB    >hsp_e_left', 'BLS     hsp_e_n2',
       'hsp_e_n1', 'LDB     >hsp_e_left', 'hsp_e_n2', 'STB     >hsp_e_n', 'STY     >hsp_e_y',
       'ASLA', 'LDU     #hsp_ttab', 'LDU     A,U', 'LDD     >hsp_m_t8', 'LEAU    D,U', 'LDB     >hsp_e_o8', 'LEAU    B,U',
       'LDY     #hsp_mc_tab', 'LDB     >hsp_e_n', 'DECB', 'ASLB', 'LDY     B,Y', 'LDX     >hsp_e_xs', 'LDB     >hsp_e_run', 'JSR     ,Y',
@@ -1154,10 +1179,11 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     for (const [name, size] of [['hsp_m_w', 2], ['hsp_m_t', 1], ['hsp_m_m', 1], ['hsp_m_w2', 2], ['hsp_m_s2', 2], ['hsp_m_t2', 1], ['hsp_m_m2', 1], ['hsp_m_rb', 2], ['hsp_m_rt', 1], ['hsp_m_rm', 1],
       ['hsp_m_t8', 2], ['hsp_m_n', 1], ['hsp_m_cnt', 2], ['hsp_m_cnt2', 2], ['hsp_m_off', 2], ['hsp_m_tmp', 2], ['hsp_m_q', 2], ['hsp_m_rem', 2], ['hsp_m_dv', 2], ['hsp_m_neg', 1], ['hsp_m_rows', 1],
       ['hsp_e_fb', 1], ['hsp_e_h', 1], ['hsp_e_c0', 1], ['hsp_e_r', 2], ['hsp_e_wrap', 1], ['hsp_e_m', 1], ['hsp_e_t', 1], ['hsp_e_run', 1], ['hsp_e_x', 2], ['hsp_e_xs', 2], ['hsp_e_mp', 2], ['hsp_e_y', 2],
-      ['hsp_e_o0', 1], ['hsp_e_o8', 1], ['hsp_e_left', 1], ['hsp_e_n', 1], ['hsp_e_cell', 1], ['hsp_e_j', 2], ['hsp_e_j1', 2], ['hsp_e_j2', 2], ['hsp_e_k1', 1], ['hsp_c_x', 1], ['hsp_c_w0', 2], ['hsp_c_src', 2], ['hsp_c_pass', 1], ['hsp_c_i', 1], ['hsp_q_row', 2], ['hsp_q_col', 1], ['hsp_q_r0', 1], ['hsp_q_r1', 1], ['hsp_q_n', 1], ['hsp_q_buf', 5 * QN], ['hsp_c_n', 1], ['hsp_c_k', 1], ['hsp_c_so', 2], ['hsp_c_b', 2], ['hsp_c_br', 2], ['hsp_c_r', 1], ['hsp_e_mode', 1], ['hsp_e_t16o', 2]]) L.push(name, `        RMB     ${size}`);
+      ['hsp_e_o0', 1], ['hsp_e_o8', 1], ['hsp_e_left', 1], ['hsp_e_n', 1], ['hsp_e_cell', 1], ['hsp_e_j', 2], ['hsp_e_j1', 2], ['hsp_e_j2', 2], ['hsp_e_k1', 1], ['hsp_c_x', 1], ['hsp_c_w0', 2], ['hsp_c_src', 2], ['hsp_c_pass', 1], ['hsp_c_i', 1], ['hsp_q_row', 2], ['hsp_q_col', 1], ['hsp_q_r0', 1], ['hsp_q_r1', 1], ['hsp_q_n', 1], ['hsp_q_buf', 5 * QN], ['hsp_c_n', 1], ['hsp_c_k', 1], ['hsp_c_so', 2], ['hsp_c_b', 2], ['hsp_c_br', 2], ['hsp_c_r', 1], ['hsp_e_mode', 1], ['hsp_e_t16o', 2], ['hsp_tb_g', 2], ['hsp_tb_k', 1], ['hsp_tb_r', 1], ['hsp_tb_c', 1]]) L.push(name, `        RMB     ${size}`);
     objects.push({ name: 'hsp_terrain.asm', text: L.join('\n') + '\n' });
     refs.hsp_terrmap = module.addGlobal(new GlobalValue('hsp_terrmap', { isFunction: true }));
     refs.hsp_terrcell = module.addGlobal(new GlobalValue('hsp_terrcell', { isFunction: true }));
+    if (see < count) refs.hsp_terrback = module.addGlobal(new GlobalValue('hsp_terrback', { isFunction: true }));
     return refs.hsp_terrain;
   }
 

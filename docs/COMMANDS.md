@@ -41,7 +41,7 @@ Names are `NAME.EXT[:drive]`; ints are saved as HSP's little-endian image. A mis
 
 ## Graphics (CoCo 3 GIME, 16 colors)
 `screen`, `cls`, `color`, `palcolor`, `palrgb` **(extension)**, `palmode` **(extension)**: 0 RGB colors, 1 colors matched for a TV, `pset`, `boxf`, `line`, `circle`, `pos`, `redraw`, `scroll`
-`sprload` (flags 0-31; 16 = half width, applied before the outline (4) so the outline is one wide pixel all round), `sprput`, `tileload`, `tilerow`, `terrain`, `terrmap`, `terrcell` (row,col or row,col,first row,end row) and `terrfill` **(extensions)**
+`sprload` (flags 0-31; 16 = half width, applied before the outline (4) so the outline is one wide pixel all round), `sprput`, `tileload`, `tilerow`, `terrain`, `terrmap`, `terrcell` (row,col or row,col,first row,end row), `terrback` (see-through tiles, terrain flag 8) and `terrfill` **(extensions)**
 Screens: 320 or 256 wide by 200 or 225; double buffered `screen 0,256,200,P,2`; tile map `screen 0,160,200,H,2` (16-wide tiles H rows high, `terrmap row,col,tile`). Object groups take up to 32 frames.
 `objdef`, `objput`, `objerase`, `objsync`, `objclear`, `objdraw`, `objstamp` **(extension)**: draw a frame with no erase record (double-buffered screens)
 

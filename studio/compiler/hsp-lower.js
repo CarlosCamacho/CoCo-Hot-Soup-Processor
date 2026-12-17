@@ -950,7 +950,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       if (node.args.length < 5 || node.args.length > 6) throw new CompileError("'terrain' takes \"file.gif\", x, y, width, height and an optional flags number.", node.token);
       if (file.type !== 'str') throw new CompileError("'terrain' needs the GIF file name as a string in quotes.", file.token);
       for (const arg of [sx, sy, w, h, flags].filter(Boolean)) if (arg.type !== 'int') throw new CompileError("'terrain' needs constant numbers.", arg.token);
-      if (flags && (flags.value < 0 || flags.value > 3)) throw new CompileError("'terrain' flags: 1 mutes the picture, 2 uses it whole (not mirrored); add them for both.", flags.token);
+      if (flags && (flags.value < 0 || flags.value > (mapMode ? 11 : 3) || (flags.value & 4))) throw new CompileError(mapMode ? "'terrain' flags: 1 mutes the picture, 2 uses it whole (not mirrored), 8 makes color 0 see-through (it shows the ground 'terrback' sets); add them to combine." : "'terrain' flags: 1 mutes the picture, 2 uses it whole (not mirrored); add them for both.", flags.token);
       const whole = !!(flags && flags.value & 2);
       if (whole && h.value !== period) throw new CompileError(`A whole terrain tile (flag 2) must be the buffer height (${period} rows); this one is ${h.value}.`, node.token);
       if (!whole && h.value * 2 !== period) throw new CompileError(`Each terrain tile must be half the buffer height (${period / 2} rows) because it is mirrored; this one is ${h.value}.`, node.token);
@@ -960,7 +960,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       if (sx.value < 0 || sy.value < 0 || w.value < 1 || sx.value + w.value > gif.width || sy.value + h.value > gif.height) {
         throw new CompileError(`The rectangle is outside the ${gif.width}x${gif.height} image.`, node.token);
       }
-      tiles.push({ gif, sx: sx.value, sy: sy.value, w: w.value, h: h.value, muted: !!(flags && flags.value & 1), whole, node });
+      tiles.push({ gif, sx: sx.value, sy: sy.value, w: w.value, h: h.value, muted: !!(flags && flags.value & 1), whole, see: !!(flags && flags.value & 8), node });
     }
     const total = tiles.reduce((sum, tile) => sum + tile.w, 0);
     const mute = [0, 2, 2, 3, 3, 3, 3];
@@ -969,6 +969,11 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       const odd = tiles.find(tile => tile.w !== 16);
       if (odd) throw new CompileError(`On the 160-wide screen every terrain tile is 16 pixels wide (this one is ${odd.w}).`, odd.node.token);
       if (tiles.length > 64) throw new CompileError("The map can choose from at most 64 terrain tiles.", tiles[64].node.token);
+      // See-through tiles (flag 8) come after all the others: 'terrback' redraws them over a ground tile, and the erase
+      // treats them as never equal to a neighbor.
+      const see = tiles.findIndex(tile => tile.see);
+      const late = see >= 0 ? tiles.slice(see).find(tile => !tile.see) : null;
+      if (late) throw new CompileError("See-through terrain tiles (flag 8) must come after all the others.", late.node.token);
       const data = new Uint8Array(tiles.length * period * 8);
       tiles.forEach((tile, t) => {
         for (let m = 0; m < period; m++) for (let k = 0; k < 8; k++) {
@@ -976,7 +981,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
           data[(t * period + m) * 8 + k] = ((p(2 * k) & 15) << 4) | (p(2 * k + 1) & 15);
         }
       });
-      added.defineTerrain({ map: { count: tiles.length, data } });
+      added.defineTerrain({ map: { count: tiles.length, data, see: see >= 0 ? see : tiles.length } });
       return;
     }
     // Pixel c of row m (0 <= m < period) of a tile, unshifted: a half-height tile is mirrored, a whole one is used as is.
@@ -1151,6 +1156,15 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         if (graphicsAdded.geometry.width !== 160) bad("'terrcell' needs the tile-map screen: screen 0,160,200,24,2.", node);
         const rows = args.length === 4 ? [narrow(expression(args[2])), narrow(expression(args[3]))] : [k16(0), k16(255)];
         return call('hsp_terrcell', [narrow(expression(args[0])), narrow(expression(args[1])), ...rows]);
+      }
+      case 'terrback': {
+        // terrback tile (CoCo extension, 160x200 map screen): redraw every see-through tile (terrain flag 8) over ground
+        // tile `tile`, so stations and the like stand on the stage's own ground. It changes the tiles, not the screen: call
+        // it while none of them is in view (about 0.1 s for 25 tiles of 24 rows).
+        need(1, 1);
+        if (graphicsAdded.geometry.width !== 160) bad("'terrback' needs the tile-map screen: screen 0,160,200,24,2.", node);
+        if (!graphics.hsp_terrback) bad("'terrback' needs see-through terrain tiles (terrain flag 8).", node);
+        return call('hsp_terrback', [narrow(expression(args[0]))]);
       }
       case 'terrfill': {
         // terrfill: copy the terrain map into every row of both pages (about 0.3 s at 1.79 MHz).

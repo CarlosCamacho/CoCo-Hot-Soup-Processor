@@ -6,31 +6,31 @@
 ; copy, not a whole cell. This program has 26 tiles: the ones past the fifteenth go to low memory on their own.
 screen 0,160,200,24,2
 terrain "../../games/shooter/art/terrain.gif",0,0,16,24,2        ; tile 0: stone
-terrain "../../games/shooter/art/stations.gif",0,0,16,24,2        ; tiles 1-25: every station frame (radar: 18-25)
-terrain "../../games/shooter/art/stations.gif",16,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",32,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",48,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",64,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",80,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",96,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",112,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",128,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",144,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",160,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",176,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",192,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",208,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",224,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",240,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",256,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",272,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",288,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",304,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",320,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",336,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",352,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",368,0,16,24,2
-terrain "../../games/shooter/art/stations.gif",384,0,16,24,2
+terrain "../../games/shooter/art/stations.gif",0,0,16,24,10        ; tiles 1-25: every station frame (radar: 18-25)
+terrain "../../games/shooter/art/stations.gif",16,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",32,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",48,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",64,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",80,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",96,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",112,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",128,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",144,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",160,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",176,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",192,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",208,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",224,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",240,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",256,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",272,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",288,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",304,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",320,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",336,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",352,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",368,0,16,24,10
+terrain "../../games/shooter/art/stations.gif",384,0,16,24,10
 terrmap 3,4,18                  ; a radar dish in map row 3, column 4
 terrfill
 repeat 40

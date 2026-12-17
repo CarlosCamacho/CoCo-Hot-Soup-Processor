@@ -529,8 +529,10 @@ test('stations animate: the radar turns, the turret aims at the ship and flashes
   const gif = readGif(readFileSync(new URL('../games/shooter/art/stations.gif', import.meta.url)));
   const top = 24 + 60, W = radar.g.screen.width;
   let wrong = 0;
-  for (let y = 0; y < 24; y++) for (let x = 0; x < 16; x++)
-    if (radar.g.screen.pixels[(top + y) * W + 64 + x] !== gif.pixels[y * gif.width + (t - 10) * 16 + x]) wrong++;
+  for (let y = 0; y < 24; y++) for (let x = 0; x < 16; x++) {
+    const own = gif.pixels[y * gif.width + (t - 10) * 16 + x];     // 0 = see-through: the ground shows there
+    if (own && radar.g.screen.pixels[(top + y) * W + 64 + x] !== own) wrong++;
+  }
   assert.ok(wrong < 24, `the screen shows tile ${t} (${wrong} pixels differ; objects may cover a few)`);
   // The turret: the ship (x 72) is right below it, so it aims south (tile 19); just after firing it shows the flash (22).
   const aim = play(station(2)(frames(40)), []);
@@ -540,6 +542,25 @@ test('stations animate: the radar turns, the turret aims at the ship and flashes
   // The ship far left: aimed south-west.
   const left = play(station(2)(frames(40)).replace('plx(0)=72', 'plx(0)=8'), []);
   assert.equal(ring(left, 1, 4), 18, 'aimed south-west');
+});
+
+test('stations stand on the stage\'s own ground: no box, the ground tile shows around the art (terrback)', { skip }, () => {
+  const gif = readGif(readFileSync(new URL('../games/shooter/art/stations.gif', import.meta.url)));
+  const ground = readGif(readFileSync(new URL('../games/shooter/art/terrain.gif', import.meta.url)));
+  for (const [bg, main] of [[0, 0], [1, 4], [2, 7]]) {
+    // Stage bg's ground under the stations (as when a stage begins), then a bunker at map row 1, column 4.
+    const q = play(station(0)(frames(31)).replace('  frame+=1\n', `  frame+=1\n  if frame=29 : bg=${bg} : gosub *ground\n`), []);
+    const top = 24 + 31, W = q.g.screen.width;
+    let around = 0, wrongGround = 0, wrongArt = 0;
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 16; x++) {
+      const own = gif.pixels[y * gif.width + x], shown = q.g.screen.pixels[(top + y) * W + 64 + x];
+      if (own) { if (shown !== own) wrongArt++; continue; }
+      around++;
+      if (shown !== ground.pixels[y * ground.width + main * 16 + x]) wrongGround++;
+    }
+    assert.ok(around > 150, `most of the cell is see-through (${around} pixels)`);
+    assert.ok(wrongGround < 12 && wrongArt < 12, `stage ${bg + 1}: ground tile ${main} around the bunker (${wrongGround} ground and ${wrongArt} art pixels differ; objects may cover a few)`);
+  }
 });
 
 test('the stage shows in the HUD, S and a digit; each stage places its own three kinds of station', { skip }, () => {

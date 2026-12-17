@@ -153,7 +153,12 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
   }
   const highData = linked.layout.highData ?? null;
   if (linked.errors.length) throw new CompileError('Link failed: ' + linked.errors.join('; '));
-  const imageEnd = highData !== null ? Math.max(linked.layout.dpBase + 256, linked.layout.dataLoad + linked.layout.dataEnd - linked.layout.dataStart) : linked.layout.bssEnd;
+  // With the variables in low RAM, the image ends with the direct page; their first values load after it and may run into
+  // the stack's room, since hsp_boot copies them before anything but its own return address is pushed (at the very top).
+  const imageEnd = highData !== null ? linked.layout.dpBase + 256 : linked.layout.bssEnd;
+  if (!ignoreBudget && highData !== null && linked.layout.dataLoad + linked.layout.dataEnd - linked.layout.dataStart > imageLimit - 2) {
+    throw new CompileError(`The variables' first values need $${(linked.layout.dataLoad + linked.layout.dataEnd - linked.layout.dataStart).toString(16)} but must end below $${(imageLimit - 2).toString(16)}.`);
+  }
   if (highData !== null && linked.layout.highEnd > lowTop) {
     throw new CompileError(`Low RAM holds $${low.address.toString(16)}-$${(lowTop - 1).toString(16)}; the map tiles and variables need up to $${(linked.layout.highEnd - 1).toString(16)}.`);
   }
