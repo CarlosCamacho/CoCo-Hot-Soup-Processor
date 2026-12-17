@@ -88,6 +88,9 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
   const used = pages.map(() => 0);
   const textSize = object => object.sections.get(SectionKind.TEXT)?.bytes.length ?? 0;
   // Hand-written assembly (the stack-blasting screen fill) assembles with Core's assembler and links like the rest.
+  // Data for low RAM ($0600-$2FFF): staged in screen blocks $33.. by LOADM, copied into place by hsp_boot.
+  const low = assembly.find(unit => unit.low)?.low ?? null;
+  assembly = assembly.filter(unit => !unit.low);
   const units = assembly.map(unit => {
     const diags = new DiagnosticEngine({ errorLimit: 50 });
     const assembled = new Assembler(diags, target, { relocatable: true }).assemble(unit.text, unit.name);
@@ -123,7 +126,7 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     objects.push(object);
   }
   const spilled = [...new Set(objects.map(o => o.bank).filter(p => p in spillStagePages))].sort();
-  const boot = spilled.length ? bootObject(target, spilled) : null;
+  const boot = spilled.length || low ? bootObject(target, spilled, low) : null;
   if (boot) objects.push(boot);
   // hsp_spr_<id>_pg: the page each sprite's code is in ($3F, BASIC's own page there, when it is in the image).
   const pageTable = () => pageTableObject(target, spriteObjects.map(({ unit, object }) => [unit.name.replace(/\.asm$/, ''), object.bank ?? 0x3f]));
@@ -135,22 +138,33 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     if (!runtime.assembled.ok) throw new CompileError('Core runtime failed: ' + runtime.diags.format());
     objects.push(runtime.object);
   }
-  let linked = link(objects, { origin: imageOrigin, bankWindow: spriteBankWindow });
+  // When the program starts at hsp_boot (it takes the machine there), its variables (.data and .bss) live in low RAM
+  // ($0600 up, above any low-RAM data): the boot copies their first values there and clears the rest, so the image
+  // keeps only code (and those first values, dead once copied).
+  const lowFree = low ? low.address + low.bytes.length : 0x0600;
+  const linkOpts = withBoot => ({ origin: imageOrigin, bankWindow: spriteBankWindow, ...(withBoot ? { highData: (lowFree + 0xFF) & ~0xFF } : {}) });
+  let linked = link(objects, linkOpts(!!boot));
   // Each page holds 7,680 bytes. Sprites that still do not fit go back into the image.
   if (linked.errors.some(e => /^bank \$[0-9a-f]+ needs/.test(e))) {
     for (const object of objects) if (spriteBankPages.includes(object.bank) && !object.pinned) object.bank = null;
     if (boot) objects.splice(objects.indexOf(boot), 1);
     objects.splice(objects.indexOf(pageObject), 1, pageObject = pageTable());
-    linked = link(objects, { origin: imageOrigin, bankWindow: spriteBankWindow });
+    linked = link(objects, linkOpts(objects.includes(boot)));
   }
+  const highData = linked.layout.highData ?? null;
   if (linked.errors.length) throw new CompileError('Link failed: ' + linked.errors.join('; '));
-  if (!ignoreBudget && linked.layout.bssEnd > imageLimit - stackReserve) {
-    throw new CompileError(`Native image needs $${linked.layout.bssEnd.toString(16)} but the budget ends at $${(imageLimit - stackReserve).toString(16)} (the last ${stackReserve} bytes below $${imageLimit.toString(16)} are the stack).`);
+  const imageEnd = highData !== null ? Math.max(linked.layout.dpBase + 256, linked.layout.dataLoad + linked.layout.dataEnd - linked.layout.dataStart) : linked.layout.bssEnd;
+  if (highData !== null && linked.layout.highEnd > lowTop) {
+    throw new CompileError(`Low RAM holds $${low.address.toString(16)}-$${(lowTop - 1).toString(16)}; the map tiles and variables need up to $${(linked.layout.highEnd - 1).toString(16)}.`);
+  }
+  if (!ignoreBudget && imageEnd > imageLimit - stackReserve) {
+    throw new CompileError(`Native image needs $${imageEnd.toString(16)} but the budget ends at $${(imageLimit - stackReserve).toString(16)} (the last ${stackReserve} bytes below $${imageLimit.toString(16)} are the stack).`);
   }
   // The program starts at hsp_boot when pages were staged; it jumps on to the normal entry.
   linked.exec = linked.symbols.get('hsp_boot') ?? linked.entry;
   const staged = linked.banks.map(b => ({ ...b, page: spillStagePages[b.page] ?? b.page }));
-  const bin = linked.banks.length ? toDECBBanked(linked.bytes, linked.origin, linked.exec, staged, { loadWindow: bankLoadWindow }) : toDECB(linked.bytes, linked.origin, linked.entry);
+  if (low) for (let k = 0; k * 0x2000 < low.bytes.length; k++) staged.push({ page: lowStagePage + k, bytes: Array.from(low.bytes.slice(k * 0x2000, (k + 1) * 0x2000)) });
+  const bin = staged.length ? toDECBBanked(linked.bytes, linked.origin, linked.exec, staged, { loadWindow: bankLoadWindow }) : toDECB(linked.bytes, linked.origin, linked.entry);
   const dsk = toDSK(linked.bytes, linked.origin, linked.exec, { file: bin, name: diskName });
   linked.bin = bin;                      // the tests load this the way LOADM would, banked pages included
   return {
@@ -175,7 +189,10 @@ function pageTableObject(target, entries) {
   return assembled.object;
 }
 
-function bootObject(target, pages) {
+const lowStagePage = 0x33;
+const lowTop = imageOrigin;
+
+function bootObject(target, pages, low = null) {
   const h = v => '$' + v.toString(16).toUpperCase();
   const lines = ['        SECTION .text', '        EXPORT  hsp_boot', '        IMPORT  __start', 'hsp_boot',
     '        ORCC    #$50'];
@@ -184,6 +201,18 @@ function bootObject(target, pages) {
       '        LDX     #$8000', '        LDU     #$A000', `hsp_boot_${i}`, '        LDD     ,X++', '        STD     ,U++',
       '        CMPX    #$A000', `        BNE     hsp_boot_${i}`);
   });
+  // The program's own stack (below the image limit) first: BASIC's was in low RAM, which is about to be written.
+  // The caller's return address goes on the new stack, so a program that ends returns where it would have.
+  lines.push('        LDX     ,S', '        LDS     #$7F00', '        PSHS    X', '        IMPORT  __data_load', '        IMPORT  __data_start', '        IMPORT  __data_end', '        IMPORT  __high_bss_start', '        IMPORT  __high_bss_end');
+  if (low) {
+    // Low-RAM data: its staging blocks at $8000 (and $A000), copied to its address.
+    lines.push(`        LDD     #$${(lowStagePage << 8 | (lowStagePage + 1)).toString(16).toUpperCase()}`, '        STA     >$FFA4', '        STB     >$FFA5',
+      '        LDX     #$8000', `        LDU     #$${low.address.toString(16).toUpperCase()}`, 'hsp_boot_low', '        LDD     ,X++', '        STD     ,U++',
+      `        CMPX    #$${(0x8000 + low.bytes.length + (low.bytes.length & 1)).toString(16).toUpperCase()}`, '        BLO     hsp_boot_low');
+  }
+  // The variables (linked in low RAM): first values from the image, the rest cleared. Nothing is pushed until __start.
+  lines.push('        LDX     #__data_load', '        LDU     #__data_start', 'hsp_boot_dl', '        CMPU    #__data_end', '        BHS     hsp_boot_dz', '        LDA     ,X+', '        STA     ,U+', '        BRA     hsp_boot_dl',
+    'hsp_boot_dz', '        LDU     #__high_bss_start', 'hsp_boot_bz', '        CMPU    #__high_bss_end', '        BHS     hsp_boot_bd', '        CLR     ,U+', '        BRA     hsp_boot_bz', 'hsp_boot_bd');
   lines.push('        LDD     #$3C3D', '        STA     >$FFA4', '        STB     >$FFA5', '        CLR     >$0071',
     '        JMP     __start');
   const diags = new DiagnosticEngine({ errorLimit: 50 });

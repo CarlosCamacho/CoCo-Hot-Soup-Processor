@@ -41,14 +41,37 @@ terrain "art/terrain.gif",96,0,16,24,2
 terrain "art/terrain.gif",112,0,16,24,2
 terrain "art/terrain.gif",128,0,16,24,2
 terrain "art/terrain.gif",144,0,16,24,2
-; Tiles 10-14: ground stations on concrete pads (art/stations.gif, made by art/make_stations.py from the owner's
-; Shikoku-44 pack): 10 supply bunker, 11 fuel depot, 12 laser turret, 13 missile pod, 14 radar dish. The turret and the
-; pod fire at the ship. Each stage uses three of them (the table st below). Shooting one three times destroys it.
+; Tiles 10-34: five ground stations on concrete pads, in animation frames (art/stations.gif, made by
+; art/make_stations.py from the owner's Shikoku-44 pack, at the art's own size). 10-13 supply bunker (doors closed,
+; opening, open, closing), 14-17 fuel depot (the same), 18-23 laser turret (aimed SW, S, SE, then the same firing),
+; 24-26 missile pod (idle, arming, launch), 27-34 radar dish (turning). The turret and the pod fire at the ship. Each
+; stage uses three of them (the table st below). Shooting one three times destroys it. Tiles past the fifteenth are
+; kept in low memory (tutorial 39).
 terrain "art/stations.gif",0,0,16,24,2
 terrain "art/stations.gif",16,0,16,24,2
 terrain "art/stations.gif",32,0,16,24,2
 terrain "art/stations.gif",48,0,16,24,2
 terrain "art/stations.gif",64,0,16,24,2
+terrain "art/stations.gif",80,0,16,24,2
+terrain "art/stations.gif",96,0,16,24,2
+terrain "art/stations.gif",112,0,16,24,2
+terrain "art/stations.gif",128,0,16,24,2
+terrain "art/stations.gif",144,0,16,24,2
+terrain "art/stations.gif",160,0,16,24,2
+terrain "art/stations.gif",176,0,16,24,2
+terrain "art/stations.gif",192,0,16,24,2
+terrain "art/stations.gif",208,0,16,24,2
+terrain "art/stations.gif",224,0,16,24,2
+terrain "art/stations.gif",240,0,16,24,2
+terrain "art/stations.gif",256,0,16,24,2
+terrain "art/stations.gif",272,0,16,24,2
+terrain "art/stations.gif",288,0,16,24,2
+terrain "art/stations.gif",304,0,16,24,2
+terrain "art/stations.gif",320,0,16,24,2
+terrain "art/stations.gif",336,0,16,24,2
+terrain "art/stations.gif",352,0,16,24,2
+terrain "art/stations.gif",368,0,16,24,2
+terrain "art/stations.gif",384,0,16,24,2
 ; The player and the enemies each have three frames: banking left, straight, banking right (the pack's frame order).
 sprload 37,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",0,0,48,56,31        ; the player: banking left
 sprload 38,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56,31       ;   straight
@@ -129,9 +152,13 @@ dim16 xx,2 : dim16 xy,2 : dim16 xt,2 : nx=0   ; explosions: place and age
 dim16 dg,5                    ; the score, one decimal digit per element
 dim16 bob,32                  ; the title's bob: how far down each letter is, by its place in a 32-frame cycle (no division per letter)
 repeat 32 : bob(cnt)=abs(cnt-16)/5 : loop
-dim16 gr,4 : dim16 gc,4 : dim16 gtl,4 : dim16 ghp,4 : dim16 gclk,4 : ng=0 : scd=3 : stg=0 : stgd=1   ; stgd: the stage digit shown (stg+1, 0-9); stations: map row, column, tile, hits left, fire clock
-dim16 st,9                    ; the stations of each stage: stage 1 a base, stage 2 a missile line, stage 3 a listening post
-st(0)=10 : st(1)=11 : st(2)=12 : st(3)=13 : st(4)=11 : st(5)=14 : st(6)=14 : st(7)=12 : st(8)=13
+dim16 gr,4 : dim16 gc,4 : dim16 gtl,4 : dim16 ghp,4 : dim16 gclk,4 : dim16 gf,4 : dim16 gfi,4 : ng=0 : ga=0 : scd=3 : stg=0 : stgd=1   ; stgd: the stage digit shown (stg+1, 0-9); stations: map row, column, kind, hits left, fire clock, tile shown, clock when it fired
+dim16 st,9                    ; the station kinds of each stage: stage 1 a base, stage 2 a missile line, stage 3 a listening post
+st(0)=0 : st(1)=1 : st(2)=2 : st(3)=3 : st(4)=1 : st(5)=4 : st(6)=4 : st(7)=2 : st(8)=3
+dim16 kb,5 : dim16 kr0,5 : dim16 kr1,5   ; per kind (0 bunker, 1 depot, 2 turret, 3 pod, 4 radar): first tile, and the tile rows its frames differ in
+kb(0)=10 : kb(1)=14 : kb(2)=18 : kb(3)=24 : kb(4)=27
+kr0(0)=12 : kr0(1)=11 : kr0(2)=4 : kr0(3)=10 : kr0(4)=3
+kr1(0)=18 : kr1(1)=22 : kr1(2)=24 : kr1(3)=24 : kr1(4)=21
 dim16 plx,1 : dim16 ply,1      ; the player (an array of one, for objdraw)
 ns=0 : ne=0 : nb=0             ; how many of each are alive
 plx(0)=72 : ply(0)=160
@@ -258,8 +285,8 @@ terrfill
       scd-=1
       if scd<=0 : if ng<4 {            ; a station every 3 to 5 rows: one of this stage's three, away from the edges
         scd=3+rnd(3)
-        gcol=1+rnd(8) : gt0=st(bg*3+rnd(3))
-        gc(ng)=gcol : gtl(ng)=gt0 : gr(ng)=mr : ghp(ng)=3 : gclk(ng)=30+rnd(40)
+        gcol=1+rnd(8) : k=st(bg*3+rnd(3)) : gt0=kb(k)
+        gc(ng)=gcol : gtl(ng)=k : gr(ng)=mr : ghp(ng)=3 : gclk(ng)=30+rnd(40) : gf(ng)=gt0 : gfi(ng)=999
         ng+=1
       }
     }
@@ -675,22 +702,22 @@ terrfill
   }
   return
 
-; --- ground stations: they scroll with the map. Shots wear them down; the turret (12) and the missile pod (13) fire. ---
+; --- ground stations: they scroll with the map. Shots wear them down; the turret and the missile pod fire. ---
 *stations
   i=0
   repeat
     if i>=ng : break
     gy=gr(i)*24-sc                      ; the screen row of the station's top
     if gy>200 {                         ; scrolled off the bottom: forget it
-      ng-=1 : gr(i)=gr(ng) : gc(i)=gc(ng) : gtl(i)=gtl(ng) : ghp(i)=ghp(ng) : gclk(i)=gclk(ng)
+      ng-=1 : gosub *delstation
       continue
     }
     gx=gc(i)*16
-    if gtl(i)>=12 : if gtl(i)<=13 : if gy>0 : if gy<140 {
+    if gtl(i)>=2 : if gtl(i)<=3 : if gy>0 : if gy<140 {
       gclk(i)-=1
       if gclk(i)<=0 : if nb<12 {
-        gclk(i)=60+rnd(40)
-        if gtl(i)=12 {                   ; turret: one shot aimed at the ship
+        gclk(i)=60+rnd(40) : gfi(i)=gclk(i)-12
+        if gtl(i)=2 {                   ; turret: one shot aimed at the ship
           bx(nb)=gx+6 : by(nb)=gy+12 : bvx(nb)=limit((plx(0)-gx)/32,0-2,2) : bvy(nb)=3 : nb+=1
         } else {                        ; missile pod: two, straight down
           bx(nb)=gx+2 : by(nb)=gy+12 : bvx(nb)=0 : bvy(nb)=4 : nb+=1
@@ -718,11 +745,39 @@ terrfill
         gosub *addscore
       loop
       if soundon : sfx 1
-      ng-=1 : gr(i)=gr(ng) : gc(i)=gc(ng) : gtl(i)=gtl(ng) : ghp(i)=ghp(ng) : gclk(i)=gclk(ng)
+      ng-=1 : gosub *delstation
       continue
     }
     i+=1
   loop
+  ; Animation: one station a frame takes the frame its kind shows now; a new frame is drawn on the screen at once, only
+  ; the tile rows that differ (terrcell's last two numbers).
+  if ng>0 {
+    ga+=1 : if ga>=ng : ga=0
+    i=ga : k=gtl(i) : t=0
+    if k<2 : t=((frame>>6)+i)&3                       ; bunker, depot: the doors open and close
+    if k=2 {                                          ; turret: aims at the ship, and shows its flash just after firing
+      t=1 : d=plx(0)-gc(i)*16
+      if d<0-14 : t=0
+      if d>18 : t=2
+      if gclk(i)>gfi(i) : t+=3
+    }
+    if k=3 {                                          ; pod: arms just before it fires, then launches
+      if gclk(i)<12 : t=1
+      if gclk(i)>gfi(i) : t=2
+    }
+    if k=4 : t=((frame>>4)+i)&7                       ; radar: turns
+    t+=kb(k)
+    if t!=gf(i) {
+      gf(i)=t
+      terrmap gr(i),gc(i),t
+      terrcell gr(i),gc(i),kr0(k),kr1(k)
+    }
+  }
+  return
+
+*delstation                     ; station ng takes the place of station i
+  gr(i)=gr(ng) : gc(i)=gc(ng) : gtl(i)=gtl(ng) : ghp(i)=ghp(ng) : gclk(i)=gclk(ng) : gf(i)=gf(ng) : gfi(i)=gfi(ng)
   return
 
 ; --- GAME OVER, in the middle of the screen: G A M E (gap) O V E R ---

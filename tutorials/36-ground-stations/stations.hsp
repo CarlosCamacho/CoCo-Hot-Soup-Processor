@@ -7,7 +7,7 @@
 screen 0,160,200,24,2
 terrain "../../games/shooter/art/terrain.gif",0,0,16,24,2        ; tile 0: stone
 terrain "../../games/shooter/art/stations.gif",0,0,16,24,2       ; tile 1: a supply bunker on its pad
-terrain "../../games/shooter/art/stations.gif",32,0,16,24,2      ; tile 2: a laser turret
+terrain "../../games/shooter/art/stations.gif",144,0,16,24,2     ; tile 2: a laser turret
 terrmap 2,3,1                   ; a bunker in map row 2, column 3
 terrmap 4,6,2                   ; a turret in map row 4, column 6
 terrfill

@@ -964,7 +964,14 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     // mapped, so they live there and cost the image nothing). hsp_mcN: copy B rows of N bytes from U (16 bytes a row) to X
     // (80 bytes a row), two rows a pass.
     const D = ['        SECTION .text', '        EXPORT  hsp_ttab', '        EXPORT  hsp_map', '        EXPORT  hsp_mc_tab', '        IMPORT  hsp_m_rows', 'hsp_ttab'];
-    for (let k = 0; k < count; k++) D.push(`        FDB     hsp_tiles+${k * tileBytes}`);
+    // The terrain page holds the first tiles: 5,760 bytes of them (15 of 24 rows), less what a bigger map ring takes. More
+    // go to low RAM from $0600, which BASIC used during LOADM but the game does not: they are staged in a screen block
+    // and hsp_boot copies them there (hsp-native.js), with the program's variables above them, below $3000.
+    const inPage = Math.min(count, Math.floor((5760 - Math.max(0, ringRows * cells - 160) - 2 * Math.max(0, count - 15)) / tileBytes)), lowBase = 0x0600;
+    const lowRoom = 0x3000 - lowBase - 0x400;   // keep 1K for the variables at least
+    if ((count - inPage) * tileBytes > lowRoom) throw new Error(`The tile map holds at most ${inPage + Math.floor(lowRoom / tileBytes)} tiles of ${tileH} rows (this program has ${count}).`);
+    for (let k = 0; k < count; k++) D.push(k < inPage ? `        FDB     hsp_tiles+${k * tileBytes}` : `        FDB     $${(lowBase + (k - inPage) * tileBytes).toString(16).toUpperCase()}`);
+    if (count > inPage) objects.push({ name: 'hsp_tlow', low: { address: lowBase, bytes: doubled.slice(inPage * tileBytes) } });
     D.push('hsp_map', `        RMB     ${ringRows * cells}`, 'hsp_mc_tab');
     for (let n = 1; n <= 16; n++) D.push(`        FDB     hsp_mc${n}`);
     const copyRow = (n, su, sx) => {
@@ -978,7 +985,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
         `hsp_mc${n}_e`, `hsp_mc${n}_l`, ...copyRow(n, 0, 0), ...copyRow(n, 16, 80), '        LEAU    32,U', '        LEAX    160,X',
         '        DEC     >hsp_m_rows', `        BNE     hsp_mc${n}_l`, `hsp_mc${n}_x`, '        RTS');
     }
-    D.push('hsp_tiles', ...fcb(doubled));
+    D.push('hsp_tiles', ...fcb(doubled.slice(0, inPage * tileBytes)));
     const dataLabels = ['hsp_ttab', 'hsp_map', 'hsp_tiles', 'hsp_mc_tab'];
     for (let n = 1; n <= 16; n++) dataLabels.push(`hsp_mc${n}`, `hsp_mc${n}_e`, `hsp_mc${n}_l`, `hsp_mc${n}_x`);
     objects.push({ name: 'hsp_tdata.asm', text: D.join('\n') + '\n', bank: terrainPage, dataLabels });
@@ -1010,7 +1017,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     }
     o('RTS');
     // hsp_mflip: after redraw has switched pages, take up the new page's place and set the buffer row of its top.
-    o('hsp_mflip', 'PSHS    U,Y,X,D', 'BSR     hsp_mxch', 'BSR     hsp_mtop', 'PULS    D,X,Y,U,PC');
+    o('hsp_mflip', 'PSHS    U,Y,X,D', 'BSR     hsp_mxch', 'BSR     hsp_mtop', 'JSR     hsp_mqrun', 'PULS    D,X,Y,U,PC');
     o('hsp_mtop', 'LDD     >hsp_gfx_sv'); pageRow('hsp_mt_p'); o('STD     >hsp_gfx_scroll', 'RTS');
     // hsp_mdiv: D (signed) / hsp_m_dv (16-bit, positive) -> hsp_m_q = floor quotient, hsp_m_rem = remainder (0 to dv-1).
     o('hsp_mdiv', 'CLR     >hsp_m_neg', 'TSTA', 'BPL     hsp_md_pos', 'COMA', 'COMB', 'ADDD    #1', 'INC     >hsp_m_neg', 'hsp_md_pos', 'STD     >hsp_m_q', 'LDD     #0', 'STD     >hsp_m_rem', 'LDX     #16',
@@ -1044,24 +1051,47 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     mapT();
     o('LDA     7,S', `ANDA    #${R1}`, `LDB     #${cells}`, 'MUL', 'ADDB    9,S', 'ADCA    #0', 'ADDD    #hsp_map', 'TFR     D,X', 'LDA     11,S', 'STA     ,X', 'LDA     #$3F', 'STA     >$FFA7', 'PULS    Y,U,PC',
       'hsp_tm_bad', 'LDA     #$24', 'STA     >$FFB0', 'STA     >$FF9A', ...(exit === 'reset' ? ['hsp_tm_stop', 'BRA     hsp_tm_stop'] : []), 'PULS    Y,U,PC');
-    // hsp_terrcell(row, col): draw map cell (row, col) again on both pages wherever it is in view (after a terrmap that
-    // changes a row already on the screen). 8 bytes x tileH rows into both copies of each page; rows out of view are skipped.
-    o('hsp_terrcell', 'PSHS    U,Y', 'LDD     8,S', `CMPD    #${cells}`, 'LBHS    hsp_tc_out',
-      'LDB     9,S', 'ASLB', 'ASLB', 'ASLB', 'STB     >hsp_c_x',
-      'LDA     7,S', `LDB     #${tileH}`, 'MUL', 'STD     >hsp_c_w0', 'LDA     6,S', `LDB     #${tileH}`, 'MUL', 'TFR     B,A', 'CLRB', 'ADDD    >hsp_c_w0', 'STD     >hsp_c_w0');
+    // hsp_terrcell(row, col, r0, r1): draw tile rows r0..r1-1 of map cell (row, col) again, wherever they are in view,
+    // after a terrmap that changes a row already on the screen (a destroyed building, a station's next frame). The page
+    // being drawn gets it now; the shown page is queued and drawn by hsp_mflip right after the next redraw makes it the
+    // page being drawn (a full queue draws it at once). Rows r0..r1-1 only: an animation frame often changes few rows.
+    const QN = 8;
+    o('hsp_terrcell', 'PSHS    U,Y', 'LDD     8,S', `CMPD    #${cells}`, 'LBHS    hsp_tc_out', 'LDD     6,S', 'STD     >hsp_q_row', 'LDB     9,S', 'STB     >hsp_q_col',
+      'LDD     12,S', `CMPD    #${tileH}`, 'BLS     hsp_tc_r1', `LDB     #${tileH}`, 'hsp_tc_r1', 'STB     >hsp_q_r1', 'LDD     10,S', 'CMPB    >hsp_q_r1', 'LBHS    hsp_tc_out', 'STB     >hsp_q_r0',
+      'JSR     hsp_cdraw',
+      'LDB     >hsp_q_n', `CMPB    #${QN}`, 'BHS     hsp_tc_full', 'LDA     #5', 'MUL', 'ADDD    #hsp_q_buf', 'TFR     D,X',
+      'LDD     >hsp_q_row', 'STD     ,X', 'LDA     >hsp_q_col', 'STA     2,X', 'LDD     >hsp_q_r0', 'STD     3,X', 'INC     >hsp_q_n', 'PULS    Y,U,PC',
+      'hsp_tc_full', 'JSR     hsp_mxch', 'LDA     >hsp_gfx_page', 'EORA    #1', 'STA     >hsp_gfx_page', 'JSR     hsp_cdraw',
+      'JSR     hsp_mxch', 'LDA     >hsp_gfx_page', 'EORA    #1', 'STA     >hsp_gfx_page',
+      'hsp_tc_out', 'PULS    Y,U,PC');
+    // hsp_mqrun: draw the queued cells on the page being drawn (called by hsp_mflip), then empty the queue.
+    o('hsp_mqrun', 'LDX     #hsp_q_buf', 'hsp_mq_lp', 'TST     >hsp_q_n', 'BEQ     hsp_mq_out', 'LDD     ,X', 'STD     >hsp_q_row', 'LDA     2,X', 'STA     >hsp_q_col', 'LDD     3,X', 'STD     >hsp_q_r0',
+      'PSHS    X', 'JSR     hsp_cdraw', 'PULS    X', 'LEAX    5,X', 'DEC     >hsp_q_n', 'BRA     hsp_mq_lp', 'hsp_mq_out', 'RTS');
+    // hsp_cdraw: tile rows hsp_q_r0..r1-1 of cell (hsp_q_row, hsp_q_col) onto the page being drawn, both copies of each row.
+    // World row w = row*tileH + r; it shows if d = w - W is 0..199, at buffer row (sv + d) mod 200. The rows in view are
+    // one or two runs (split where the buffer row wraps from 199 to 0); each run is copied by hsp_crun.
+    o('hsp_cdraw', 'LDA     >hsp_q_row+1', `LDB     #${tileH}`, 'MUL', 'STD     >hsp_c_w0', 'LDA     >hsp_q_row', `LDB     #${tileH}`, 'MUL', 'TFR     B,A', 'CLRB', 'ADDD    >hsp_c_w0',
+      'ADDB    >hsp_q_r0', 'ADCA    #0', 'SUBD    >hsp_m_w', 'STD     >hsp_c_w0',
+      'LDB     >hsp_q_r1', 'SUBB    >hsp_q_r0', 'STB     >hsp_c_n', 'LDA     >hsp_q_r0', 'LDB     #16', 'MUL', 'STD     >hsp_c_so',
+      'LDD     >hsp_c_w0', 'BPL     hsp_cd_pos', 'COMA', 'COMB', 'ADDD    #1', 'TSTA', 'LBNE    hsp_cd_out', 'CMPB    >hsp_c_n', 'LBHS    hsp_cd_out', 'STB     >hsp_c_k',
+      'LDA     >hsp_c_n', 'SUBA    >hsp_c_k', 'STA     >hsp_c_n', 'LDA     >hsp_c_k', 'LDB     #16', 'MUL', 'ADDD    >hsp_c_so', 'STD     >hsp_c_so', 'LDD     #0', 'STD     >hsp_c_w0',
+      'hsp_cd_pos', 'LDD     >hsp_c_w0', 'CMPD    #200', 'LBGE    hsp_cd_out', 'LDB     >hsp_c_n', 'CLRA', 'ADDD    >hsp_c_w0', 'CMPD    #200', 'BLS     hsp_cd_in', 'LDD     #200', 'SUBD    >hsp_c_w0', 'STB     >hsp_c_n',
+      'hsp_cd_in', 'LDD     >hsp_c_w0', 'ADDD    >hsp_gfx_sv', 'CMPD    #200', 'BLO     hsp_cd_b', 'SUBD    #200', 'hsp_cd_b', 'STD     >hsp_c_b');
     mapT();
-    o('LDA     7,S', `ANDA    #${R1}`, `LDB     #${cells}`, 'MUL', 'ADDB    9,S', 'ADCA    #0', 'ADDD    #hsp_map', 'TFR     D,X', 'LDB     ,X', 'ASLB', 'LDX     #hsp_ttab', 'LDD     B,X', 'STD     >hsp_c_src',
-      'LDA     #2', 'STA     >hsp_c_pass',
-      'hsp_tc_page', 'CLR     >hsp_c_i',
-      'hsp_tc_row', 'LDB     >hsp_c_i', 'CLRA', 'ADDD    >hsp_c_w0', 'SUBD    >hsp_m_w', 'BLT     hsp_tc_next', 'CMPD    #200', 'BGE     hsp_tc_next',
-      'ADDD    >hsp_gfx_sv', 'CMPD    #200', 'BLO     hsp_tc_b', 'SUBD    #200', 'hsp_tc_b');
-    pageRow('hsp_tc_p'); times80(); o('ADDB    >hsp_c_x', 'ADCA    #0'); windowAt();
-    o('LDA     >hsp_c_i', 'LDB     #16', 'MUL', 'ADDD    >hsp_c_src', 'TFR     D,U');
-    for (let k = 0; k < 8; k += 2) o(`LDD     ${k},U`, `STD     ${k},X`, `STD     ${16000 + k},X`);
-    o('hsp_tc_next', 'INC     >hsp_c_i', 'LDA     >hsp_c_i', `CMPA    #${tileH}`, 'BNE     hsp_tc_row',
-      'JSR     hsp_mxch', 'LDA     >hsp_gfx_page', 'EORA    #1', 'STA     >hsp_gfx_page', 'DEC     >hsp_c_pass', 'BNE     hsp_tc_page');
+    o('LDA     >hsp_q_row+1', `ANDA    #${R1}`, `LDB     #${cells}`, 'MUL', 'ADDB    >hsp_q_col', 'ADCA    #0', 'ADDD    #hsp_map', 'TFR     D,X', 'LDB     ,X', 'ASLB', 'LDX     #hsp_ttab', 'LDD     B,X',
+      'ADDD    >hsp_c_so', 'STD     >hsp_c_src', 'LDB     >hsp_q_col', 'ASLB', 'ASLB', 'ASLB', 'STB     >hsp_c_x',
+      'LDD     #200', 'SUBD    >hsp_c_b', 'TSTA', 'BNE     hsp_cd_all', 'CMPB    >hsp_c_n', 'BHS     hsp_cd_all', 'STB     >hsp_c_r', 'BRA     hsp_cd_go', 'hsp_cd_all', 'LDB     >hsp_c_n', 'STB     >hsp_c_r',
+      'hsp_cd_go', 'LDD     >hsp_c_b', 'JSR     hsp_crun', 'LDA     >hsp_c_n', 'SUBA    >hsp_c_r', 'BEQ     hsp_cd_done', 'STA     >hsp_c_n',
+      'LDA     >hsp_c_r', 'LDB     #16', 'MUL', 'ADDD    >hsp_c_src', 'STD     >hsp_c_src', 'LDA     >hsp_c_n', 'STA     >hsp_c_r', 'LDD     #0', 'JSR     hsp_crun', 'hsp_cd_done');
     unmapT();
-    o('hsp_tc_out', 'PULS    Y,U,PC');
+    o('hsp_cd_out', 'RTS');
+    // hsp_crun: D = buffer row (0-199): copy hsp_c_r rows of 8 bytes from hsp_c_src (16 bytes a row) to that row and its
+    // copy 200 rows down, at byte column hsp_c_x of the page being drawn.
+    o('hsp_crun', 'STD     >hsp_c_br', 'LDA     #2', 'STA     >hsp_c_pass', 'hsp_cr_cp', 'LDD     >hsp_c_br');
+    pageRow('hsp_cr_p'); times80(); o('ADDB    >hsp_c_x', 'ADCA    #0'); windowAt();
+    o('LDU     >hsp_c_src', 'LDA     >hsp_c_r', 'STA     >hsp_c_i', 'hsp_cr_lp');
+    for (let k = 0; k < 8; k += 2) o(`LDD     ${k},U`, `STD     ${k},X`);
+    o('LEAU    16,U', 'LEAX    80,X', 'DEC     >hsp_c_i', 'BNE     hsp_cr_lp', 'LDD     >hsp_c_br', 'ADDD    #200', 'STD     >hsp_c_br', 'DEC     >hsp_c_pass', 'BNE     hsp_cr_cp', 'RTS');
     // v = tile row of the page's top + rows down (0..199+tileH-1) -> map rows down and tile row, by a multiply when a
     // reciprocal is exact over that range (checked here), else by repeated subtraction.
     const vMax = height - 1 + tileH - 1;
@@ -1124,7 +1154,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     for (const [name, size] of [['hsp_m_w', 2], ['hsp_m_t', 1], ['hsp_m_m', 1], ['hsp_m_w2', 2], ['hsp_m_s2', 2], ['hsp_m_t2', 1], ['hsp_m_m2', 1], ['hsp_m_rb', 2], ['hsp_m_rt', 1], ['hsp_m_rm', 1],
       ['hsp_m_t8', 2], ['hsp_m_n', 1], ['hsp_m_cnt', 2], ['hsp_m_cnt2', 2], ['hsp_m_off', 2], ['hsp_m_tmp', 2], ['hsp_m_q', 2], ['hsp_m_rem', 2], ['hsp_m_dv', 2], ['hsp_m_neg', 1], ['hsp_m_rows', 1],
       ['hsp_e_fb', 1], ['hsp_e_h', 1], ['hsp_e_c0', 1], ['hsp_e_r', 2], ['hsp_e_wrap', 1], ['hsp_e_m', 1], ['hsp_e_t', 1], ['hsp_e_run', 1], ['hsp_e_x', 2], ['hsp_e_xs', 2], ['hsp_e_mp', 2], ['hsp_e_y', 2],
-      ['hsp_e_o0', 1], ['hsp_e_o8', 1], ['hsp_e_left', 1], ['hsp_e_n', 1], ['hsp_e_cell', 1], ['hsp_e_j', 2], ['hsp_e_j1', 2], ['hsp_e_j2', 2], ['hsp_e_k1', 1], ['hsp_c_x', 1], ['hsp_c_w0', 2], ['hsp_c_src', 2], ['hsp_c_pass', 1], ['hsp_c_i', 1], ['hsp_e_mode', 1], ['hsp_e_t16o', 2]]) L.push(name, `        RMB     ${size}`);
+      ['hsp_e_o0', 1], ['hsp_e_o8', 1], ['hsp_e_left', 1], ['hsp_e_n', 1], ['hsp_e_cell', 1], ['hsp_e_j', 2], ['hsp_e_j1', 2], ['hsp_e_j2', 2], ['hsp_e_k1', 1], ['hsp_c_x', 1], ['hsp_c_w0', 2], ['hsp_c_src', 2], ['hsp_c_pass', 1], ['hsp_c_i', 1], ['hsp_q_row', 2], ['hsp_q_col', 1], ['hsp_q_r0', 1], ['hsp_q_r1', 1], ['hsp_q_n', 1], ['hsp_q_buf', 5 * QN], ['hsp_c_n', 1], ['hsp_c_k', 1], ['hsp_c_so', 2], ['hsp_c_b', 2], ['hsp_c_br', 2], ['hsp_c_r', 1], ['hsp_e_mode', 1], ['hsp_e_t16o', 2]]) L.push(name, `        RMB     ${size}`);
     objects.push({ name: 'hsp_terrain.asm', text: L.join('\n') + '\n' });
     refs.hsp_terrmap = module.addGlobal(new GlobalValue('hsp_terrmap', { isFunction: true }));
     refs.hsp_terrcell = module.addGlobal(new GlobalValue('hsp_terrcell', { isFunction: true }));

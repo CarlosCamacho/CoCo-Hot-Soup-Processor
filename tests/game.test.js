@@ -141,8 +141,9 @@ test('sprite code lives in a bank, and the picture is the same as with everythin
   // LOADM must not remap the window that holds BASIC's stack ($2000-$3FFF under CLEAR 200,&H2FFF): the banks go in via $4000.
   const records = fromDECB(game.bin).segments;
   // A CoCo 3 runs BASIC from its RAM copy in blocks $3C-$3F, so LOADM never writes them: both pages are staged in screen
-  // blocks ($30, $31, $32) and hsp_boot (the EXEC address) moves them into place.
-  assert.deepEqual(records.filter(r => r.origin === 0xffa2).map(r => r.bytes[0]), [0x30, 0x31, 0x32, 0x3a], 'PAR2 selects each staging block, then restores $3A');
+  // blocks ($30, $31, $32) and hsp_boot (the EXEC address) moves them into place. The map tiles that do not fit $3E are
+  // staged in $33 and copied to low RAM ($0600 up).
+  assert.deepEqual(records.filter(r => r.origin === 0xffa2).map(r => r.bytes[0]), [0x30, 0x31, 0x32, 0x33, 0x3a], 'PAR2 selects each staging block, then restores $3A');
   assert.equal(game.linked.exec, game.linked.symbols.get('hsp_boot'), 'the program starts at hsp_boot');
   assert.equal(fromDECB(game.bin).exec, game.linked.exec);
   const ran = play(frames(2), []);
@@ -380,7 +381,7 @@ const mapRows = q => {
 
 test('each stage has its own ground; a boss kill brings a mix of this and the next, then the next', { skip }, () => {
   // Tiles 0-3 blue stone (entries 1 7 8), 4-6 lava (1 10 11), 7-9 alien (2 7 14).
-  const tilesOf = q => new Set(mapRows(q).slice(0, 9).flat().concat(mapRows(q).slice(15).flat()).filter(t => t < 10));   // 10-14 are stations
+  const tilesOf = q => new Set(mapRows(q).slice(0, 9).flat().concat(mapRows(q).slice(15).flat()).filter(t => t < 10));   // 10-34 are stations
   const first = play(frames(10), []);
   assert.equal(first.word('bg'), 0);
   assert.ok([...tilesOf(first)].every(t => t <= 3) && colors(first).has(8), 'stage 1 is blue stone (tiles 0-3, entry 8 on screen)');
@@ -403,7 +404,7 @@ test('each stage has its own ground; a boss kill brings a mix of this and the ne
 
 test('a stage is its main tile, with detail tiles dropped in every row or two; the mix holds both stages', { skip }, () => {
   const q = play(frames(10), []);
-  const tiles = mapRows(q).flat().filter(t => t < 10);       // 10-14 are stations
+  const tiles = mapRows(q).flat().filter(t => t < 10);       // 10-34 are stations
   const count = t => tiles.filter(v => v === t).length;
   assert.ok(tiles.every(t => t <= 3), 'stage 1 rows use stone tiles only');
   assert.ok(count(0) >= tiles.length * 0.7, `mostly the main tile (${count(0)} of ${tiles.length})`);
@@ -482,19 +483,22 @@ test('the player leans the way it moves: frame 0 left, 1 straight, 2 right', { s
 });
 
 // ---- ground stations ----
-// At frame 30 a station of tile t is put in map row 1, column 4 (x 64-79, right above the ship), and shown at once.
-const station = (t, clock = 99) => src => src.replace('  frame+=1\n', `  frame+=1\n  if frame=30 : ng=1 : gr(0)=1 : gc(0)=4 : gtl(0)=${t} : ghp(0)=3 : gclk(0)=${clock} : terrmap 1,4,${t} : terrcell 1,4\n`);
+// At frame 30 a station of kind k (0 bunker, 1 depot, 2 turret, 3 pod, 4 radar) is put in map row 1, column 4 (x 64-79,
+// right above the ship), and shown at once. Its first tile is FIRST[k]; its frames follow.
+const FIRST = [10, 14, 18, 24, 27];
+const kindOf = t => FIRST.findLastIndex(f => t >= f);
+const station = (k, clock = 99) => src => src.replace('  frame+=1\n', `  frame+=1\n  if frame=30 : ng=1 : gr(0)=1 : gc(0)=4 : gtl(0)=${k} : ghp(0)=3 : gclk(0)=${clock} : gf(0)=${FIRST[k]} : gfi(0)=999 : terrmap 1,4,${FIRST[k]} : terrcell 1,4\n`);
 const ring = (q, row, col) => q.g.machine.mmu.readPhys(0x3e * 0x2000 + q.r.linked.symbols.get('hsp_map') - 0xe000 + (row & 15) * 10 + col);
 
 test('stations: on the map, shown at once; three hits destroy one for three points and put the ground back', { skip }, () => {
-  const shown = play(station(10)(frames(31)), []);
+  const shown = play(station(0)(frames(31)), []);
   assert.equal(ring(shown, 1, 4), 10, 'the bunker is in the map');
   // The pad (entry 2 with a black rim) is on screen where row 1 is: screen row 1*24 - sc = 24 + 31.
   const px = shown.g.screen.pixels, W = shown.g.screen.width;
   let pad = 0;
   for (let y = 56; y < 78; y++) for (let x = 66; x < 78; x++) if (px[y * W + x] === 2 || px[y * W + x] === 4) pad++;
   assert.ok(pad > 40, `the station shows (${pad} pad and gray pixels)`);
-  const shot = play(station(10)(frames(80)), [SPACE]);
+  const shot = play(station(0)(frames(80)), [SPACE]);
   // Destroyed: no station left at map row 1 (new ones keep being made further up as the map grows).
   assert.ok(!Array.from({ length: shot.word('ng') }, (_, i) => shot.word('gr', i)).includes(1), 'destroyed');
   assert.ok(shot.word('score') >= 3, `three points (score ${shot.word('score')})`);
@@ -507,22 +511,43 @@ test('stations: on the map, shown at once; three hits destroy one for three poin
 
 test('stations: the turret fires an aimed shot, the missile pod two straight down; the bunker never fires', { skip }, () => {
   const before = src => src.replace('  frame+=1\n', '  frame+=1\n  if frame=31 : nb=0\n');
-  const turret = play(before(station(12, 2)(frames(33))), []);
+  const turret = play(before(station(2, 2)(frames(33))), []);
   assert.equal(turret.word('nb'), 1, 'one shot');
   assert.equal(turret.word('bvy', 0), 3);
-  const pod = play(before(station(13, 2)(frames(33))), []);
+  const pod = play(before(station(3, 2)(frames(33))), []);
   assert.equal(pod.word('nb'), 2, 'two shots');
   assert.deepEqual([pod.word('bvy', 0), pod.word('bvy', 1), pod.word('bvx', 0), pod.word('bvx', 1)], [4, 4, 0, 0]);
-  const bunker = play(before(station(10, 2)(frames(40))), []);
+  const bunker = play(before(station(0, 2)(frames(40))), []);
   assert.equal(bunker.word('nb'), 0);
+});
+
+test('stations animate: the radar turns, the turret aims at the ship and flashes when it fires, and the screen keeps up', { skip }, () => {
+  // The radar (tiles 27-34): after 60 frames it has turned, and the cell on screen is that frame's tile, on both pages.
+  const radar = play(station(4)(frames(60)), []);
+  const t = ring(radar, 1, 4);
+  assert.ok(t > 27 && t <= 34, `the radar turned (tile ${t})`);
+  const gif = readGif(readFileSync(new URL('../games/shooter/art/stations.gif', import.meta.url)));
+  const top = 24 + 60, W = radar.g.screen.width;
+  let wrong = 0;
+  for (let y = 0; y < 24; y++) for (let x = 0; x < 16; x++)
+    if (radar.g.screen.pixels[(top + y) * W + 64 + x] !== gif.pixels[y * gif.width + (t - 10) * 16 + x]) wrong++;
+  assert.ok(wrong < 24, `the screen shows tile ${t} (${wrong} pixels differ; objects may cover a few)`);
+  // The turret: the ship (x 72) is right below it, so it aims south (tile 19); just after firing it shows the flash (22).
+  const aim = play(station(2)(frames(40)), []);
+  assert.equal(ring(aim, 1, 4), 19, 'aimed south, not firing');
+  const fired = play(station(2, 2)(frames(40)), []);
+  assert.equal(ring(fired, 1, 4), 22, 'aimed south, firing');
+  // The ship far left: aimed south-west.
+  const left = play(station(2)(frames(40)).replace('plx(0)=72', 'plx(0)=8'), []);
+  assert.equal(ring(left, 1, 4), 18, 'aimed south-west');
 });
 
 test('the stage shows in the HUD, S and a digit; each stage places its own three kinds of station', { skip }, () => {
   const q = play(frames(10).replace('stg=0 : stgd=1', 'stg=2 : stgd=3'), []);
   assert.equal(q.word('stgd'), 3);
   const kinds = bg => { const set = new Set(); const r = play(frames(300).replace('bg=0 : mixn=0 : god=0', `bg=${bg} : mixn=0 : god=0`), []);
-    for (let row = 0; row < 16; row++) for (let col = 0; col < 10; col++) { const t = ring(r, row, col); if (t >= 10) set.add(t); } return [...set].sort(); };
-  for (const [bg, allowed] of [[0, [10, 11, 12]], [1, [11, 13, 14]], [2, [12, 13, 14]]]) {
+    for (let row = 0; row < 16; row++) for (let col = 0; col < 10; col++) { const t = ring(r, row, col); if (t >= 10) set.add(kindOf(t)); } return [...set].sort(); };
+  for (const [bg, allowed] of [[0, [0, 1, 2]], [1, [1, 3, 4]], [2, [2, 3, 4]]]) {
     const seen = kinds(bg);
     assert.ok(seen.length >= 1 && seen.every(t => allowed.includes(t)), `stage ${bg + 1}: stations ${seen} within ${allowed}`);
   }

@@ -69,16 +69,29 @@ class Model {
   }
   clear(g, count) { for (let i = count - 1; i >= 0; i--) this.erase(g, i); }
   terrmap(row, col, tile) { this.map[mod(row, this.R) * 10 + col] = tile; }
-  cell(row, col) {
-    for (const p of [0, 1]) for (let i = 0; i < this.P; i++) {
+  // terrcell: tile rows r0 to r1-1 of the cell, on the page being drawn now; on the shown page once it is the page being
+  // drawn again (after the next redraw, from the map as it is then), or now when 8 are already waiting.
+  drawCell(p, row, col, r0, r1) {
+    for (let i = r0; i < Math.min(r1, this.P); i++) {
       const w = row * this.P + i;
       if (w < this.top[p] || w >= this.top[p] + H) continue;
       const b = mod(w, H);
       for (const r of [b, b + H]) for (let x = col * 16; x < col * 16 + 16; x++) this.pages[p][r * W + x] = this.pixel(w, x);
     }
   }
+  cell(row, col, r0 = 0, r1 = 255) {
+    if (col >= 10 || r0 >= Math.min(r1, this.P)) return;
+    this.drawCell(this.back, row, col, r0, r1);
+    this.waiting ??= [];
+    if (this.waiting.length < 8) this.waiting.push([row, col, r0, r1]);
+    else this.drawCell(this.shown, row, col, r0, r1);
+  }
   fill() { this.full(0); this.full(1); }
-  redraw() { this.shown = this.back; this.back ^= 1; }
+  redraw() {
+    this.shown = this.back; this.back ^= 1;
+    for (const [row, col, r0, r1] of this.waiting ?? []) this.drawCell(this.back, row, col, r0, r1);
+    this.waiting = [];
+  }
 }
 
 test('a scrolling tile map, objects and page flips match the reference', { skip }, async () => {
@@ -87,7 +100,7 @@ test('a scrolling tile map, objects and page flips match the reference', { skip 
     const assets = new Map();
     const lines = ['#int16', `screen 0,${W},${H},${P},2`];
     const tiles = [];
-    for (let k = 0, count = 2 + rand(5); k < count; k++) {
+    for (let k = 0, count = seed === 1 ? 22 : 2 + rand(5); k < count; k++) {     // seed 1: more than fit the bank, some in low memory
       const pix = Uint8Array.from({ length: 16 * P }, () => rand(16));
       assets.set(`t${k}.gif`, writeGif(16, P, pix, [[255, 0, 255]]));
       tiles.push(pix);
@@ -115,11 +128,12 @@ test('a scrolling tile map, objects and page flips match the reference', { skip 
         const row = Math.floor(top / P) - 1 + rand(4), col = rand(10), tile = rand(tiles.length);
         lines.push(`terrmap ${n(row)},${col},${tile}`); model.terrmap(row, col, tile); maps++;
       } else if (pick < 36) { lines.push('terrfill'); model.fill(); }
-      else if (pick < 40) {
+      else if (pick < 44) {
         const row = Math.floor(top / P) - 2 + rand(Math.ceil(H / P) + 4), col = rand(10);
-        lines.push(`terrcell ${n(row)},${col}`); model.cell(row, col);
+        if (rand(2)) { lines.push(`terrcell ${n(row)},${col}`); model.cell(row, col); }
+        else { const r0 = rand(P + 2), r1 = rand(P + 4); lines.push(`terrcell ${n(row)},${col},${r0},${r1}`); model.cell(row, col, r0, r1); }
       }
-      else if (pick < 72) {
+      else if (pick < 74) {
         const g = rand(3), i = rand(counts[g]), id = g + 1;
         const x = rand(W - sprites[id].w + 6) - 3, y = rand(H - sprites[id].h + 6) - 3;
         lines.push(`objput ${g},${i},${n(x)},${n(y)}`); model.put(g, i, x, y, id); puts++;
@@ -163,6 +177,7 @@ test('160x200 map diagnostics', () => {
   rejects('screen 0,160,200,24,2\nterrain "b.gif",0,0,32,24,2\n', /16 pixels wide/);
   rejects('screen 0,160,200,24,2\nterrain "a.gif",0,0,16,24,2\nterrmap 1,2\n', /terrmap/);
   rejects('screen 0,256,200,24,2\nterrain "b.gif",0,0,32,12,1\nterrcell 1,2\n', /tile-map screen/);
+  rejects('screen 0,160,200,24,2\nterrain "a.gif",0,0,16,24,2\nterrcell 1,2,3\n', /first row,end row/);
   rejects('screen 0,256,200\nsprload 1,"a.gif",0,0,4,4\nobjdef 0,1,2\nobjstamp 0,1,1\n', /double-buffered screen/);
   rejects('screen 0,160,200,24,2\nterrain "a.gif",0,0,16,24,2\nobjstamp 0,1,1\n', /has not been defined/);
 });

@@ -13,6 +13,6 @@ depot, laser turret), stage 2 a missile line (missile pod, fuel depot, radar dis
 laser turret, missile pod). The turret fires aimed shots and the missile pod two shots straight down. Three hits destroy
 one, for three points. The art is cut from the owner's Shikoku-44 pack by `games/shooter/art/make_stations.py`.
 
-This program shows a bunker and a turret, then destroys the bunker.
+This program shows a bunker and a turret, then destroys the bunker. Lesson 39 animates stations.
 
 Try it: put back a crater instead of the plain ground.

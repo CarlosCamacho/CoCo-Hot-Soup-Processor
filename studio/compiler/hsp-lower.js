@@ -1143,11 +1143,14 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         return call('hsp_terrmap', [narrow(expression(args[0])), narrow(expression(args[1]))]);
       }
       case 'terrcell': {
-        // terrcell row,col (160x200 map screen): draw map cell (row,col) again on both pages wherever it is in view, so a
-        // terrmap change to a row already on the screen shows at once (for example a destroyed building).
-        need(2, 2);
+        // terrcell row,col[,r0,r1] (160x200 map screen): draw map cell (row,col) again wherever it is in view, so a terrmap
+        // change to a row already on the screen shows (a destroyed building, a station's next frame). Only tile rows r0 to
+        // r1-1 when given. The page being drawn gets it at once, the shown page just after the next redraw.
+        need(2, 4);
+        if (args.length === 3) bad("'terrcell' takes row,col or row,col,first row,end row.", node);
         if (graphicsAdded.geometry.width !== 160) bad("'terrcell' needs the tile-map screen: screen 0,160,200,24,2.", node);
-        return call('hsp_terrcell', [narrow(expression(args[0])), narrow(expression(args[1]))]);
+        const rows = args.length === 4 ? [narrow(expression(args[2])), narrow(expression(args[3]))] : [k16(0), k16(255)];
+        return call('hsp_terrcell', [narrow(expression(args[0])), narrow(expression(args[1])), ...rows]);
       }
       case 'terrfill': {
         // terrfill: copy the terrain map into every row of both pages (about 0.3 s at 1.79 MHz).
