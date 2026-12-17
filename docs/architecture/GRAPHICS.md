@@ -79,7 +79,7 @@ Compiled sprite routines (`hsp_spr_N`, `_even`, `_odd`) are the biggest part of 
 - More sprite code than one page holds spills first-fit into pages `$3C`, `$3D` and `$3E` (about 30K of sprite code in all). Those are the blocks BASIC maps at `$8000-$DFFF`; a graphics program has remapped those slots to its screen, so nothing of ours uses them. The emulator model runs it, but real hardware is unverified (a stock 128K BASIC leaving them free is an assumption). The `.BIN` has one page-select record per page.
 - Falls back to resident code when the sprites do not fit in the pages, or when the screen needs all eight blocks (`screenBytes > 7 * 8192`, 320 wide with a scroll buffer), or with `bank: false`.
 - The `.BIN` is written with `toDECBBanked`: each bank is a page-select record (a write to `$FFA1`) followed by its bytes at `$2000`, then the page is restored before the resident image loads.
-- Cost: about 100 cycles per sprite call (veneer plus bank stack).
+- Cost: about 100 cycles per sprite call through a veneer (veneer plus bank stack). Object groups on a double-buffered screen skip it: each sprite object file is given a function list, so the linker also defines `__direct_<name>` (the code's own address), and `hsp_sprpg.asm` holds a byte per sprite with its page (`hsp_spr_N_pg`, `$3F` when resident). A group stores that byte in PAR7, calls `__direct_...` (a 4-byte table per frame for multi-frame groups) and puts `$3F` back: about 14 cycles. The shooter needs no veneers at all.
 - Evidence: Core's JavaScript machine only. The tests replay the `.BIN` records through the MMU and compare the picture with a resident build. Not run on XRoar or hardware.
 
 ## Double buffering (added; model-verified only)

@@ -96,9 +96,10 @@ export function addInput(module) {
       const rows = ir.load(I8, at(0xff00), { volatile: true });
       const pressed = ir.binary(Op.XOR, I16, ir.convert(Op.ZEXT, I16, rows), k16(0xff));   // a held key reads as a clear bit
       for (const key of wanted) {
-        const one = ir.binary(Op.AND, I16, ir.binary(Op.LSHR, I16, pressed, k16(key.row)), k16(1));
-        const placed = ir.binary(Op.MUL, I16, one, k16(key.bit));
-        ir.store(ir.binary(Op.OR, I16, ir.load(I16, state), placed), state);
+        // Move the row's bit to the stick bit's place with one shift (no multiply).
+        const shift = Math.log2(key.bit) - key.row;
+        const moved = shift >= 0 ? ir.binary(Op.SHL, I16, pressed, k16(shift)) : ir.binary(Op.LSHR, I16, pressed, k16(-shift));
+        ir.store(ir.binary(Op.OR, I16, ir.load(I16, state), ir.binary(Op.AND, I16, moved, k16(key.bit))), state);
       }
     }
     ir.store(k8(0xff), at(0xff02), { volatile: true });          // no column selected

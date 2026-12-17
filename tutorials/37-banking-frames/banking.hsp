@@ -1,0 +1,30 @@
+#int16
+; Tutorial 37: a ship that leans the way it flies.
+;
+; The art pack draws each ship three times: banking left, straight, banking right. Load them as three sprites in a row
+; (37, 38, 39) and make them one object group with 3 frames: objdef 3,37,1,3. objput's last argument picks the frame,
+; so the ship leans by choosing 0, 1 or 2 from the way it is moving. It costs nothing extra a frame: a frame is only
+; which sprite's code is called.
+screen 0,160,200,24,2
+terrain "../../games/shooter/art/terrain.gif",0,0,16,24,2
+sprload 37,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",0,0,48,56,31     ; banking left
+sprload 38,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56,31    ; straight
+sprload 39,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",96,0,48,56,31    ; banking right
+objdef 3,37,1,3                 ; one ship, three frames
+r=8
+repeat 12                       ; the ground: plain tile 0, map rows 8 up to -3
+  repeat 10
+    terrmap r,cnt,0
+  loop
+  r-=1
+loop
+terrfill
+x=20 : vx=2 : sc=0
+repeat 50
+  sc-=1 : scroll sc
+  objclear 3
+  objput 3,0,x,140,1+vx/2       ; vx is -2, 0 or 2: frame 0, 1 or 2
+  redraw
+  x+=vx                         ; flying right the whole time: frame 2, leaning right
+loop
+end

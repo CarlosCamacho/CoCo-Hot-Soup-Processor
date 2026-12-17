@@ -40,5 +40,19 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 22 | `22-strings` | `sdim`, `strlen`, `instr`, `strmid`, `str`, `int`, `strf`, `peek`/`poke` |
 | 23 | `23-reals` | `1.5`, `ddim`, `double`, `int`, `sqrt`, `sin`, `cos`, `atan`, `%f` (16.16 fixed point) |
 | 24 | `24-typing` | `input`: read a typed line into text or a number |
+| 25 | `25-files` | `exist`, `bsave`, `bload` |
+| 26 | `26-speed` | `speed fast`, `#int16`, `#nocheck` |
+| 27 | `27-string-arrays` | string arrays |
+| 28 | `28-powers-logs` | `powf`, `expf`, `logf` |
+| 29 | `29-recursion` | recursive `#deffunc` |
+| 30 | `30-lines-circles` | `line`, `circle`, `pos` |
+| 31 | `31-second-stage` | a second stage and boss |
+| 32 | `32-tile-map` | a scrolling tile map that never repeats: `terrmap`, `terrfill` |
+| 33 | `33-tv-colors` | `palmode`: RGB monitor or TV colors |
+| 34 | `34-power-ups` | power-ups |
+| 35 | `35-stamped-hud` | `objstamp`: a cheap HUD |
+| 36 | `36-ground-stations` | ground stations: `terrcell` |
+| 37 | `37-banking-frames` | a ship that leans the way it flies (object frames) |
+| 38 | `38-spread-the-work` | spread a big job over frames to keep 30 fps |
 
-Planned next (each waits on a compiler feature): terrain tiles, reading the joystick, bullets, enemy waves, bosses, sound, and finally the whole game, built up one piece at a time.
+The whole game built from these lessons is `games/shooter/`.

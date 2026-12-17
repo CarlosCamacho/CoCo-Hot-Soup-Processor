@@ -106,7 +106,14 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     const slot = pages.indexOf(unit.bank);
     if (slot >= 0) used[slot] += textSize(object);
   }
+  const spriteObjects = [];
   for (const { unit, object } of units) {
+    if (/^hsp_spr_\d+\.asm$/.test(unit.name)) {
+      // Its entry points are functions, so the linker also gives each one's own address as __direct_<name>: object
+      // groups map the page themselves (one store) and call that, instead of a veneer (about 110 cycles a call).
+      object.functions = new Set([...unit.text.matchAll(/^\s+EXPORT\s+(\S+)/gm)].map(m => m[1]));
+      spriteObjects.push({ unit, object });
+    }
     if (banked && /^hsp_spr_\d+\.asm$/.test(unit.name)) {
       // First fit: each sprite goes to the first page with room for it.
       const size = textSize(object);
@@ -118,6 +125,10 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
   const spilled = [...new Set(objects.map(o => o.bank).filter(p => p in spillStagePages))].sort();
   const boot = spilled.length ? bootObject(target, spilled) : null;
   if (boot) objects.push(boot);
+  // hsp_spr_<id>_pg: the page each sprite's code is in ($3F, BASIC's own page there, when it is in the image).
+  const pageTable = () => pageTableObject(target, spriteObjects.map(({ unit, object }) => [unit.name.replace(/\.asm$/, ''), object.bank ?? 0x3f]));
+  let pageObject = pageTable();
+  objects.push(pageObject);
   const wanted = [...helpers.keys()].filter(name => program.object.symbols.has(name));
   const runtime = buildRuntimeObject(target, [...wanted, ...program.object.helpers]);
   if (runtime) {
@@ -129,6 +140,7 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
   if (linked.errors.some(e => /^bank \$[0-9a-f]+ needs/.test(e))) {
     for (const object of objects) if (spriteBankPages.includes(object.bank) && !object.pinned) object.bank = null;
     if (boot) objects.splice(objects.indexOf(boot), 1);
+    objects.splice(objects.indexOf(pageObject), 1, pageObject = pageTable());
     linked = link(objects, { origin: imageOrigin, bankWindow: spriteBankWindow });
   }
   if (linked.errors.length) throw new CompileError('Link failed: ' + linked.errors.join('; '));
@@ -152,6 +164,17 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
 // through the $8000 and $A000 windows with interrupts off, restore BASIC's map, clear RSTFLG and go to __start.
 // Interrupts STAY off: Extended BASIC's IRQ handler (TIMER, PLAY) lives in $3C, which now holds sprite code, so BASIC's
 // 60 Hz IRQ would run sprite code with a stray X (owner's VCCA run: sprites sprayed over $0000-$1A80, then a crash).
+function pageTableObject(target, entries) {
+  const lines = ['        SECTION .data'];
+  for (const [name] of entries) lines.push(`        EXPORT  ${name}_pg`);
+  for (const [name, page] of entries) lines.push(`${name}_pg`, `        FCB     $${page.toString(16).toUpperCase()}`);
+  const diags = new DiagnosticEngine({ errorLimit: 50 });
+  const assembled = new Assembler(diags, target, { relocatable: true }).assemble(lines.join('\n') + '\n', 'hsp_sprpg.asm');
+  if (!assembled.ok || !assembled.object) throw new CompileError('Assembly hsp_sprpg.asm failed: ' + diags.format());
+  assembled.object.name = 'hsp_sprpg.asm';
+  return assembled.object;
+}
+
 function bootObject(target, pages) {
   const h = v => '$' + v.toString(16).toUpperCase();
   const lines = ['        SECTION .text', '        EXPORT  hsp_boot', '        IMPORT  __start', 'hsp_boot',

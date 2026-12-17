@@ -1,0 +1,37 @@
+#int16
+; Tutorial 38: spread a big job over several frames.
+;
+; A 30 fps frame has about 59,700 cycles on a CoCo 3 at 1.79 MHz. Making a whole map row at once (ten tiles, several
+; random numbers, a division for each) once every 24 frames made that one frame late, so the game skipped a beat.
+; Instead, make the row one cell a frame over 10 frames, starting a whole row ahead of where it is needed: the work
+; is the same, but no single frame pays for all of it.
+screen 0,160,200,24,2
+terrain "../../games/shooter/art/terrain.gif",0,0,16,24,2
+terrain "../../games/shooter/art/terrain.gif",16,0,16,24,2
+terrain "../../games/shooter/art/terrain.gif",32,0,16,24,2
+terrain "../../games/shooter/art/terrain.gif",48,0,16,24,2
+randomize 5
+mr=8 : cu=99
+repeat 11                       ; the first screen and one row ahead: map rows 8 up to -2
+  repeat 10
+    cell=cnt : gosub *mapcell
+  loop
+loop
+terrfill
+sc=0 : rowc=23
+repeat 80
+  sc-=1 : scroll sc
+  rowc+=1
+  if rowc>=24 : rowc=0                      ; every 24 rows the world has moved one map row
+  if rowc<10 : cell=rowc : gosub *mapcell   ; then for 10 frames: one cell a frame
+  redraw
+loop
+end
+
+*mapcell
+  if cell=0 : cu=rnd(10)                    ; plan the row on its first cell: where the detail goes
+  t=0
+  if cell=cu : t=1+rnd(3)
+  terrmap mr,cell,t
+  if cell=9 : mr-=1                         ; the row is done: the next one is just above it
+  return

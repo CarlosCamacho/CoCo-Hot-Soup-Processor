@@ -1154,18 +1154,18 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     out_('        SECTION .text', `        EXPORT  hsp_objput_${g}`, `        EXPORT  hsp_objerase_${g}`, `        EXPORT  hsp_objclear_${g}`, `        EXPORT  hsp_objdraw_${g}`, `        EXPORT  hsp_objstamp_${g}`,
       '        IMPORT  hsp_gfx_bank', '        IMPORT  hsp_gfx_scroll', '        IMPORT  hsp_gfx_page', '        IMPORT  hsp_gfx_sv', mapMode ? '        IMPORT  hsp_merase' : '        IMPORT  hsp_pat');
     for (let k = 0; k < frames; k++) {
-      out_(`        IMPORT  ${spr(k)}_even`);
-      if (!evenOnly) out_(`        IMPORT  ${spr(k)}_odd`);
+      out_(`        IMPORT  __direct_${spr(k)}_even`, `        IMPORT  ${spr(k)}_pg`);
+      if (!evenOnly) out_(`        IMPORT  __direct_${spr(k)}_odd`);
     }
+    // Map the sprite's page at $E000 and call its code there directly (no veneer), then put BASIC's page back.
+    const call = (k, kind) => [`        LDA     >${spr(k)}_pg`, '        STA     >$FFA7', `        JSR     __direct_${spr(k)}_${kind}`, '        LDA     #$3F', '        STA     >$FFA7'];
+    // Several frames: a table of { code, page } per frame, indexed by the frame number.
+    const tables = [];
     const drawFrame = kind => {
-      if (frames === 1) return [`        JSR     ${sp}_${kind}`];
-      const end = next(), lines = [`        LDB     >hsp_fr_${g}`];
-      for (let k = 0; k < frames - 1; k++) {
-        const skip = next();
-        lines.push(`        CMPB    #${k}`, `        BNE     ${skip}`, `        JSR     ${spr(k)}_${kind}`, `        BRA     ${end}`, skip);
-      }
-      lines.push(`        JSR     ${spr(frames - 1)}_${kind}`, end);
-      return lines;
+      if (frames === 1) return call(0, kind);
+      if (!tables.includes(kind)) tables.push(kind);
+      return [`        LDB     >hsp_fr_${g}`, '        LSLB', '        LSLB', `        LDY     #hsp_ft_${g}_${kind}`, '        LEAY    B,Y', '        LDA     [2,Y]', '        STA     >$FFA7',
+        '        JSR     [,Y]', '        LDA     #$3F', '        STA     >$FFA7'];
     };
     // hsp_rec_g: A = object index -> U = its record for the page being drawn.
     const recDone = next();
@@ -1262,6 +1262,10 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
       out_(`        LEAX    ${pitch - foot},X`, `        LEAY    ${pitch - foot},Y`, `        CMPY    >hsp_wrap_${g}`, `        BLO     ${ok}`, `        LEAY    -${virtual * pitch},Y`, ok,
         `        DEC     >hsp_rows_${g}`, `        BNE     ${loop}`);
       out_(...unmapTerrain(), '        RTS');
+    }
+    for (const kind of tables) {
+      out_(`hsp_ft_${g}_${kind}`);
+      for (let k = 0; k < frames; k++) out_(`        FDB     __direct_${spr(k)}_${kind},${spr(k)}_pg`);
     }
     out_('        SECTION .bss', `hsp_obj_${g}`, `        RMB     ${count * record}`, `hsp_fr_${g}`, '        RMB     1', `hsp_tmp_${g}`, '        RMB     2', `hsp_wrap_${g}`, '        RMB     2', `hsp_rows_${g}`, '        RMB     1',
       `hsp_cnt_${g}`, '        RMB     1', `hsp_ptr_${g}`, '        RMB     2', `hsp_stp_${g}`, '        RMB     4');

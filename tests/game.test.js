@@ -86,7 +86,7 @@ test('the work per frame fits a 30 fps budget in a busy scene', { skip }, () => 
   const a = play(work(20), [SPACE, RIGHT]);
   const b = play(work(220), [SPACE, RIGHT]);
   const perFrame = (b.g.cycles - a.g.cycles) / 200;
-  assert.ok(perFrame < 55_000, `${Math.round(perFrame)} cycles per frame (a 30 fps frame is about 59,700 at 1.79 MHz)`);
+  assert.ok(perFrame < 50_000, `${Math.round(perFrame)} cycles per frame (a 30 fps frame is about 59,700 at 1.79 MHz)`);
   console.log(`# work per frame: ${Math.round(perFrame)} cycles`);
 });
 
@@ -137,6 +137,8 @@ test('sprite code lives in a bank, and the picture is the same as with everythin
   // The 160x200 map screen fills all eight screen blocks $30-$37, so the sprite code goes to $3C-$3D and the map and its tiles to $3E.
   assert.deepEqual(game.linked.banks.map(b => b.page), [0x3c, 0x3d, 0x3e]);
   assert.ok(game.linked.banks[0].bytes.length > 3000, 'the sprites are in it');
+  // Object groups map a sprite's page themselves and call its code directly: the game needs no bank veneers at all.
+  assert.equal(game.linked.layout.veneers, 0, 'no veneers');
   // LOADM must not remap the window that holds BASIC's stack ($2000-$3FFF under CLEAR 200,&H2FFF): the banks go in via $4000.
   const records = fromDECB(game.bin).segments;
   // A CoCo 3 runs BASIC from its RAM copy in blocks $3C-$3F, so LOADM never writes them: both pages are staged in screen
@@ -445,18 +447,28 @@ test('power-ups: P gives a twin shot for a while, 1UP a life; one is drawn on sc
   assert.ok(lit > 30, `power-up pixels on screen (${lit})`);
 });
 
-test('each stage has its own enemies: frame = type + stage*2 of a four-frame group', { skip }, () => {
-  assert.match(original, /objdef 1,40,3,4 /);
-  assert.match(original, /objput 1,cnt,ex\(cnt\),ey\(cnt\),ety\(cnt\)\+lvl\*2/);
+test('each stage has its own enemies, and each leans the way it flies: frame = (type + stage*2)*3 + bank', { skip }, () => {
+  assert.match(original, /objdef 1,60,3,12 /);
   // The same scene at stage 1 and stage 2 draws different ships where the enemies are.
-  const scene = lvl => play(frames(31).replace('n6=0 : lvl=0', `n6=0 : lvl=${lvl}`)
-    .replace('  frame+=1\n', '  frame+=1\n  if frame=30 : ne=2 : ex(0)=30 : ey(0)=60 : ety(0)=0 : ex(1)=100 : ey(1)=60 : ety(1)=1 : eclock(0)=99 : eclock(1)=99\n'), []);
+  const scene = (lvl, vx = 0) => play(frames(31).replace('n6=0 : lvl=0', `n6=0 : lvl=${lvl}`)
+    .replace('  frame+=1\n', `  frame+=1\n  if frame=30 : ne=2 : ex(0)=30 : ey(0)=60 : ety(0)=0 : ex(1)=100 : ey(1)=60 : ety(1)=1 : eclock(0)=99 : eclock(1)=99 : evx(0)=${vx} : evx(1)=${vx} : spawn=99\n`), []);
   const a = scene(0).g.screen.pixels, b = scene(1).g.screen.pixels, W = 160;
   for (const x0 of [30, 100]) {
     let diff = 0;
     for (let y = 60; y < 90; y++) for (let x = x0; x < x0 + 14; x++) if (a[y * W + x] !== b[y * W + x]) diff++;
     assert.ok(diff > 40, `the ship at x=${x0} differs between stages (${diff} pixels)`);
   }
+  // hsp_fr_1 is the frame the last enemy (the stage's diver, type 1) was drawn with: moving right is bank 0.
+  const fr = q => q.g.machine.read8(q.r.linked.symbols.get('hsp_fr_1'));
+  for (const [lvl, vx, want] of [[0, 1, 3], [0, 0, 4], [0, -1, 5], [1, 2, 9], [1, -2, 11]]) assert.equal(fr(scene(lvl, vx)), want, `stage ${lvl + 1}, moving ${vx}`);
+});
+
+test('the player leans the way it moves: frame 0 left, 1 straight, 2 right', { skip }, () => {
+  assert.match(original, /objdef 3,37,1,3 /);
+  const fr = keys => { const q = play(frames(10), keys); return q.g.machine.read8(q.r.linked.symbols.get('hsp_fr_3')); };
+  assert.equal(fr([LEFT]), 0);
+  assert.equal(fr([]), 1);
+  assert.equal(fr([RIGHT]), 2);
 });
 
 // ---- ground stations ----
