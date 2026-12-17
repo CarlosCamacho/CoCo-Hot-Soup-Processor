@@ -170,12 +170,14 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   {
     const { ir } = declare('hsp_screen', []);
     ir.asm('\tORCC\t#$50');                           // no IRQ/FIRQ: BASIC's handlers are about to disappear
+    // A clean start: the sound gate shut and the DAC at its middle (no click or hiss), and every color black until both
+    // pages hold the first picture, so whatever was in the screen's memory (the program's own load staging) never shows.
+    ir.asm('\tLDA\t>$FF23\n\tANDA\t#$F7\n\tSTA\t>$FF23\n\tLDA\t#$80\n\tSTA\t>$FF20\n\tLDX\t#$FFB0\n\tCLR\t,X+\n\tCMPX\t#$FFC0\n\tBNE\t*-5');
     write(ir, 0xffd9, 0);                             // 1.79 MHz
     write(ir, 0xffdf, 0);                             // all-RAM map (the ROM leaves $8000-$FEFF)
     for (let slot = 0; slot < 8; slot++) write(ir, 0xffa0 + slot, 0x38 + slot);   // the stock map, stated
     write(ir, 0xff91, 0);
     write(ir, 0xff90, 0x48);                          // CoCo 3 mode, MMU on, vectors constant
-    palette.forEach((value, index) => write(ir, 0xffb0 + index, value));
     write(ir, 0xff9a, 0);                             // border: palette 0
     write(ir, 0xff9b, 0);
     write(ir, 0xff9c, 0);
@@ -196,6 +198,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
       refs.hsp_terrain = module.addGlobal(new GlobalValue('hsp_terrain', { isFunction: true }));
       ir.call(IRType.VOID, refs.hsp_terrain, []);      // fill both pages with the terrain pattern
     }
+    palette.forEach((value, index) => write(ir, 0xffb0 + index, value));   // now the colors
     ir.ret();
   }
 

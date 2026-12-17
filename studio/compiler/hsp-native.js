@@ -142,7 +142,7 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
   // ($0600 up, above any low-RAM data): the boot copies their first values there and clears the rest, so the image
   // keeps only code (and those first values, dead once copied).
   const lowFree = low ? low.address + low.bytes.length : 0x0600;
-  const linkOpts = withBoot => ({ origin: imageOrigin, bankWindow: spriteBankWindow, ...(withBoot ? { highData: (lowFree + 0xFF) & ~0xFF } : {}) });
+  const linkOpts = (withBoot, origin = imageOrigin) => ({ origin, bankWindow: spriteBankWindow, ...(withBoot ? { highData: (lowFree + 0xFF) & ~0xFF } : {}) });
   let linked = link(objects, linkOpts(!!boot));
   // Each page holds 7,680 bytes. Sprites that still do not fit go back into the image.
   if (linked.errors.some(e => /^bank \$[0-9a-f]+ needs/.test(e))) {
@@ -151,19 +151,29 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     objects.splice(objects.indexOf(pageObject), 1, pageObject = pageTable());
     linked = link(objects, linkOpts(objects.includes(boot)));
   }
+  // With the variables in low RAM the image need not wait for $3000: it starts on the first page boundary at least 256
+  // bytes (the stack, which hsp_boot puts right above the variables) past their end, and above the starter, which is
+  // still running while it copies the image into place.
+  if (!linked.errors.length && objects.includes(boot)) {
+    const origin = Math.min(imageOrigin, Math.max(starterAt + 0x100, (linked.layout.highEnd + stackReserve + 0xFF) & ~0xFF));
+    if (origin !== imageOrigin) linked = link(objects, linkOpts(true, origin));
+  }
   const highData = linked.layout.highData ?? null;
   if (linked.errors.length) throw new CompileError('Link failed: ' + linked.errors.join('; '));
   // With the variables in low RAM, the image ends with the direct page; their first values load after it and may run into
   // the stack's room, since hsp_boot copies them before anything but its own return address is pushed (at the very top).
+  // The stack then lives in low RAM too, in the 256 bytes under the image, so the image (and those first values) may run
+  // right up to the drawing window at $8000.
   const imageEnd = highData !== null ? linked.layout.dpBase + 256 : linked.layout.bssEnd;
-  if (!ignoreBudget && highData !== null && linked.layout.dataLoad + linked.layout.dataEnd - linked.layout.dataStart > imageLimit - 2) {
-    throw new CompileError(`The variables' first values need $${(linked.layout.dataLoad + linked.layout.dataEnd - linked.layout.dataStart).toString(16)} but must end below $${(imageLimit - 2).toString(16)}.`);
+  if (!ignoreBudget && highData !== null && linked.layout.dataLoad + linked.layout.dataEnd - linked.layout.dataStart > 0x8000) {
+    throw new CompileError(`The variables' first values need $${(linked.layout.dataLoad + linked.layout.dataEnd - linked.layout.dataStart).toString(16)} but must end by $8000.`);
   }
-  if (highData !== null && linked.layout.highEnd > lowTop) {
-    throw new CompileError(`Low RAM holds $${low.address.toString(16)}-$${(lowTop - 1).toString(16)}; the map tiles and variables need up to $${(linked.layout.highEnd - 1).toString(16)}.`);
+  if (highData !== null && linked.layout.highEnd > linked.origin - stackReserve) {
+    throw new CompileError(`Low RAM holds $${(low?.address ?? 0x600).toString(16)}-$${(imageOrigin - stackReserve - 1).toString(16)} (the stack is above it); the map tiles and variables need up to $${(linked.layout.highEnd - 1).toString(16)}.`);
   }
-  if (!ignoreBudget && imageEnd > imageLimit - stackReserve) {
-    throw new CompileError(`Native image needs $${imageEnd.toString(16)} but the budget ends at $${(imageLimit - stackReserve).toString(16)} (the last ${stackReserve} bytes below $${imageLimit.toString(16)} are the stack).`);
+  if (!ignoreBudget && imageEnd > (highData !== null ? 0x8000 : imageLimit - stackReserve)) {
+    throw new CompileError(highData !== null ? `Native image needs $${imageEnd.toString(16)} but must end by $8000 (the drawing window).`
+      : `Native image needs $${imageEnd.toString(16)} but the budget ends at $${(imageLimit - stackReserve).toString(16)} (the last ${stackReserve} bytes below $${imageLimit.toString(16)} are the stack).`);
   }
   // The program starts at hsp_boot when pages were staged; it jumps on to the normal entry.
   linked.exec = linked.symbols.get('hsp_boot') ?? linked.entry;
@@ -228,7 +238,6 @@ function starter(pages, origin, length, boot) {
   out.push(0x86, 0x3c, 0xb7, 0xff, 0xa4, 0x7e, ...w(boot));
   return out;
 }
-const lowTop = imageOrigin;
 
 function bootObject(target, pages, low = null) {
   const h = v => '$' + v.toString(16).toUpperCase();
@@ -239,9 +248,9 @@ function bootObject(target, pages, low = null) {
       '        LDX     #$8000', '        LDU     #$A000', `hsp_boot_${i}`, '        LDD     ,X++', '        STD     ,U++',
       '        CMPX    #$A000', `        BNE     hsp_boot_${i}`);
   });
-  // The program's own stack (below the image limit) first: BASIC's was in low RAM, which is about to be written.
+  // The program's own stack first, in the 256 bytes just above the variables (under the image): BASIC's is about to be written.
   // The caller's return address goes on the new stack, so a program that ends returns where it would have.
-  lines.push('        LDX     ,S', '        LDS     #$7F00', '        PSHS    X', '        IMPORT  __data_load', '        IMPORT  __data_start', '        IMPORT  __data_end', '        IMPORT  __high_bss_start', '        IMPORT  __high_bss_end');
+  lines.push('        LDX     ,S', '        LDS     #__high_bss_end+256', '        PSHS    X', '        IMPORT  __data_load', '        IMPORT  __data_start', '        IMPORT  __data_end', '        IMPORT  __high_bss_start', '        IMPORT  __high_bss_end');
   if (low) {
     // Low-RAM data: its staging blocks at $8000 (and $A000), copied to its address.
     lines.push(`        LDD     #$${(lowStagePage << 8 | (lowStagePage + 1)).toString(16).toUpperCase()}`, '        STA     >$FFA4', '        STB     >$FFA5',

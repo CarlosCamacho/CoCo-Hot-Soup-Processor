@@ -34,13 +34,13 @@ const play = (source, keys, extra = {}) => {
   };
   return { r, g, word, ...extra };
 };
-const frames = (n, source = original) => source.replace('maxframes = 0', `maxframes = ${n}`).replace('mode = 0', 'mode = 2').replace('vsync : vsync', '');
-// The same program started on the splash screen (mode 0), so the real start-up path runs.
-const fromSplash = (n, source = original) => source.replace('maxframes = 0', `maxframes = ${n}`);
+const frames = (n, source = original) => source.replace('maxframes = 0', `maxframes = ${n}`).replace('mode = 1', 'mode = 2').replace('vsync : vsync', '');
+// The same program started the way it really starts (on the menu, mode 1), so the real start-up path runs.
+const fromStart = (n, source = original) => source.replace('maxframes = 0', `maxframes = ${n}`);
 
 test('the shooter builds, fits in the image budget, and keeps its sprite and tile counts', { skip }, () => {
   const r = build(original);
-  assert.ok(r.imageBytes < 0x7f00 - 0x3000, `image ${r.imageBytes} bytes`);
+  assert.ok(r.linked.origin + r.imageBytes <= 0x8000, `image $${r.linked.origin.toString(16)} + ${r.imageBytes} bytes`);
 });
 
 test('with no keys the ship stays put and nothing fires', { skip }, () => {
@@ -190,36 +190,55 @@ test('losing the last life shows GAME OVER, then a new game starts', { skip }, (
   assert.equal(later.word('mode'), 1, 'and the menu is showing');
 });
 
-// ---- splash and menu: the real start-up path, driven with the keyboard ----
+// ---- the menu: the real start-up path, driven with the keyboard ----
 // The keys are a held set, so SPACE is "down" for the whole run: the first frame of it is the press that moves on.
-test('the splash waits for fire, then the menu shows; fire on START begins the game', { skip }, () => {
-  const idle = play(fromSplash(40), []);
-  assert.equal(idle.word('mode'), 0, 'with no key it stays on the splash');
-  const menu = play(fromSplash(12), [SPACE]);
-  assert.equal(menu.word('mode'), 1, 'fire opens the menu');
-  assert.equal(menu.word('msel'), 0, 'with START GAME picked');
-  assert.ok(menu.g.screen.pixels.some(v => v === 6), 'and the title letters (white, entry 6) are on screen');
-  // After that the key is still held, but a held key is not a new press: the menu waits for the next one.
-  const held = play(fromSplash(40), [SPACE]);
-  assert.equal(held.word('mode'), 1, 'a held key does not choose START by itself');
+test('the game opens on the menu at once; fire on START begins the game', { skip }, () => {
+  const idle = play(fromStart(1), []);
+  assert.equal(idle.word('mode'), 1, 'the first frame is the menu (no splash)');
+  assert.ok(idle.g.screen.pixels.some(v => v === 6), 'and the title letters (white, entry 6) are on screen');
+  assert.equal(idle.word('n9'), 10, 'the stamped lines: START GAME 2, SOUND ON 2, RGB 1, END 1, MADE WITH COCO HSP 4');
+  const go = play(fromStart(12), [SPACE]);
+  assert.equal(go.word('mode'), 2, 'fire starts the game');
+  assert.equal(go.word('lives'), 3);
+});
+
+test('a clean start: the sound gate is shut, and every color stays black until the first picture is in place', { skip }, () => {
+  const r = build(fromStart(1));
+  const writes = [];
+  const g = runGraphics(emu, r.linked, {
+    maxCycles: 3_000_000_000,
+    setup: m => {
+      m.keyboard = new Set(); m.joystick = [32, 32, 32, 32];
+      const bus = m.cpu.bus, w = bus.write.bind(bus);
+      bus.write = (a, v) => { if ((a >= 0xffb0 && a < 0xffc0) || a === 0xff98 || a === 0xff23) writes.push([a, v & 0xff]); return w(a, v); };
+    },
+  });
+  assert.equal(g.machine.read8(0xff23) & 8, 0, 'the sound gate is shut');
+  const on = writes.findIndex(([a, v]) => a === 0xff98 && v & 0x80);
+  assert.ok(on > 0, 'graphics come on');
+  const black = new Set();
+  for (const [a, v] of writes.slice(0, on)) if (a >= 0xffb0 && a < 0xffc0) { assert.equal(v, 0); black.add(a); }
+  assert.equal(black.size, 16, 'all 16 colors are black before the screen comes on');
+  const firstColor = writes.findIndex(([a, v], i) => i > on && a >= 0xffb0 && a < 0xffc0 && v !== 0);
+  assert.ok(firstColor > on, 'the colors come after');
 });
 
 test('menu: down moves the pick, wrapping; fire on SOUND toggles; QUIT ends', { skip }, () => {
-  const toMenu = (n, keys, tweak = s => s) => play(tweak(fromSplash(n)), keys);
+  const toMenu = (n, keys, tweak = s => s) => play(tweak(fromStart(n)), keys);
   // Start in the menu with the pick on SOUND, then press fire: the sound switch flips.
-  const start = src => src.replace('mode = 0', 'mode = 1').replace('msel=0 : jlast=0', 'msel=1 : jlast=0');
+  const start = src => src.replace('msel=0 : jlast=0', 'msel=1 : jlast=0');
   const snd = toMenu(8, [SPACE], start);
   assert.equal(snd.word('soundon'), 0, 'fire on SOUND ON turns it off');
   // QUIT: the pick is on the last line, fire ends the program (the run returns before maxframes).
   assert.equal(snd.word('frame'), 8, 'and the menu keeps running');
   // RGB/COMPOSITE: fire switches to the TV colors, and the longer word still fits.
-  const tv = toMenu(8, [SPACE], src => src.replace('mode = 0', 'mode = 1').replace('msel=0 : jlast=0', 'msel=2 : jlast=0'));
+  const tv = toMenu(8, [SPACE], src => src.replace('msel=0 : jlast=0', 'msel=2 : jlast=0'));
   assert.equal(tv.word('tv'), 1, 'fire on RGB switches to COMPOSITE');
   assert.equal(tv.word('frame'), 8, 'and the menu keeps running');
-  const quit = toMenu(60, [SPACE], src => src.replace('mode = 0', 'mode = 1').replace('msel=0 : jlast=0', 'msel=3 : jlast=0'));
+  const quit = toMenu(60, [SPACE], src => src.replace('msel=0 : jlast=0', 'msel=3 : jlast=0'));
   assert.ok(quit.word('frame') < 20, `QUIT ended the program early (frame ${quit.word('frame')})`);
   // START: the game begins with 3 lives and mode 2.
-  const go = toMenu(10, [SPACE], src => src.replace('mode = 0', 'mode = 1'));
+  const go = toMenu(10, [SPACE]);
   assert.equal(go.word('mode'), 2, 'fire on START GAME starts play');
   assert.equal(go.word('lives'), 3);
 });
@@ -233,9 +252,9 @@ test('two kinds of enemy: the talon is fast, fires a fan of three and is worth t
   assert.ok(talon, 'a talon appears');
   const { r, i } = talon;
   assert.equal(r.word('ehp', i) <= 2, true, 'a talon has 2 hit points');
-  // It dives straight (sideways speed 0), and below row 40 swerves at the ship at speed 2 (the pixels are wide).
+  // It swoops along the sine curve, and below row 84 swerves at the ship at speed 2 (the pixels are wide) or flies straight.
   const vx = Math.abs(r.word('evx', i) << 16 >> 16), ey = r.word('ey', i);
-  assert.ok(ey <= 40 ? vx === 0 : vx === 0 || vx === 2, `sideways speed ${vx} at row ${ey}`);
+  assert.ok(ey < 84 || vx === 0 || vx === 2, `sideways speed ${vx} at row ${ey}`);
   // Its fan: three bullets leave together, so they stay at one height (same downward speed) with sideways speeds -1, 0, 1.
   let fan = false;
   for (let n = talon.n; n <= talon.n + 90 && !fan; n += 3) {
@@ -303,6 +322,45 @@ test('shots hurt the boss; at zero it explodes, scores ten and the waves resume'
   assert.ok(ended, 'the boss dies');
   assert.ok(ended.word('score') >= 10, `ten points (score ${ended.word('score')})`);
   assert.ok(ended.word('nx') > 0 || ended.word('score') >= 10, 'with explosions');
+});
+
+test('while a boss is out the ground stands still; once it is beaten the scroll goes on', { skip }, () => {
+  const still = [20, 40].map(n => play(withBoss()(frames(n)), []).word('sc'));
+  assert.equal(still[0], still[1], 'the scroll does not move during the fight');
+  const beaten = withBoss(1)(frames(60)).replace('  frame+=1\n', '  frame+=1\n  if frame=20 : bhp=0\n');
+  const q = play(beaten, []);
+  assert.equal(q.word('boss'), 0);
+  const sc = q.word('sc') << 16 >> 16;
+  assert.ok(sc <= -39 && sc >= -41, `scrolling again after the boss: 40 rows in frames 21-60 (sc ${sc})`);
+});
+
+test('formations: three fly in a V on one sine curve, keeping their places', { skip }, () => {
+  // The seventh spawn of a cycle is a formation (wave 6), when the sky is clear.
+  const f = n => play(frames(n).replace('  frame+=1\n', '  frame+=1\n  if frame=2 : wave=5 : spawn=1 : ne=0\n'), []);
+  const a = f(3), b = f(30);
+  assert.equal(a.word('ne'), 3, 'three at once');
+  for (let i = 0; i < 3; i++) assert.equal(a.word('ety', i), 2, 'all of the formation type');
+  assert.ok(a.word('ey', 1) > a.word('ey', 0) && a.word('ey', 1) > a.word('ey', 2), 'the leader is in front: a V');
+  const gaps = q => [q.word('ex', 1) - q.word('ex', 0), q.word('ex', 2) - q.word('ex', 1)];
+  assert.deepEqual(gaps(b), [18, 18], 'still 18 apart after weaving (one curve for all three)');
+  const swing = [];
+  for (let n = 4; n <= 40; n += 6) swing.push(f(n).word('ex', 0));
+  assert.ok(Math.max(...swing) - Math.min(...swing) >= 30, `the formation swings from side to side (${swing})`);
+});
+
+test('a diver swoops along the sine curve, then turns at the ship', { skip }, () => {
+  const d = n => play(frames(n).replace('  frame+=1\n', '  frame+=1\n  if frame=2 : ne=1 : ex(0)=40 : ebx(0)=40 : ey(0)=14 : ety(0)=1 : eph(0)=0 : evx(0)=0 : ehp(0)=9 : eclock(0)=99 : spawn=999\n'), []);
+  const path = [6, 10, 14, 18].map(n => { const q = d(n); return [q.word('ex', 0), q.word('ey', 0)]; });
+  assert.ok(path[1][0] > path[0][0], `it swings out to the right first (${JSON.stringify(path)})`);
+  assert.ok(path.every(([x], i) => !i || x !== path[i - 1][0]) && path[3][1] >= path[0][1] + 12, `moving across and down (${JSON.stringify(path)})`);
+});
+
+test('a power-up falls faster than the ground and sways side to side', { skip }, () => {
+  const p = n => play(frames(n).replace('  frame+=1\n', '  frame+=1\n  if frame=10 : pu=1 : pbx=40 : pux=40 : puy=20 : pph=0 : puk=0\n'), []);
+  const ys = [12, 20].map(n => p(n).word('puy'));
+  assert.equal(ys[1] - ys[0], 16, 'two rows a frame (the ground moves one)');
+  const xs = [14, 18, 22, 26, 30, 34, 38, 42, 46].map(n => p(n).word('pux'));
+  assert.ok(Math.max(...xs) - Math.min(...xs) >= 12, `it sways (${xs})`);
 });
 
 test('eight kills bring the boss', { skip }, () => {
@@ -431,16 +489,18 @@ test('a stage is its main tile, with detail tiles dropped in every row or two; t
   assert.ok(mt.includes(0) && mt.includes(4), 'the mixed rows hold both main tiles');
 });
 
-test('G on the menu turns GOD mode on and off; in GOD mode bullets cost no life', { skip }, () => {
+test('G on the menu or in the game turns GOD mode on and off; in GOD mode bullets cost no life', { skip }, () => {
   const menu = src => src.replace('mode = 2', 'mode = 1');
   const on = play(menu(frames(20)), [G_KEY]);
   assert.equal(on.word('god'), 1, 'a press turns it on (holding it does not flip it back)');
-  assert.equal(on.word('n6'), 39, 'the menu shows three more letters: GOD');
-  assert.equal(on.word('frame'), 20, 'and keeps running (the letter group has room)');
-  // The longest menu: COMPOSITE, SOUND ON and GOD. Every letter is an object of group 6; one too many stops the program.
+  assert.equal(on.word('n6'), 14, 'the title is 14 letter objects; the rest of the menu is stamped');
+  assert.equal(on.word('n9'), 11, 'and the menu shows one more line: GOD');
+  assert.equal(on.word('frame'), 20, 'and keeps running');
+  // The longest menu: COMPOSITE, SOUND ON and GOD fill all 12 areas of group 9.
   const longest = play(menu(frames(20)).replace('tv=0 :', 'tv=1 :').replace('god=0 : glast=0', 'god=1 : glast=0'), []);
-  assert.equal(longest.word('n6'), 45);
+  assert.equal(longest.word('n9'), 12);
   assert.equal(longest.word('frame'), 20, 'the longest menu runs');
+  assert.equal(play(frames(20), [G_KEY]).word('god'), 1, 'G works in the game too');
   // A bullet dropped onto the ship at frame 30, as in the game-over test.
   const hit = src => src.replace('  frame+=1\n', '  frame+=1\n  if frame=30 : bx(0)=plx(0)+4 : by(0)=ply(0)+12 : bvx(0)=0 : bvy(0)=0 : nb=1\n');
   const mortal = play(hit(frames(40)), []);
@@ -451,7 +511,7 @@ test('G on the menu turns GOD mode on and off; in GOD mode bullets cost no life'
 
 // ---- power-ups and the enemies of each stage ----
 // At frame 30 a power-up of kind k is put right on the ship.
-const gift = k => src => src.replace('  frame+=1\n', `  frame+=1\n  if frame=30 : pu=1 : pux=plx(0) : puy=ply(0)+4 : puk=${k}\n`);
+const gift = k => src => src.replace('  frame+=1\n', `  frame+=1\n  if frame=30 : pu=1 : pbx=plx(0) : pux=plx(0) : puy=ply(0)+4 : pph=0 : puk=${k}\n`);
 
 test('power-ups: P gives a twin shot for a while, 1UP a life; one is drawn on screen', { skip }, () => {
   const p = play(gift(0)(frames(34)), []);
@@ -462,7 +522,7 @@ test('power-ups: P gives a twin shot for a while, 1UP a life; one is drawn on sc
   assert.ok(xs.some(x => xs.includes(x + 6)), `two shots side by side (x ${xs.join(',')})`);
   assert.equal(play(gift(1)(frames(34)), []).word('lives'), 4, '1UP adds a life');
   // Out of the ship's way, it shows: the P is mostly white and orange (entries 6 and 12) on the blue stone.
-  const shown = play(frames(31).replace('  frame+=1\n', '  frame+=1\n  if frame=30 : pu=1 : pux=40 : puy=60 : puk=0\n'), []);
+  const shown = play(frames(31).replace('  frame+=1\n', '  frame+=1\n  if frame=30 : pu=1 : pbx=40 : pux=40 : puy=60 : pph=0 : puk=0\n'), []);
   const px = shown.g.screen.pixels, W = shown.g.screen.width;
   let lit = 0;
   for (let y = 60; y < 76; y++) for (let x = 40; x < 56; x++) if (![0, 7, 8, 9].includes(px[y * W + x])) lit++;
@@ -471,22 +531,23 @@ test('power-ups: P gives a twin shot for a while, 1UP a life; one is drawn on sc
 
 test('each stage has its own enemies, and each leans the way it flies: frame = (type + stage*2)*3 + bank', { skip }, () => {
   assert.match(original, /objdef 1,60,3,12 /);
-  // The same scene at stage 1 and stage 2 draws different ships where the enemies are.
-  const scene = (lvl, vx = 0) => play(frames(31).replace('n6=0 : lvl=0', `n6=0 : lvl=${lvl}`)
-    .replace('  frame+=1\n', `  frame+=1\n  if frame=30 : ne=2 : ex(0)=30 : ey(0)=20 : ety(0)=0 : ex(1)=100 : ey(1)=20 : ety(1)=1 : eclock(0)=99 : eclock(1)=99 : evx(0)=${vx} : evx(1)=${vx} : spawn=99\n`), []);
+  // The same scene at stage 1 and stage 2 draws different ships where the enemies are. The diver is past its swoop
+  // (row 100), so it steers at the ship (x 72): from x=30 it moves right, from 72 straight on, from 120 left.
+  const scene = (lvl, dx = 100) => play(frames(31).replace('n6=0 : lvl=0', `n6=0 : lvl=${lvl}`)
+    .replace('  frame+=1\n', `  frame+=1\n  if frame=30 : ne=2 : ex(0)=30 : ey(0)=20 : ety(0)=0 : ex(1)=${dx} : ey(1)=100 : ety(1)=1 : eclock(0)=99 : eclock(1)=99 : evx(0)=0 : evx(1)=0 : spawn=99\n`), []);
   const a = scene(0).g.screen.pixels, b = scene(1).g.screen.pixels, W = 160;
-  for (const x0 of [30, 100]) {
+  for (const [x0, y0] of [[30, 21], [98, 101]]) {
     let diff = 0;
-    for (let y = 21; y < 51; y++) for (let x = x0; x < x0 + 14; x++) if (a[y * W + x] !== b[y * W + x]) diff++;
+    for (let y = y0; y < y0 + 30; y++) for (let x = x0; x < x0 + 14; x++) if (a[y * W + x] !== b[y * W + x]) diff++;
     assert.ok(diff > 40, `the ship at x=${x0} differs between stages (${diff} pixels)`);
   }
   // hsp_fr_1 is the frame the last enemy (the stage's diver, type 1) was drawn with: moving right is bank 0.
   const fr = q => q.g.machine.read8(q.r.linked.symbols.get('hsp_fr_1'));
-  for (const [lvl, vx, want] of [[0, 1, 3], [0, 0, 4], [0, -1, 5], [1, 2, 9], [1, -2, 11]]) assert.equal(fr(scene(lvl, vx)), want, `stage ${lvl + 1}, moving ${vx}`);
+  for (const [lvl, dx, want] of [[0, 30, 3], [0, 72, 4], [0, 120, 5], [1, 30, 9], [1, 120, 11]]) assert.equal(fr(scene(lvl, dx)), want, `stage ${lvl + 1}, from x=${dx}`);
 });
 
 test('the player leans the way it moves: frame 0 left, 1 straight, 2 right', { skip }, () => {
-  assert.match(original, /objdef 3,37,1,3 /);
+  assert.match(original, /objdef 3,40,1,3 /);
   const fr = keys => { const q = play(frames(10), keys); return q.g.machine.read8(q.r.linked.symbols.get('hsp_fr_3')); };
   assert.equal(fr([LEFT]), 0);
   assert.equal(fr([]), 1);

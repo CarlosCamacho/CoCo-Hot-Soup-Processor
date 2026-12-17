@@ -43,9 +43,9 @@ const runs = samples => {                      // lengths of the stretches where
 };
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
 
-test('with no sfx nothing is written to the DAC', { skip }, () => {
+test('with no sfx nothing is written to the DAC but the start-up centering', { skip }, () => {
   const { writes } = run('sfx 99\nrepeat 4\nredraw\nloop\n');
-  assert.equal(writes.length, 0);
+  assert.deepEqual(writes.map(w => w.value), [0x80], 'screen sets the DAC to its middle once, so the gate opening later does not click');
 });
 
 test('the shot effect is a falling square wave that lasts its frames and then stops, gate shut and DAC centered', { skip }, () => {

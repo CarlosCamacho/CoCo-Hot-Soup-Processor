@@ -1,0 +1,32 @@
+; 41 Curves from a sine table
+; A table of 32 steps holds one turn of a sine wave, -32 to 32. Each half is the parabola i*(16-i)/2,
+; which stays within 2 of 32*sin all the way round: no real math at run time, just a lookup.
+dim sn,32
+repeat 32
+  i=cnt\16
+  sn(cnt)=i*(16-i)/2
+  if cnt>=16 : sn(cnt)=0-sn(cnt)
+loop
+
+mes "STEP SIN COS"
+repeat 8
+  a=cnt*4
+  mes ""+a+" "+sn(a)+" "+sn((a+8)&31)      ; cos is the sine a quarter turn (8 steps) later
+loop
+
+; A formation: three ships, 18 apart, all on one curve. They swing together and keep their places.
+mes "FORMATION X"
+repeat 5
+  p=cnt*4
+  mes ""+(40+sn(p))+" "+(58+sn(p))+" "+(76+sn(p))
+loop
+
+; A swoop: x follows the sine, and the speed down follows the cosine: fast at the ends of a swing, slow in the turn.
+mes "SWOOP X Y"
+x=40 : y=14
+repeat 9
+  p=cnt*2
+  x=40+sn(p)
+  y=y+1+(sn((p+8)&31)+32)/32
+  mes ""+x+" "+y
+loop

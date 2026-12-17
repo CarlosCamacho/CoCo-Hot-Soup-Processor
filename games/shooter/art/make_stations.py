@@ -25,6 +25,7 @@ KINDS = [
     ('radar dish', '08_tracking_radar_dish', [(c, 0) for c in range(8)]),
 ]
 W, H = 16, 24
+DIM = {6: 4, 5: 4, 4: 3, 13: 12, 9: 8}         # white, near white, light gray, light yellow, light cyan: one step down
 
 
 tiles = []
@@ -52,7 +53,8 @@ for label, name, frames in KINDS:
                 if pair:
                     edge = not at(sx - 1) or not at(sx + 2)
                     t[oy + i][ox + j] = (min if edge else max)(pair, key=lambda v: sum(GAME[v]))
-        tiles.append(t)
+        # A step darker at the top: on the dark grounds the brightest whites and yellows made the stations jump out.
+        tiles.append([[DIM.get(v, v) for v in row] for row in t])
     diff = [y for y in range(H) if any(tiles[a][y] != tiles[first][y] for a in range(first, len(tiles)))]
     print(f'{label}: frames {first}-{len(tiles) - 1}, rows that change {diff[0] if diff else 0}-{diff[-1] + 1 if diff else 0}')
 
