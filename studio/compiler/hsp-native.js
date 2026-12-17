@@ -9,11 +9,12 @@ import {
 // Not in sdk.js yet (worth asking Core to export it): the DECB writer that also loads banked pages.
 import { toDECBBanked } from '../../shared/core/src/driver/formats.js';
 
-// The image loads at $3600 (above PCLEAR 1 and the DOS buffers). CoCo BASIC
-// Studio stops at $4000; HSP strings are fixed buffers and need more room, so
-// this stops at $7F00 (the drawing window starts at $8000). Run with CLEAR 200,&H35FF so BASIC leaves the image alone.
+// The image loads at $3000. Disk BASIC's program text starts at $2601 (PCLEAR 4, the default), so with no BASIC
+// program in memory CLEAR 200,&H2FFF leaves BASIC about 2.5K below $3000 for its strings and stack. CoCo BASIC
+// Studio stops at $4000; HSP strings are fixed buffers and need more room, so this stops at $7F00 (the drawing window
+// starts at $8000). Run with CLEAR 200,&H2FFF so BASIC leaves the image alone. (It was $3600 until the shooter grew.)
 // Not yet qualified on hardware; graphics pages will have to move this again.
-export const imageOrigin = 0x3600;
+export const imageOrigin = 0x3000;
 export const imageLimit = 0x7f00;
 // The test machine starts the stack at the top of this region and it grows down, so the program's data must leave room
 // for it (gosub, graphics calls and the Core runtime all push). A real CoCo keeps BASIC's own stack below the image.
@@ -69,7 +70,7 @@ export const spillStagePages = { 0x3c: 0x30, 0x3d: 0x31, 0x3e: 0x32 };
 export const terrainBankPage = 0x3e;
 export const spriteBankWindow = 0xe000;
 // LOADM copies each bank through this window of the CPU's map. Core's default ($2000) holds BASIC's stack and string
-// space under CLEAR 200,&H35FF, so remapping it mid-load pulls the stack out from under LOADM and it crashes. $4000-$5FFF
+// space under CLEAR 200,&H2FFF, so remapping it mid-load pulls the stack out from under LOADM and it crashes. $4000-$5FFF
 // is above BASIC's memory top and is only filled by our own image, which loads last.
 export const bankLoadWindow = 0x4000;
 const bankRoom = 0xfe00 - spriteBankWindow;

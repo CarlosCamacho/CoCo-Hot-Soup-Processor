@@ -16,7 +16,7 @@
 
 ## Memory
 
-The screen lives in physical blocks `$30..$34` (320x225 needs 36,000 bytes = 5 blocks). On a 128K CoCo 3 those blocks are the lower half of RAM, which the stock map never shows the CPU, so the program image at `$3600..$7000` and the BASIC stack are not touched. The CPU draws through a 24K window at logical `$8000-$DFFF` (slots 4, 5, 6 show blocks b, b+1, b+2), moved only when the block changes. At 160 bytes per row a row can straddle two blocks, but any 24K stretch is addressable at once, so a row or a whole sprite (up to 96 rows) never needs a bank change in the middle. The window sits above the program image (`$3600-$7000`), so the image must stay below `$8000`. The tests cross every boundary.
+The screen lives in physical blocks `$30..$34` (320x225 needs 36,000 bytes = 5 blocks). On a 128K CoCo 3 those blocks are the lower half of RAM, which the stock map never shows the CPU, so the program image at `$3000..$7E00` and the BASIC stack are not touched. The CPU draws through a 24K window at logical `$8000-$DFFF` (slots 4, 5, 6 show blocks b, b+1, b+2), moved only when the block changes. At 160 bytes per row a row can straddle two blocks, but any 24K stretch is addressable at once, so a row or a whole sprite (up to 96 rows) never needs a bank change in the middle. The window sits above the program image (`$3000-$7E00`), so the image must stay below `$8000`. The tests cross every boundary.
 
 **One screen only.** A second page for flipping does not fit alongside the stock CPU map (72,000 bytes against 64K of free blocks). Page flipping needs the CPU's own windows remapped, which means relocating the image. That is the next graphics step.
 
@@ -100,3 +100,6 @@ Compiled sprite routines (`hsp_spr_N`, `_even`, `_odd`) are the biggest part of 
 - `hsp_boot` stages `$3C` and `$3E` in screen blocks at LOADM and copies them into place (BASIC runs from `$3C-$3F`).
 - Cost in the shooter (Core model, 1.79 MHz): about 55K busy cycles per 30 fps frame on average against a 59.7K budget; busy peaks still drop the odd frame.
 - `palmode 1` loads the TV set: for each RGB entry the GIME color whose measured composite color (MAME's CoCo 3 table, normal phase) is nearest in CIE Lab, assigned so different entries stay different. `tests/map.test.js` checks the map against a reference model; `tests/palette.test.js` checks the palettes.
+- `terrcell row,col` draws one map cell again on both pages where it is in view (8 bytes x tile height per copy), so a `terrmap` change to a row already on the screen shows at once (`tests/map.test.js` checks it against the model).
+- `objstamp g,x,y[,frame]` draws through the group's put routine into a scratch record, so it leaves no erase record. With one see-through object over an area (its erase restores the ground there) it makes a HUD cheap: the shooter's went from about 17K to about 8K cycles a frame.
+- The image now starts at `$3000` (`CLEAR 200,&H2FFF`): the shooter outgrew `$3600-$7E00`. `#nocheck` also saved 1.7K there.

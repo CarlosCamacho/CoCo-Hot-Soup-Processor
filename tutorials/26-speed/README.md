@@ -25,3 +25,10 @@ what real HSP prints with the two `speed` lines taken out.
 sum of 0..999 = 499500
 back to the normal speed
 ```
+
+## Smaller and faster arrays: #nocheck
+
+HSP stops with `Array overflow` when a subscript is out of range, so every array access with a variable index checks it.
+`#nocheck` on a line of its own (a CoCo extension, not in real HSP) drops those checks: the shooter's code shrank by
+1.7K and got faster. The cost: an index out of range then reads or writes other memory instead of stopping. Use it once a
+program works.

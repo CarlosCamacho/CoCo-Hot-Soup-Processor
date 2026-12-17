@@ -2,7 +2,7 @@
 
 A power-up is one more object group, with one frame per kind: `objdef 7,44,1,2` uses sprites 44 (P) and 45 (1UP).
 
-- The art comes from `games/shooter/art/make_powerups.py`: the square is filled solid black inside its border, so the letter reads on any ground.
+- The art comes from `games/shooter/art/make_powerups.py` (a chrome square, solid black inside), so the letter reads on any ground.
 - It drifts down one row a frame, the same as the ground, so it seems to sit on the map.
 - When the ship's box and the power-up's box overlap (the same `abs(a-b)<n` test the shots use), it is collected.
 - P sets `twin=300`: the ship fires two shots side by side until the counter runs out (10 seconds at 30 frames a second).

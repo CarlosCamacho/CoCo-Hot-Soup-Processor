@@ -6,7 +6,7 @@ Rules to know:
 
 - A sprite is drawn only if it fits entirely on the screen. A sprite that is partly outside is skipped, so bullets and ships vanish a moment early at the edges (the edge-clipping variant is future work).
 - The sprite can sit on any column, odd or even, so each one is compiled twice. A final `1` in `sprload` ("even only") compiles one copy, rounds `x` down to an even column and uses about half the memory. The third ship here is drawn that way.
-- Sprites are code, so they cost memory: a 48x56 ship is roughly 1.5 to 2.5 KB, a 16x16 sprite around 600 bytes per copy. The image budget (`$3600` to `$7000`) fills up quickly; moving sprite code into banked memory is future work.
+- Sprites are code, so they cost memory: a 48x56 ship is roughly 1.5 to 2.5 KB, a 16x16 sprite around 600 bytes per copy. The image budget (`$3000` to `$7E00`) fills up quickly; moving sprite code into banked memory is future work.
 - Speed: a 16x16 sprite takes about 1,200 CPU cycles, a 48x56 ship about 3,600. One 60 fps frame is about 30,000 cycles, so a screen full of ships is out of reach; keep big sprites few and make bullets small.
 
 `screen.png` is what the CoCo 3 emulator model shows. The program uses art from the asset collection in `assets/arcade-v11/`.

@@ -1,0 +1,23 @@
+#int16
+; Tutorial 36: ground stations in the tile map, and destroying one.
+;
+; A station is just a map tile (terrmap row,col,tile), so it scrolls with the ground for free. When it is destroyed,
+; terrmap puts the plain ground tile back in the map, but the map's rows on the screen were drawn already: terrcell
+; row,col draws that one cell again on both pages, so the station vanishes at once.
+screen 0,160,200,24,2
+terrain "../../games/shooter/art/terrain.gif",0,0,16,24,2        ; tile 0: stone
+terrain "../../games/shooter/art/stations.gif",0,0,16,24,2       ; tile 1: a supply bunker on its pad
+terrain "../../games/shooter/art/stations.gif",32,0,16,24,2      ; tile 2: a laser turret
+terrmap 2,3,1                   ; a bunker in map row 2, column 3
+terrmap 4,6,2                   ; a turret in map row 4, column 6
+terrfill
+sc=0
+repeat 30
+  sc-=1 : scroll sc
+  if cnt=20 {                   ; the bunker is destroyed: plain ground again, on the screen too
+    terrmap 2,3,0
+    terrcell 2,3
+  }
+  redraw
+loop
+end

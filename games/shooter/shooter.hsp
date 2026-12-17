@@ -1,4 +1,5 @@
 #int16
+#nocheck                       ; (CoCo extension) no ARRAY OVERFLOW check on variable indexes: smaller, faster code
 ; ===========================================================================
 ;  CoCo HSP Shooter - three backgrounds (stone, lava, alien), two bosses
 ;  A top-down shooter for the TRS-80 Color Computer 3, written in HSP.
@@ -7,7 +8,7 @@
 ;  Arrows or joystick: move.  Space or joystick button: fire.  BREAK: quit.
 ;  (Press the joystick button once to switch the joystick on.)
 ;  Built with:  node tools/hsp.js games/shooter/shooter.hsp --bin SHOOTER.BIN --dsk SHOOTER.DSK
-;  Run with:    CLEAR 200,&H35FF : LOADM"SHOOTER" : EXEC
+;  Run with:    CLEAR 200,&H2FFF : LOADM"SHOOTER" : EXEC
 ;
 ;  Read the tutorials first (tutorials/01 .. 18). Each idea used here is explained there.
 ;  Layout of this file: setup, then one main loop that calls a subroutine per job.
@@ -40,6 +41,14 @@ terrain "art/terrain.gif",96,0,16,24,2
 terrain "art/terrain.gif",112,0,16,24,2
 terrain "art/terrain.gif",128,0,16,24,2
 terrain "art/terrain.gif",144,0,16,24,2
+; Tiles 10-14: ground stations on concrete pads (art/stations.gif, made by art/make_stations.py from the owner's
+; Shikoku-44 pack): 10 supply bunker, 11 fuel depot, 12 laser turret, 13 missile pod, 14 radar dish. The turret and the
+; pod fire at the ship. Each stage uses three of them (the table st below). Shooting one three times destroys it.
+terrain "art/stations.gif",0,0,16,24,2
+terrain "art/stations.gif",16,0,16,24,2
+terrain "art/stations.gif",32,0,16,24,2
+terrain "art/stations.gif",48,0,16,24,2
+terrain "art/stations.gif",64,0,16,24,2
 sprload 1,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,0,48,56,31       ; the player
 ; Enemies: each stage has its own pair. Type 0 drifts with the ground and fires aimed shots; type 1 dives fast,
 ; zigzagging, and fires a fan of three. Frame = type + stage*2.
@@ -47,7 +56,7 @@ sprload 40,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",48,168,48,56
 sprload 41,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",192,56,48,56,31    ; stage 1 diver: the talon
 sprload 42,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",336,112,48,56,31   ; stage 2 drifter: the armored tank
 sprload 43,"../../assets/arcade-v11/01_ships_and_effects/ships.gif",192,224,48,56,31   ; stage 2 diver: the scarlet
-; Power-ups (32x32 in the pack, filled solid black inside the border by art/make_powerups.py; flag 3 = half size, even x:
+; Power-ups (the owner's chrome pack, via art/make_powerups.py: 32x32, solid black inside; flag 3 = half size, even x:
 ; 16x16, full width so the letters stay readable). P: twin shot for 10 seconds. 1UP: a life.
 sprload 44,"art/powerups.gif",0,0,32,32,3
 sprload 45,"art/powerups.gif",32,0,32,32,3
@@ -93,7 +102,12 @@ objdef 6,20,45,17              ; group 6: the letters (45 objects, 17 frames: th
 sprload 50,"../../assets/arcade-v11/02_bosses/bosses/disc_destroyer.gif",104,6,80,80,27   ; the boss: a 20x40 cell (half size, then half width), no outline (saves memory)
 sprload 51,"../../assets/arcade-v11/02_bosses/bosses/armored_titan.gif",104,8,80,80,27    ; stage 2's boss: 34x40 inside the same size cell (frames must match)
 objdef 8,50,1,2                ; group 8: the boss (frame = lvl: 0 disc destroyer, 1 armored titan)
-objdef 4,10,6,10               ; group 4: HUD digits (6 objects, 10 frames: the digit shown)
+objdef 4,10,1,10               ; group 4: HUD digits (10 frames: the digit), drawn with objstamp
+; The HUD is cheap this way: two see-through 40x10 objects (group 9: the score's area, and the stage's and lives' area) put
+; the ground back under last frame's HUD with one erase each, and the digits are stamped over them with objstamp, which
+; keeps no record and so costs no erase of its own (tutorial 35). Eight objects erased one by one cost ~17K cycles a frame.
+sprload 46,"art/blank.gif",0,0,40,10,1      ; see-through, 40x10
+objdef 9,46,2
 
 ; --- game state: positions live in 16-bit arrays that objdraw reads ---
 dim16 sx,7 : dim16 sy,7      ; player shots
@@ -101,6 +115,9 @@ dim16 ex,3 : dim16 ey,3 : dim16 evx,3 : dim16 ehp,3 : dim16 eclock,3 : dim16 ety
 dim16 bx,14 : dim16 by,14 : dim16 bvx,14 : dim16 bvy,14                ; enemy bullets
 dim16 xx,2 : dim16 xy,2 : dim16 xt,2 : nx=0   ; explosions: place and age
 dim16 dg,5                    ; the score, one decimal digit per element
+dim16 gr,4 : dim16 gc,4 : dim16 gtl,4 : dim16 ghp,4 : dim16 gclk,4 : ng=0 : scd=3 : stg=0 : stgd=1   ; stgd: the stage digit shown (stg+1, 0-9); stations: map row, column, tile, hits left, fire clock
+dim16 st,9                    ; the stations of each stage: stage 1 a base, stage 2 a missile line, stage 3 a listening post
+st(0)=10 : st(1)=11 : st(2)=12 : st(3)=13 : st(4)=11 : st(5)=14 : st(6)=14 : st(7)=12 : st(8)=13
 dim16 plx,1 : dim16 ply,1      ; the player (an array of one, for objdraw)
 ns=0 : ne=0 : nb=0             ; how many of each are alive
 plx(0)=72 : ply(0)=160
@@ -134,7 +151,12 @@ terrfill
   ; 1. The world moves one row down the screen. Scrolling only changes where the page being drawn starts.
   frame+=1
   sc-=1
-  if sc<=0-28800 : sc+=28800 : mr+=1200     ; keep the numbers small; 28800 rows = 1200 map rows, a whole number of ring turns
+  if sc<=0-28800 {                          ; keep the numbers small; 28800 rows = 1200 map rows, a whole number of ring turns
+    sc+=28800 : mr+=1200
+    repeat ng
+      gr(cnt)+=1200
+    loop
+  }
   scroll sc
   rowc+=1
   if rowc>=24 : rowc=0 : gosub *maprow      ; a map row is 24 scroll rows: make the next one before it shows
@@ -142,7 +164,7 @@ terrfill
 
   ; 2. Draw the next picture on the hidden page. First put the terrain back under everything drawn on this page two frames
   ;    ago (last drawn first), then draw this screen's objects: the splash, the menu or the game.
-  objclear 6 : objclear 4 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0 : objclear 7 : objclear 8
+  objclear 6 : objclear 9 : objclear 3 : objclear 5 : objclear 2 : objclear 1 : objclear 0 : objclear 7 : objclear 8
   if mode=0 {
     gosub *drawsplash
   } else {
@@ -178,7 +200,7 @@ terrfill
     over-=1
     if over=0 {
       lvl=0 : lives=3 : ne=0 : nb=0 : ns=0 : nx=0 : hurt=0 : score=0 : dg(0)=0 : dg(1)=0 : dg(2)=0 : dg(3)=0 : dg(4)=0
-      lvl=0 : bg=0 : mixn=0 : pu=0 : twin=0
+      lvl=0 : bg=0 : mixn=0 : pu=0 : twin=0 : stg=0 : stgd=1
       mode=1 : msel=0
     }
   } else {
@@ -189,6 +211,7 @@ terrfill
     gosub *bullets
     gosub *hits
     gosub *booms
+    gosub *stations
     gosub *powerup
   }
   return
@@ -219,6 +242,13 @@ terrfill
       terrmap mr,rnd(10),tb+1+rnd(tn-1)
       if rnd(2) : terrmap mr,rnd(10),tb+1+rnd(tn-1)
       cup=1+rnd(2)
+    }
+    scd-=1
+    if scd<=0 : if ng<4 {              ; a station every 3 to 5 rows: one of this stage's three, away from the edges
+      scd=3+rnd(3)
+      gc(ng)=1+rnd(8) : gtl(ng)=st(bg*3+rnd(3)) : gr(ng)=mr : ghp(ng)=3 : gclk(ng)=30+rnd(40)
+      terrmap mr,gc(ng),gtl(ng)
+      ng+=1
     }
   }
   mr-=1
@@ -454,6 +484,7 @@ terrfill
     loop
     if soundon : sfx 1
     lvl=1-lvl
+    stg+=1 : stgd=(stg+1)\10
     mixn=12                             ; the next 12 map rows mix this stage's ground with the next one's
   }
   return
@@ -555,12 +586,17 @@ terrfill
   gosub *hud
   return
 
-; --- score (five digits, left) and lives (one digit, right) ---
+; --- score (up to five digits, left); stage (S and a digit) and lives (one digit) on the right ---
 *hud
-  repeat 5
-    objput 4,cnt,4+cnt*8,2,dg(cnt)
+  objput 9,0,4,2 : objput 9,1,112,2                       ; the see-through areas (their erase next time is the HUD's)
+  z=0
+  repeat 5                          ; the score, without leading zeros (each digit drawn costs time)
+    if dg(cnt) : z=1
+    if z|(cnt=4) : objstamp 4,4+cnt*8,2,dg(cnt)
   loop
-  objput 4,5,148,2,lives
+  objstamp 6,112,2,9                ; S and the stage number, then the lives
+  objstamp 4,120,2,stgd
+  objstamp 4,144,2,lives
   return
 
 ; --- add one to the score. The digits are kept one per array element so drawing them needs no division. ---
@@ -600,6 +636,56 @@ terrfill
     if puk=1 : if lives<9 : lives+=1
     if soundon : sfx 4
   }
+  return
+
+; --- ground stations: they scroll with the map. Shots wear them down; the turret (12) and the missile pod (13) fire. ---
+*stations
+  i=0
+  repeat
+    if i>=ng : break
+    gy=gr(i)*24-sc                      ; the screen row of the station's top
+    if gy>200 {                         ; scrolled off the bottom: forget it
+      ng-=1 : gr(i)=gr(ng) : gc(i)=gc(ng) : gtl(i)=gtl(ng) : ghp(i)=ghp(ng) : gclk(i)=gclk(ng)
+      continue
+    }
+    gx=gc(i)*16
+    if gtl(i)>=12 : if gtl(i)<=13 : if gy>0 : if gy<140 {
+      gclk(i)-=1
+      if gclk(i)<=0 : if nb<12 {
+        gclk(i)=60+rnd(40)
+        if gtl(i)=12 {                   ; turret: one shot aimed at the ship
+          bx(nb)=gx+6 : by(nb)=gy+12 : bvx(nb)=limit((plx(0)-gx)/32,0-2,2) : bvy(nb)=3 : nb+=1
+        } else {                        ; missile pod: two, straight down
+          bx(nb)=gx+2 : by(nb)=gy+12 : bvx(nb)=0 : bvy(nb)=4 : nb+=1
+          bx(nb)=gx+10 : by(nb)=gy+12 : bvx(nb)=0 : bvy(nb)=4 : nb+=1
+        }
+      }
+    }
+    k=0
+    if gy>=ply(0) : k=ns                ; shots start above the ship: one below it cannot be hit
+    repeat
+      if k>=ns : break
+      if sx(k)+1>=gx : if sx(k)+1<gx+16 : if sy(k)+5>=gy : if sy(k)+5<gy+24 {
+        ns-=1 : sx(k)=sx(ns) : sy(k)=sy(ns)
+        ghp(i)-=1
+        continue
+      }
+      k+=1
+    loop
+    if ghp(i)<=0 {                      ; destroyed: plain ground again, an explosion, three points
+      t=bg*3 : if bg>0 : t+=1
+      terrmap gr(i),gc(i),t
+      terrcell gr(i),gc(i)
+      if nx<2 : xx(nx)=gx+1 : xy(nx)=gy+1 : xt(nx)=0 : nx+=1
+      repeat 3
+        gosub *addscore
+      loop
+      if soundon : sfx 1
+      ng-=1 : gr(i)=gr(ng) : gc(i)=gc(ng) : gtl(i)=gtl(ng) : ghp(i)=ghp(ng) : gclk(i)=gclk(ng)
+      continue
+    }
+    i+=1
+  loop
   return
 
 ; --- GAME OVER, in the middle of the screen: G A M E (gap) O V E R ---

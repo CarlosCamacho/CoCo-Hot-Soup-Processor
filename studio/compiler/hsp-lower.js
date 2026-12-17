@@ -29,7 +29,7 @@ const gosubDepthRecursive = 32;
 const arithmetic = { '+': Op.ADD, '-': Op.SUB, '*': Op.MUL, '/': Op.SDIV, '\\': Op.SREM, '&': Op.AND, '|': Op.OR, '^': Op.XOR, '<<': Op.SHL, '>>': Op.ASHR };
 const comparisons = { '==': 'eq', '!=': 'ne', '<': 'slt', '<=': 'sle', '>': 'sgt', '>=': 'sge' };
 
-export function lower(program, { intBits = 32, exit = 'reset', readAsset = null, terrainPage = null } = {}) {
+export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', readAsset = null, terrainPage = null } = {}) {
   // intBits 16 is a CoCo extension (#int16): every int, cnt and array element is 16-bit
   // and wraps at 16 bits. It is several times faster on the 6809 than HSP's 32-bit ints.
   const INT = intBits === 16 ? I16 : I32;
@@ -434,6 +434,9 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null,
         // A repeat with constant bounds already keeps cnt inside the array: no check needed.
         const current = ir.load(INT, loop.cnt);
         value = INT === I16 ? current : ir.convert(Op.TRUNC, I16, current);
+      } else if (nocheck) {
+        const raw = expression(arg);
+        value = INT === I16 ? raw : ir.convert(Op.TRUNC, I16, raw);
       } else {
         const raw = expression(arg);
         const ok = main.createBlock('subscript_ok');
@@ -1089,6 +1092,17 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null,
         ir.setBlock(ok);
         return ir.call(IRType.VOID, node.name === 'objput' ? group.put : group.erase, [index, ...args.slice(2).map(arg => narrow(expression(arg)))]);
       }
+      case 'objstamp': {
+        // objstamp g,x,y[,frame] (CoCo extension, double-buffered screens): draw a frame of group g with no erase record.
+        // Nothing takes it away later, so use it where something else puts the ground back every frame (HUD digits
+        // over a see-through object that covers them).
+        if (args[0]?.type !== 'int') bad("'objstamp' needs a constant object group number.", args[0] ?? node);
+        const group = graphicsAdded.groups.get(args[0].value);
+        if (!group) bad(`Object group ${args[0].value} has not been defined with 'objdef'.`, args[0]);
+        if (!group.stamp) bad("'objstamp' needs a double-buffered screen: screen 0,256,200,24,2 or screen 0,160,200,24,2.", node);
+        need(group.frames > 1 ? 4 : 3, group.frames > 1 ? 4 : 3);
+        return ir.call(IRType.VOID, group.stamp, args.slice(1).map(arg => narrow(expression(arg))));
+      }
       case 'sprload': return;                                   // compiled up front
       case 'sprput': {
         need(3, 3);
@@ -1126,6 +1140,13 @@ export function lower(program, { intBits = 32, exit = 'reset', readAsset = null,
         // The screen does not change until 'terrfill'; objects erased before then already show the new tile.
         need(2, 2);
         return call('hsp_terrmap', [narrow(expression(args[0])), narrow(expression(args[1]))]);
+      }
+      case 'terrcell': {
+        // terrcell row,col (160x200 map screen): draw map cell (row,col) again on both pages wherever it is in view, so a
+        // terrmap change to a row already on the screen shows at once (for example a destroyed building).
+        need(2, 2);
+        if (graphicsAdded.geometry.width !== 160) bad("'terrcell' needs the tile-map screen: screen 0,160,200,24,2.", node);
+        return call('hsp_terrcell', [narrow(expression(args[0])), narrow(expression(args[1]))]);
       }
       case 'terrfill': {
         // terrfill: copy the terrain map into every row of both pages (about 0.3 s at 1.79 MHz).

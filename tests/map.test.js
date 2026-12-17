@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
-import { loadMachine, runGraphics, readBuffer } from './run-native.js';
+import { loadMachine, runGraphics, readBuffer, runImage } from './run-native.js';
 import { writeGif } from './gif-writer.js';
 
 const emu = await loadMachine();
@@ -61,8 +61,22 @@ class Model {
     for (let r = 0; r < sp.h; r++) for (let c = 0; c < sp.w; c++) if (sp.pixels[r * sp.w + c]) this.pages[p][(row + r) * W + x + c] = sp.pixels[r * sp.w + c];
     this.records[p].set(`${g}.${i}`, { row, x0: 2 * (x >> 1), foot, h: sp.h });
   }
+  stamp(x, y, id) {
+    const sp = this.sprites[id], p = this.back;
+    if (x < 0 || y < 0 || x + sp.w > W || y + sp.h > H) return;
+    const row = mod(this.top[p], H) + y;
+    for (let r = 0; r < sp.h; r++) for (let c = 0; c < sp.w; c++) if (sp.pixels[r * sp.w + c]) this.pages[p][(row + r) * W + x + c] = sp.pixels[r * sp.w + c];
+  }
   clear(g, count) { for (let i = count - 1; i >= 0; i--) this.erase(g, i); }
   terrmap(row, col, tile) { this.map[mod(row, this.R) * 10 + col] = tile; }
+  cell(row, col) {
+    for (const p of [0, 1]) for (let i = 0; i < this.P; i++) {
+      const w = row * this.P + i;
+      if (w < this.top[p] || w >= this.top[p] + H) continue;
+      const b = mod(w, H);
+      for (const r of [b, b + H]) for (let x = col * 16; x < col * 16 + 16; x++) this.pages[p][r * W + x] = this.pixel(w, x);
+    }
+  }
   fill() { this.full(0); this.full(1); }
   redraw() { this.shown = this.back; this.back ^= 1; }
 }
@@ -101,11 +115,20 @@ test('a scrolling tile map, objects and page flips match the reference', { skip 
         const row = Math.floor(top / P) - 1 + rand(4), col = rand(10), tile = rand(tiles.length);
         lines.push(`terrmap ${n(row)},${col},${tile}`); model.terrmap(row, col, tile); maps++;
       } else if (pick < 36) { lines.push('terrfill'); model.fill(); }
+      else if (pick < 40) {
+        const row = Math.floor(top / P) - 2 + rand(Math.ceil(H / P) + 4), col = rand(10);
+        lines.push(`terrcell ${n(row)},${col}`); model.cell(row, col);
+      }
       else if (pick < 72) {
         const g = rand(3), i = rand(counts[g]), id = g + 1;
         const x = rand(W - sprites[id].w + 6) - 3, y = rand(H - sprites[id].h + 6) - 3;
         lines.push(`objput ${g},${i},${n(x)},${n(y)}`); model.put(g, i, x, y, id); puts++;
-      } else if (pick < 80) { const g = rand(3), i = rand(counts[g]); lines.push(`objerase ${g},${i}`); model.erase(g, i); }
+      } else if (pick < 76) { const g = rand(3), i = rand(counts[g]); lines.push(`objerase ${g},${i}`); model.erase(g, i); }
+      else if (pick < 80) {
+        const g = rand(3), id = g + 1;
+        const x = rand(W - sprites[id].w + 6) - 3, y = rand(H - sprites[id].h + 6) - 3;
+        lines.push(`objstamp ${g},${n(x)},${n(y)}`); model.stamp(x, y, id);
+      }
       else if (pick < 88) { const g = rand(3); lines.push(`objclear ${g}`); model.clear(g, counts[g]); }
       else { lines.push('redraw'); model.redraw(); flips++; }
     }
@@ -139,4 +162,20 @@ test('160x200 map diagnostics', () => {
   rejects('screen 0,160,200,4,2\n', /8 to 48 rows/);
   rejects('screen 0,160,200,24,2\nterrain "b.gif",0,0,32,24,2\n', /16 pixels wide/);
   rejects('screen 0,160,200,24,2\nterrain "a.gif",0,0,16,24,2\nterrmap 1,2\n', /terrmap/);
+  rejects('screen 0,256,200,24,2\nterrain "b.gif",0,0,32,12,1\nterrcell 1,2\n', /tile-map screen/);
+  rejects('screen 0,256,200\nsprload 1,"a.gif",0,0,4,4\nobjdef 0,1,2\nobjstamp 0,1,1\n', /double-buffered screen/);
+  rejects('screen 0,160,200,24,2\nterrain "a.gif",0,0,16,24,2\nobjstamp 0,1,1\n', /has not been defined/);
+});
+
+// #nocheck (CoCo extension): a variable subscript is not checked, so the code is smaller; with indexes in range the
+// program behaves the same. Out of range it does not stop (the check is gone), where the checked build stops.
+test('#nocheck drops the subscript check on variable indexes', { skip }, () => {
+  const src = 'dim a,4\ni=2\na(i)=7\nj=i+1\na(j)=a(i)+1\nmes a(2)+a(3)\n';
+  const checked = buildHsp(src), unchecked = buildHsp('#nocheck\n' + src);
+  assert.ok(checked.ok && unchecked.ok);
+  assert.ok(unchecked.imageBytes < checked.imageBytes, `smaller (${unchecked.imageBytes} < ${checked.imageBytes})`);
+  assert.equal(runImage(emu, unchecked.linked).text.trim(), '15');
+  const over = 'dim a,4\ni=9\na(i)=1\nmes "after"\n';
+  assert.match(runImage(emu, buildHsp(over).linked).text, /ARRAY OVERFLOW/);
+  assert.match(runImage(emu, buildHsp('#nocheck\n' + over).linked).text, /after/);
 });

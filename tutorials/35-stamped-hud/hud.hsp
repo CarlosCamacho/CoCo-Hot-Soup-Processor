@@ -1,0 +1,36 @@
+#int16
+; Tutorial 35: a cheap HUD on a scrolling screen. Every object put on a double-buffered screen is erased again two
+; frames later, and each erase has a fixed cost. A HUD of eight digit objects cost the shooter ~17K cycles a frame.
+;
+; Instead: ONE see-through object covers the HUD's area. objput draws nothing for it, but remembers where it was, so its
+; erase (objclear) puts the ground back under the whole area at once. The digits are then drawn with objstamp, which
+; draws a frame of a group with no record at all: nothing erases a stamp except the see-through object's erase.
+screen 0,160,200,24,2
+terrain "../../games/shooter/art/terrain.gif",0,0,16,24,2
+sprload 10,"../../games/shooter/art/hud-font.gif",0,0,8,10,1     ; digits 0-9: sprites 10-19
+sprload 11,"../../games/shooter/art/hud-font.gif",8,0,8,10,1
+sprload 12,"../../games/shooter/art/hud-font.gif",16,0,8,10,1
+sprload 13,"../../games/shooter/art/hud-font.gif",24,0,8,10,1
+sprload 14,"../../games/shooter/art/hud-font.gif",32,0,8,10,1
+sprload 15,"../../games/shooter/art/hud-font.gif",40,0,8,10,1
+sprload 16,"../../games/shooter/art/hud-font.gif",48,0,8,10,1
+sprload 17,"../../games/shooter/art/hud-font.gif",56,0,8,10,1
+sprload 18,"../../games/shooter/art/hud-font.gif",64,0,8,10,1
+sprload 19,"../../games/shooter/art/hud-font.gif",72,0,8,10,1
+sprload 46,"../../games/shooter/art/blank.gif",0,0,40,10,1       ; see-through, 40x10
+objdef 4,10,1,10               ; the digits: only stamped, so one object is enough
+objdef 9,46,1                  ; the see-through area
+dim16 dg,5
+sc=0
+repeat 40
+  sc-=1 : scroll sc
+  objclear 9                    ; the ground goes back under last time's HUD on this page
+  objput 9,0,4,2
+  repeat 5
+    objstamp 4,4+cnt*8,2,dg(cnt)
+  loop
+  redraw
+  dg(4)+=1                      ; count up: the last two digits roll over
+  if dg(4)>=10 : dg(4)=0 : dg(3)+=1
+loop
+end

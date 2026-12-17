@@ -36,11 +36,14 @@ Reals: `double`, `sqrt`, `sin`, `cos`, `tan`, `atan` (1 or 2 arguments), `deg2ra
 `exist "f"` (sets `strsize`: the size, or -1), `bsave "f",var[,size]`, `bload "f",var[,size[,fileoffset]]`; `stat` is 0 afterwards
 Names are `NAME.EXT[:drive]`; ints are saved as HSP's little-endian image. A missing file, full disk or disk error stops with `FILE I/O ERROR`. `bsave` with a file offset is not supported.
 
+## Compiler directives (CoCo extensions)
+`#int16`: all ints, `cnt` and arrays 16-bit. `#nocheck`: no ARRAY OVERFLOW check on variable subscripts (smaller, faster; an index out of range then reads or writes other memory).
+
 ## Graphics (CoCo 3 GIME, 16 colors)
 `screen`, `cls`, `color`, `palcolor`, `palrgb` **(extension)**, `palmode` **(extension)**: 0 RGB colors, 1 colors matched for a TV, `pset`, `boxf`, `line`, `circle`, `pos`, `redraw`, `scroll`
-`sprload` (flags 0-31; 16 = half width), `sprput`, `tileload`, `tilerow`, `terrain`, `terrmap` and `terrfill` **(extensions)**
+`sprload` (flags 0-31; 16 = half width), `sprput`, `tileload`, `tilerow`, `terrain`, `terrmap`, `terrcell` and `terrfill` **(extensions)**
 Screens: 320 or 256 wide by 200 or 225; double buffered `screen 0,256,200,P,2`; tile map `screen 0,160,200,H,2` (16-wide tiles H rows high, `terrmap row,col,tile`). Object groups take up to 32 frames.
-`objdef`, `objput`, `objerase`, `objsync`, `objclear`, `objdraw`
+`objdef`, `objput`, `objerase`, `objsync`, `objclear`, `objdraw`, `objstamp` **(extension)**: draw a frame with no erase record (double-buffered screens)
 
 ## Sound
 `sfx` **(extension)**
