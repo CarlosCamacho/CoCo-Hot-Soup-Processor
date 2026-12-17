@@ -8,7 +8,7 @@
 ;  Arrows or joystick: move.  Space or joystick button: fire.  BREAK: quit.
 ;  (Press the joystick button once to switch the joystick on.)
 ;  Built with:  node tools/hsp.js games/shooter/shooter.hsp --bin SHOOTER.BIN --dsk SHOOTER.DSK
-;  Run with:    CLEAR 200,&H2FFF : LOADM"SHOOTER" : EXEC
+;  Run with:    LOADM"SHOOTER":EXEC     (no CLEAR needed)
 ;
 ;  Read the tutorials first (tutorials/01 .. 18). Each idea used here is explained there.
 ;  Layout of this file: setup, then one main loop that calls a subroutine per job.

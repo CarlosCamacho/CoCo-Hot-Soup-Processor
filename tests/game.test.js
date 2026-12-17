@@ -138,19 +138,30 @@ test('sprite code lives in a bank, and the picture is the same as with everythin
   assert.ok(game.linked.banks[0].bytes.length > 3000, 'the sprites are in it');
   // Object groups map a sprite's page themselves and call its code directly: the game needs no bank veneers at all.
   assert.equal(game.linked.layout.veneers, 0, 'no veneers');
-  // LOADM must not remap the window that holds BASIC's stack ($2000-$3FFF under CLEAR 200,&H2FFF): the banks go in via $4000.
+  // A plain LOADM"SHOOTER":EXEC, no CLEAR: LOADM writes nothing BASIC is using. A CoCo 3 runs BASIC from its RAM copy in
+  // blocks $3C-$3F and keeps its stack and strings at the top of its 32K, so the sprite pages ($30-$32), the map tiles that
+  // do not fit $3E ($33) and the program image itself ($34-) are all staged in screen blocks through the $4000 window;
+  // only the starter goes straight into BASIC's memory, at $0E00 (its graphics pages, unused by a fresh Disk BASIC).
   const records = fromDECB(game.bin).segments;
-  // A CoCo 3 runs BASIC from its RAM copy in blocks $3C-$3F, so LOADM never writes them: both pages are staged in screen
-  // blocks ($30, $31, $32) and hsp_boot (the EXEC address) moves them into place. The map tiles that do not fit $3E are
-  // staged in $33 and copied to low RAM ($0600 up).
-  assert.deepEqual(records.filter(r => r.origin === 0xffa2).map(r => r.bytes[0]), [0x30, 0x31, 0x32, 0x33, 0x3a], 'PAR2 selects each staging block, then restores $3A');
-  assert.equal(game.linked.exec, game.linked.symbols.get('hsp_boot'), 'the program starts at hsp_boot');
-  assert.equal(fromDECB(game.bin).exec, game.linked.exec);
+  const pars = records.filter(r => r.origin === 0xffa2).map(r => r.bytes[0]);
+  assert.deepEqual(pars.slice(0, 4), [0x30, 0x31, 0x32, 0x33], 'PAR2 selects the sprite and tile staging blocks');
+  assert.ok(pars.length >= 6 && pars.at(-1) === 0x3a && pars.slice(4, -1).every((p, i) => p === 0x34 + i), `then the image's blocks from $34, then restores $3A (${pars.map(p => p.toString(16))})`);
+  let par = 0x3a;
+  for (const r of records) {
+    if (r.origin === 0xffa2) { par = r.bytes[0]; continue; }
+    const end = r.origin + r.bytes.length;
+    const staged = par !== 0x3a && r.origin >= 0x4000 && end <= 0x6000;
+    const starter = r.origin >= 0x0e00 && end <= 0x0f00;
+    assert.ok(staged || starter, `record $${r.origin.toString(16)}-$${(end - 1).toString(16)} would write BASIC's memory (PAR2 $${par.toString(16)})`);
+  }
+  assert.equal(fromDECB(game.bin).exec, 0x0e00, 'EXEC runs the starter');
+  assert.equal(game.linked.exec, 0x0e00);
+  const s = game.linked.starter, boot = game.linked.symbols.get('hsp_boot');
+  assert.deepEqual(s.slice(-3), [0x7e, boot >> 8, boot & 255], 'the starter ends by jumping to hsp_boot');
   const ran = play(frames(2), []);
   const bank3c = game.linked.banks.find(b => b.page === 0x3c).bytes;
   assert.deepEqual(Array.from(bank3c.slice(0, 64), (_, i) => ran.g.machine.mmu.readPhys(0x3c * 0x2000 + i)), Array.from(bank3c.slice(0, 64)), 'hsp_boot copied the page into $3C');
   assert.equal(ran.g.machine.mmu.readPhys(0x38 * 0x2000 + 0x71), 0, 'RSTFLG cleared: leaving makes a cold start');
-  assert.equal(records.some(r => r.origin >= 0x2000 && r.origin < 0x4000 && r.origin + r.bytes.length <= 0x3000), false, 'nothing is loaded through $2000-$2FFF');
   assert.equal(buildHsp(frames(2), { exit: 'return', baseDir: dir, bank: false }).ok, false, 'resident, the game is over budget');
 });
 

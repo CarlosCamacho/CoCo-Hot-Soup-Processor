@@ -168,8 +168,25 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
   // The program starts at hsp_boot when pages were staged; it jumps on to the normal entry.
   linked.exec = linked.symbols.get('hsp_boot') ?? linked.entry;
   const staged = linked.banks.map(b => ({ ...b, page: spillStagePages[b.page] ?? b.page }));
-  if (low) for (let k = 0; k * 0x2000 < low.bytes.length; k++) staged.push({ page: lowStagePage + k, bytes: Array.from(low.bytes.slice(k * 0x2000, (k + 1) * 0x2000)) });
-  const bin = staged.length ? toDECBBanked(linked.bytes, linked.origin, linked.exec, staged, { loadWindow: bankLoadWindow }) : toDECB(linked.bytes, linked.origin, linked.entry);
+  let next = lowStagePage;
+  if (low) for (let k = 0; k * 0x2000 < low.bytes.length; k++) staged.push({ page: next++, bytes: Array.from(low.bytes.slice(k * 0x2000, (k + 1) * 0x2000)) });
+  let bin;
+  if (boot && objects.includes(boot)) {
+    // A plain LOADM"NAME":EXEC, no CLEAR first: LOADM must not write where BASIC keeps its stack and strings (the top of
+    // its 32K, which the image reaches), so the image is staged in screen blocks too and only a small starter loads
+    // where BASIC is not looking ($0E00, its graphics pages). EXEC runs the starter: it copies the image into place and
+    // jumps to hsp_boot, which does the rest.
+    const image = Array.from(linked.bytes);
+    const pages = [];
+    for (let k = 0; k * 0x2000 < image.length; k++) { pages.push(next); staged.push({ page: next++, bytes: image.slice(k * 0x2000, (k + 1) * 0x2000) }); }
+    if (next - 1 > 0x37) throw new CompileError(`The program needs screen blocks $30-$${(next - 1).toString(16)} to load; there are 8 ($30-$37).`);
+    const stub = starter(pages, linked.origin, image.length, linked.exec);
+    linked.exec = starterAt;
+    linked.starter = stub;
+    bin = toDECBBanked(stub, starterAt, starterAt, staged, { loadWindow: bankLoadWindow });
+  } else {
+    bin = staged.length ? toDECBBanked(linked.bytes, linked.origin, linked.exec, staged, { loadWindow: bankLoadWindow }) : toDECB(linked.bytes, linked.origin, linked.entry);
+  }
   const dsk = toDSK(linked.bytes, linked.origin, linked.exec, { file: bin, name: diskName });
   linked.bin = bin;                      // the tests load this the way LOADM would, banked pages included
   return {
@@ -195,6 +212,22 @@ function pageTableObject(target, entries) {
 }
 
 const lowStagePage = 0x33;
+// The starter: the one piece LOADM writes straight into BASIC's memory, in its graphics pages ($0E00-$25FF with the
+// default PCLEAR 4), which a fresh Disk BASIC does not use. Hand-assembled (it is linked after everything else):
+//   ORCC #$50 / LDX ,S / LDS #$0E00 / PSHS X        interrupts off; the caller's return address on a stack of our own
+//   per staged block: LDA #page / STA $FFA4 / LDX #$8000 / LDU #dest / loop: LDD ,X++ / STD ,U++ / CMPX #end / BLO loop
+//   LDA #$3C / STA $FFA4 / JMP hsp_boot              BASIC's page back at $8000, then the usual start
+export const starterAt = 0x0e00;
+function starter(pages, origin, length, boot) {
+  const w = v => [(v >> 8) & 0xff, v & 0xff];
+  const out = [0x1a, 0x50, 0xae, 0xe4, 0x10, 0xce, ...w(starterAt), 0x34, 0x10];
+  pages.forEach((page, k) => {
+    const n = Math.min(0x2000, length - k * 0x2000), even = n + (n & 1);
+    out.push(0x86, page, 0xb7, 0xff, 0xa4, 0x8e, 0x80, 0x00, 0xce, ...w(origin + k * 0x2000), 0xec, 0x81, 0xed, 0xc1, 0x8c, ...w(0x8000 + even), 0x25, 0xf7);
+  });
+  out.push(0x86, 0x3c, 0xb7, 0xff, 0xa4, 0x7e, ...w(boot));
+  return out;
+}
 const lowTop = imageOrigin;
 
 function bootObject(target, pages, low = null) {
