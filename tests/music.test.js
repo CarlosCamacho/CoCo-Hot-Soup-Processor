@@ -1,4 +1,4 @@
-// mmload / mmplay / mmstop: MIDI files turned into two square-wave voices and noise drums at build time, played from the
+// mmload / mmplay / mmstop: MIDI files turned into two triangle-wave voices and noise drums at build time, played from the
 // GIME timer's FIRQ. UNQUALIFIED: the DAC writes are captured in a model of the timer; nothing is heard. OpenHSP's hsp3cl has no
 // multimedia, so the conversion is checked against a MIDI file built here, note by note.
 import test from 'node:test';
@@ -75,4 +75,16 @@ test('mmload takes MIDI files and needs the double-buffered screen', () => {
   bad('screen 0,160,200,24,2\nmmload "music/intro.wav",0\n', /MIDI files/);
   bad('screen 0,160,200,24,2\nmmload "music/intro.mid",16\n', /id from 0 to 15/);
   bad('screen 0,320,200\nmmload "music/intro.mid",0\nmmplay 0\n', /double-buffered/);
+});
+
+test('the tune keeps time by its samples: slow frames do not slow it down', { skip }, () => {
+  const { frames } = midiToStream(parseMidi(new Uint8Array(readFileSync(`${shooter}music/death.mid`))));
+  const want = frames * Math.round(SAMPLE_RATE / 30);
+  // The same tune with quick frames and with frames that each take about twice the budget: it lasts as many samples.
+  for (const busy of [0, 1500]) {
+    const body = 'mmplay 1' + (busy ? `\nrepeat ${frames * 2}\n  repeat ${busy} : loop\n  redraw\nloop` : '');
+    const { writes } = run(body, busy ? 30 : frames * 2 + 60);   // an empty frame here is a 60 Hz field
+    const played = writes.length - 1;   // the last write rests the DAC
+    assert.ok(Math.abs(played / want - 1) < 0.06, `busy ${busy}: ${played} samples, the tune is ${want}`);
+  }
 });

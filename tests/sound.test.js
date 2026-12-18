@@ -79,11 +79,14 @@ test('a new effect cuts one that is playing only if its priority is at least as 
   assert.ok(between(after.writes, after.marks[3], after.marks[5]).length > 10, 'a finished effect never blocks the next one');
 });
 
-test('cocojoy reads the stick while a sound plays: the FIRQ is held off, then the DAC is the sound\'s again', { skip }, () => {
-  const { g } = run('sfx 5\nredraw\ncocojoy j\nredraw\n');
+test('cocojoy reads the stick while a sound plays: briefly, with the sound off, then the DAC is the sound\'s again', { skip }, () => {
+  const { g, writes } = run('sfx 5\nredraw\ncocojoy j\nredraw\n');
   assert.equal(g.machine.read8(0xff01) & 8, 0, 'the multiplexer is back on the DAC');
   assert.equal(g.machine.read8(0xff03) & 8, 0);
-  assert.equal(g.machine.gimeTimer.enable, 0x20, 'the timer FIRQ is let through again');
+  // While the sound is on, the DAC only ever holds the effect's two levels: the comparator's $40/$C0 are never heard.
+  const e = effects[5];
+  assert.ok(writes.every(w => w.value === 0x80 || Math.abs(w.value - 0x80) <= e.vol), 'no comparator levels reach the speaker');
+  assert.ok(g.machine.read8(0xff23) & 8, 'the sound is on again after the read');
 });
 
 test('palrgb sets a palette entry to the nearest color the GIME can show', { skip }, () => {

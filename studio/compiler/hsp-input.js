@@ -39,7 +39,7 @@ export function matrixKey(code) {
   return null;
 }
 
-export function addInput(module, { soundIrq = null } = {}) {
+export function addInput(module, { objects = null } = {}) {
   const refs = {};
   const declare = (name, returnType, types) => {
     const params = types.map((type, index) => new Argument(type, `p${index}`, index));
@@ -123,45 +123,35 @@ export function addInput(module, { soundIrq = null } = {}) {
   }
 
   // hsp_joy(port): joystick 0 (right) or 1 (left) as bits 1 left, 2 up, 4 right, 8 down, 16 fire, 32 second fire.
-  // Each axis takes two comparisons against the DAC: below 16 (of 0-63) is one way, 48 and up the other.
-  {
-    const { ir, params: [port] } = declare('hsp_joy', I16, [I16]);
-    // The comparator uses the sound's DAC: with sound playing (a GIME timer FIRQ writes the DAC), the timer's FIRQ is
-    // held off while the stick is read, then the multiplexer goes back to the DAC and the FIRQ is let through again.
-    if (soundIrq) ir.store(k8(0), at(0xff93), { volatile: true });
-    const state = ir.alloca(2, 'state');
-    ir.store(k16(0), state);
-    const setSelect = axis => {                                  // multiplexer: SEL1 is $FF01 bit 3, SEL2 is $FF03 bit 3
-      const sel = ir.binary(Op.ADD, I16, ir.binary(Op.SHL, I16, port, k16(1)), k16(axis));
-      for (const [address, shift] of [[0xff01, 0], [0xff03, 1]]) {
-        const bit = ir.binary(Op.SHL, I16, ir.binary(Op.AND, I16, ir.binary(Op.LSHR, I16, sel, k16(shift)), k16(1)), k16(3));
-        const old = ir.convert(Op.ZEXT, I16, ir.load(I8, at(address), { volatile: true }));
-        ir.store(ir.convert(Op.TRUNC, I8, ir.binary(Op.OR, I16, ir.binary(Op.AND, I16, old, k16(0xf7)), bit)), at(address), { volatile: true });
-      }
-    };
-    // True when the pot is at or above `level` (0-63).
-    const atLeast = level => {
-      ir.store(k8(level << 2), at(0xff20), { volatile: true });
-      ir.asm('\tNOP\n\tNOP\n\tNOP\n\tNOP\n\tNOP\n\tNOP\n\tNOP\n\tNOP\n\tNOP\n\tNOP');   // ~20 cycles for the comparator to settle
-      return ir.icmp('ne', ir.binary(Op.AND, I16, ir.convert(Op.ZEXT, I16, ir.load(I8, at(0xff00), { volatile: true })), k16(0x80)), k16(0));
-    };
-    const add = (condition, bit) => ir.store(ir.binary(Op.OR, I16, ir.load(I16, state), ir.binary(Op.MUL, I16, ir.convert(Op.ZEXT, I16, condition), k16(bit))), state);
-    for (const [axis, low, high] of [[0, 1, 4], [1, 2, 8]]) {
-      setSelect(axis);
-      add(ir.icmp('eq', ir.convert(Op.ZEXT, I16, atLeast(16)), k16(0)), low);
-      add(atLeast(48), high);
-    }
-    ir.store(k8(0xff), at(0xff02), { volatile: true });          // no keyboard column: the rows now show the fire buttons
-    const rows = ir.convert(Op.ZEXT, I16, ir.load(I8, at(0xff00), { volatile: true }));
-    const mask = ir.binary(Op.SHL, I16, k16(1), port);           // right fire is row 0, left fire is row 1
-    add(ir.icmp('eq', ir.binary(Op.AND, I16, rows, mask), k16(0)), 16);
-    const second = ir.binary(Op.SHL, I16, k16(4), port);         // CoCo 3 second buttons: rows 2 and 3
-    add(ir.icmp('eq', ir.binary(Op.AND, I16, rows, second), k16(0)), 32);
-    if (soundIrq) {
-      for (const address of [0xff01, 0xff03]) ir.store(ir.convert(Op.TRUNC, I8, ir.binary(Op.AND, I16, ir.convert(Op.ZEXT, I16, ir.load(I8, at(address), { volatile: true })), k16(0xf7))), at(address), { volatile: true });
-      ir.store(ir.load(I8, soundIrq), at(0xff93), { volatile: true });
-    }
-    ir.ret(ir.load(I16, state));
-  }
+  // Each axis takes two comparisons against the DAC: below 16 (of 0-63) is one way, 48 and up the other. In assembly so
+  // it is short (about 230 cycles): the comparator uses the sound's DAC, so interrupts are held off and the sound is
+  // switched off while it reads, then the DAC's level, the multiplexer (back on the DAC) and the sound are put back.
+  // (The IR version took about 1,100 cycles a call with the DAC at $40/$C0: a 30 Hz buzz under the music on VCCA.)
+  refs.hsp_joy = module.addGlobal(new GlobalValue('hsp_joy', { isFunction: true }));
+  objects?.push({ name: 'hsp_joy.asm', text: joyAssembly() });
   return refs;
+}
+
+function joyAssembly() {
+  const L = ['        SECTION .text', '        EXPORT  hsp_joy'];
+  const o = (...lines) => L.push(...lines.map(line => (/^hsp_/.test(line) ? line : '        ' + line)));
+  // stack after the pushes: 0 result, 1 DAC level, 2 $FF23, 3 CC, 4-5 return, 6-7 port
+  o('hsp_joy', 'PSHS    CC', 'ORCC    #$50', 'LDA     >$FF20', 'LDB     >$FF23', 'PSHS    D', 'ANDB    #$F7', 'STB     >$FF23', 'CLR     ,-S',
+    'LDA     >$FF03', 'ANDA    #$F7', 'TST     7,S', 'BEQ     hsp_joy0', 'ORA     #$08', 'hsp_joy0', 'STA     >$FF03',         // SEL2 = the port
+    'LDA     >$FF01', 'ANDA    #$F7', 'STA     >$FF01',                                                                        // SEL1 = 0: x
+    'LDB     #$40', 'BSR     hsp_jcmp', 'BMI     hsp_joy1', 'INC     ,S', 'hsp_joy1',
+    'LDB     #$C0', 'BSR     hsp_jcmp', 'BPL     hsp_joy2', 'LDA     ,S', 'ORA     #4', 'STA     ,S', 'hsp_joy2',
+    'LDA     >$FF01', 'ORA     #$08', 'STA     >$FF01',                                                                        // SEL1 = 1: y
+    'LDB     #$40', 'BSR     hsp_jcmp', 'BMI     hsp_joy3', 'LDA     ,S', 'ORA     #2', 'STA     ,S', 'hsp_joy3',
+    'LDB     #$C0', 'BSR     hsp_jcmp', 'BPL     hsp_joy4', 'LDA     ,S', 'ORA     #8', 'STA     ,S', 'hsp_joy4',
+    // the buttons: no keyboard column selected, right fire row 0, left fire row 1, second buttons rows 2 and 3
+    'LDA     #$FF', 'STA     >$FF02', 'LDB     >$FF00', 'TST     7,S', 'BEQ     hsp_joy5', 'LSRB', 'hsp_joy5',
+    'BITB    #1', 'BNE     hsp_joy6', 'LDA     ,S', 'ORA     #16', 'STA     ,S', 'hsp_joy6',
+    'BITB    #4', 'BNE     hsp_joy7', 'LDA     ,S', 'ORA     #32', 'STA     ,S', 'hsp_joy7',
+    // put everything back: the multiplexer on the DAC, the DAC's level, the sound switch, interrupts
+    'LDA     >$FF01', 'ANDA    #$F7', 'STA     >$FF01', 'LDA     >$FF03', 'ANDA    #$F7', 'STA     >$FF03',
+    'LDA     1,S', 'STA     >$FF20', 'LDA     2,S', 'STA     >$FF23', 'LDB     ,S', 'CLRA', 'LEAS    3,S', 'PULS    CC,PC');
+  // hsp_jcmp: B = the level (6 bits in bits 7-2); N set when the pot is at or above it (comparator, $FF00 bit 7)
+  o('hsp_jcmp', 'STB     >$FF20', 'LDA     #4', 'hsp_jcmpd', 'DECA', 'BNE     hsp_jcmpd', 'LDB     >$FF00', 'RTS');
+  return L.join('\n') + '\n';
 }

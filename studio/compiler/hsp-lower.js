@@ -419,7 +419,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       intrinsicRefs ??= addIntrinsics(module, INT);
       return ir.call(IRType.VOID, intrinsicRefs.hsp_randomize, [args[0] ? narrow(expression(args[0])) : k16(0)]);
     }
-    inputRefs ??= addInput(module, { soundIrq: graphics?.hsp_snd_irq });
+    inputRefs ??= addInput(module, { objects: assemblyObjects });
     if (node.name === 'vsync') return ir.call(IRType.VOID, inputRefs.hsp_vsync, []);
     // await ms (or wait n = 10n ms): about one video field per 17 ms, at least one.
     const ms = narrow(expression(node.name === 'wait' ? { type: 'binary', op: '*', left: args[0], right: { type: 'int', value: 10, token: node.token }, token: node.token } : args[0]));
@@ -896,7 +896,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   //   getkey v,code         1 while the key with that Windows key code is held (arrows, space, enter, ctrl, esc, Z X C A W).
   //   cocojoy v[,port]      the joystick (port 0 right, 1 left) in the same bits, plus 16 fire and 32 second fire. Extension.
   function input(node) {
-    inputRefs ??= addInput(module, { soundIrq: graphics?.hsp_snd_irq });
+    inputRefs ??= addInput(module, { objects: assemblyObjects });
     const args = node.args;
     args.forEach(arg => { if (typeOf(arg) !== 'int') bad('Input arguments must be integers.', arg); });
     const widen = value => (INT === I16 ? value : ir.convert(Op.ZEXT, INT, value));

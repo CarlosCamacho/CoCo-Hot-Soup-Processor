@@ -10,7 +10,7 @@ mmstop                    ; stop it
 
 The CoCo 3 has no sound chip, only a 6-bit DAC, so the tune is cut down when the program is built:
 
-- two square-wave voices: the highest note sounding (the lead) and the lowest under middle C (the bass)
+- two triangle-wave voices (softer than square waves, which buzz at this sample rate): the highest note sounding (the lead) and the lowest under middle C (the bass)
 - a noise voice for the drums: kick, snare, hat and crash
 - times rounded to frames (1/30 s, one per `redraw`), so a slow frame slows the music
 

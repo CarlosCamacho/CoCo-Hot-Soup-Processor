@@ -1431,7 +1431,6 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   }
 
   if (sound) {
-    refs.hsp_snd_irq = global('hsp_snd_irq', 1);       // $20 while the sound's timer FIRQ is on, else 0 (hsp_joy restores $FF93 from it)
     objects.push({ name: 'hsp_sound.asm', text: soundAssembly(music), resident: true });
     objects.push({ name: 'hsp_firq.asm', text: firqAssembly(music) });   // the FIRQ handlers: never in a bank page (PAR7 changes)
     if (music) for (const name of ['hsp_mmplay', 'hsp_mmstop']) refs[name] = module.addGlobal(new GlobalValue(name, { isFunction: true }));
