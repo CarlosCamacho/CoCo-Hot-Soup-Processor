@@ -1416,9 +1416,9 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   }
 
   if (sound) {
-    objects.push({ name: 'hsp_sound.asm', text: soundAssembly() });
+    objects.push({ name: 'hsp_sound.asm', text: soundAssembly(), resident: true });
     refs.hsp_sfx = module.addGlobal(new GlobalValue('hsp_sfx', { isFunction: true }));
   }
-  objects.push({ name: 'hsp_cls_blast.asm', text: blast.join('\n') + '\n' });   // sprites defined later append to the same list
+  objects.push({ name: 'hsp_cls_blast.asm', text: blast.join('\n') + '\n', resident: true });   // sprites defined later append to the same list
   return { refs, sprites, tiles, groups, paged, pageRows, defineSprite, defineTile, defineTerrain, defineObjects, geometry: { width, height, pitch, total }, objects };
 }

@@ -21,11 +21,11 @@ const build = (source) => {
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
   return r;
 };
-const play = (source, keys, extra = {}) => {
+const play = (source, keys, extra = {}, joystick = [32, 32, 32, 32]) => {
   const r = build(source);
   const g = runGraphics(emu, r.linked, {
     maxCycles: 3_000_000_000,
-    setup: m => { m.keyboard = new Set(keys); m.joystick = [32, 32, 32, 32]; },
+    setup: m => { m.keyboard = new Set(keys); m.joystick = [...joystick]; },
   });
   const word = (name, index = 0) => {
     const key = [...r.linked.symbols.keys()].find(k => k.endsWith(`_${name}`));
@@ -133,9 +133,11 @@ test('sprite code lives in a bank, and the picture is the same as with everythin
   assert.deepEqual(Array.from(run(banked).screen.pixels), Array.from(run(resident).screen.pixels));
   // The game itself uses the bank too (it no longer fits without it).
   const game = build(frames(2));
-  // The 160x200 map screen fills all eight screen blocks $30-$37, so the sprite code goes to $3C-$3D and the map and its tiles to $3E.
-  assert.deepEqual(game.linked.banks.map(b => b.page), [0x3c, 0x3d, 0x3e]);
-  assert.ok(game.linked.banks[0].bytes.length > 3000, 'the sprites are in it');
+  // The 160x200 map screen fills all eight screen blocks $30-$37, so the sprite code goes to $3C-$3D, the map and its tiles
+  // to $3E, and resident code (the sound, the screen fill) to $3F, which $E000 shows whenever no banked routine runs.
+  assert.deepEqual(game.linked.banks.map(b => b.page), [0x3f, 0x3c, 0x3d, 0x3e]);
+  assert.ok(game.linked.banks[1].bytes.length > 3000, 'the sprites are in it');
+  assert.ok(game.linked.symbols.get('hsp_sfx') >= 0xe000, 'the sound code is in $3F');
   // Object groups map a sprite's page themselves and call its code directly: the game needs no bank veneers at all.
   assert.equal(game.linked.layout.veneers, 0, 'no veneers');
   // A plain LOADM"SHOOTER":EXEC, no CLEAR: LOADM writes nothing BASIC is using. A CoCo 3 runs BASIC from its RAM copy in
@@ -144,8 +146,8 @@ test('sprite code lives in a bank, and the picture is the same as with everythin
   // only the starter goes straight into BASIC's memory, at $0E00 (its graphics pages, unused by a fresh Disk BASIC).
   const records = fromDECB(game.bin).segments;
   const pars = records.filter(r => r.origin === 0xffa2).map(r => r.bytes[0]);
-  assert.deepEqual(pars.slice(0, 4), [0x30, 0x31, 0x32, 0x33], 'PAR2 selects the sprite and tile staging blocks');
-  assert.ok(pars.length >= 6 && pars.at(-1) === 0x3a && pars.slice(4, -1).every((p, i) => p === 0x34 + i), `then the image's blocks from $34, then restores $3A (${pars.map(p => p.toString(16))})`);
+  assert.deepEqual(pars.slice(0, 5), [0x37, 0x30, 0x31, 0x32, 0x33], 'PAR2 selects the staging blocks: $3F\'s, the sprites\', the tiles\'');
+  assert.ok(pars.length >= 7 && pars.at(-1) === 0x3a && pars.slice(5, -1).every((p, i) => p === 0x34 + i), `then the image's blocks from $34, then restores $3A (${pars.map(p => p.toString(16))})`);
   let par = 0x3a;
   for (const r of records) {
     if (r.origin === 0xffa2) { par = r.bytes[0]; continue; }
@@ -196,10 +198,23 @@ test('the game opens on the menu at once; fire on START begins the game', { skip
   const idle = play(fromStart(1), []);
   assert.equal(idle.word('mode'), 1, 'the first frame is the menu (no splash)');
   assert.ok(idle.g.screen.pixels.some(v => v === 6), 'and the title letters (white, entry 6) are on screen');
-  assert.equal(idle.word('n9'), 10, 'the stamped lines: START GAME 2, SOUND ON 2, RGB 1, END 1, MADE WITH COCO HSP 4');
+  assert.equal(idle.word('n9'), 13, 'the stamped lines: START GAME 2, SOUND ON 2, RGB 1, CONTROLS 2, R STICK 2, MADE WITH COCO HSP 4');
   const go = play(fromStart(12), [SPACE]);
   assert.equal(go.word('mode'), 2, 'fire starts the game');
   assert.equal(go.word('lives'), 3);
+});
+
+test('the joystick works on the menu from the start: a stick seen centered is used; an empty port (at an edge) never is', { skip }, () => {
+  assert.equal(play(fromStart(2), []).word('usejoy'), 1, 'a centered stick is switched on at once');
+  // Pushed down (the right stick: joystick[0] x, [1] y), it moves the menu's pick like the down arrow.
+  const down = play(fromStart(4).replace('usejoy=0', 'usejoy=1'), [], {}, [32, 63, 32, 32]);
+  assert.equal(down.word('msel'), 1, 'down on the stick moves the pick');
+  // A port that reads at an edge (nothing plugged in) is never switched on, so it cannot move the ship.
+  const empty = play(frames(30), [], {}, [0, 0, 0, 0]);
+  assert.equal(empty.word('usejoy'), 0);
+  assert.equal(empty.word('plx'), 72, 'the ship stays put');
+  // CONTROLS on KEYBOARD reads no stick at all.
+  assert.equal(play(frames(30).replace('ctl=0 :', 'ctl=2 :'), [], {}, [0, 0, 0, 0]).word('plx'), 72);
 });
 
 test('a clean start: the sound gate is shut, and every color stays black until the first picture is in place', { skip }, () => {
@@ -223,7 +238,7 @@ test('a clean start: the sound gate is shut, and every color stays black until t
   assert.ok(firstColor > on, 'the colors come after');
 });
 
-test('menu: down moves the pick, wrapping; fire on SOUND toggles; QUIT ends', { skip }, () => {
+test('menu: fire on SOUND toggles, on RGB switches colors, on CONTROLS picks the next stick; there is no QUIT', { skip }, () => {
   const toMenu = (n, keys, tweak = s => s) => play(tweak(fromStart(n)), keys);
   // Start in the menu with the pick on SOUND, then press fire: the sound switch flips.
   const start = src => src.replace('msel=0 : jlast=0', 'msel=1 : jlast=0');
@@ -235,8 +250,12 @@ test('menu: down moves the pick, wrapping; fire on SOUND toggles; QUIT ends', { 
   const tv = toMenu(8, [SPACE], src => src.replace('msel=0 : jlast=0', 'msel=2 : jlast=0'));
   assert.equal(tv.word('tv'), 1, 'fire on RGB switches to COMPOSITE');
   assert.equal(tv.word('frame'), 8, 'and the menu keeps running');
-  const quit = toMenu(60, [SPACE], src => src.replace('msel=0 : jlast=0', 'msel=3 : jlast=0'));
-  assert.ok(quit.word('frame') < 20, `QUIT ended the program early (frame ${quit.word('frame')})`);
+  const ctl = toMenu(8, [SPACE], src => src.replace('msel=0 : jlast=0', 'msel=3 : jlast=0'));
+  assert.equal(ctl.word('ctl'), 1, 'fire on CONTROLS: right stick to left stick');
+  assert.equal(ctl.word('frame'), 8, 'and the menu keeps running');
+  const kb = play(fromStart(8).replace('msel=0 : jlast=0', 'msel=3 : jlast=0').replace('ctl=0 :', 'ctl=1 :'), [SPACE]);
+  assert.equal(kb.word('ctl'), 2, 'then keyboard');
+  assert.equal(kb.word('n9'), 13, 'KEYBOARD fits the same two areas as R STICK');
   // START: the game begins with 3 lives and mode 2.
   const go = toMenu(10, [SPACE]);
   assert.equal(go.word('mode'), 2, 'fire on START GAME starts play');
@@ -493,12 +512,12 @@ test('G on the menu or in the game turns GOD mode on and off; in GOD mode bullet
   const menu = src => src.replace('mode = 2', 'mode = 1');
   const on = play(menu(frames(20)), [G_KEY]);
   assert.equal(on.word('god'), 1, 'a press turns it on (holding it does not flip it back)');
-  assert.equal(on.word('n6'), 14, 'the title is 14 letter objects; the rest of the menu is stamped');
-  assert.equal(on.word('n9'), 11, 'and the menu shows one more line: GOD');
+  assert.equal(on.word('n6'), 13, 'the title is 13 letter objects; the rest of the menu is stamped');
+  assert.equal(on.word('n9'), 14, 'and the menu shows one more line: GOD');
   assert.equal(on.word('frame'), 20, 'and keeps running');
-  // The longest menu: COMPOSITE, SOUND ON and GOD fill all 12 areas of group 9.
-  const longest = play(menu(frames(20)).replace('tv=0 :', 'tv=1 :').replace('god=0 : glast=0', 'god=1 : glast=0'), []);
-  assert.equal(longest.word('n9'), 12);
+  // The longest menu: COMPOSITE, KEYBOARD and GOD fill all 15 areas of group 9.
+  const longest = play(menu(frames(20)).replace('tv=0 : ctl=0', 'tv=1 : ctl=2').replace('god=0 : glast=0', 'god=1 : glast=0'), []);
+  assert.equal(longest.word('n9'), 15);
   assert.equal(longest.word('frame'), 20, 'the longest menu runs');
   assert.equal(play(frames(20), [G_KEY]).word('god'), 1, 'G works in the game too');
   // A bullet dropped onto the ship at frame 30, as in the game-over test.

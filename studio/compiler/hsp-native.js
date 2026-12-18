@@ -102,6 +102,15 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     assembled.object.name = unit.name;
     return { unit, object: assembled.object };
   });
+  // Resident code: with page $3F free for the program (an 8-block screen), code that never runs while another page is
+  // mapped at $E000 (the sound, the screen fill, music and pictures) lives there. $3F is what $E000 shows whenever no
+  // banked routine is running, so it is called directly: its labels are marked as data, which makes no call veneers.
+  if (pages.includes(0x3f) && banked) {
+    for (const { unit } of units) if (unit.resident && unit.bank == null) {
+      unit.bank = 0x3f;
+      unit.dataLabels = [...unit.text.matchAll(/^\s+EXPORT\s+(\S+)/gm)].map(m => m[1]);
+    }
+  }
   // Data with a page of its own (the terrain) goes there first; its code reads it with that page mapped, so it never
   // moves back into the image. Labels on it are data, not functions, so no call veneers are made for them.
   for (const { unit, object } of units) {
