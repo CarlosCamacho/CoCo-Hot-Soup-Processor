@@ -1,6 +1,6 @@
 # Hyper Valkyrie
 
-A top-down, vertically scrolling arcade shooter for the TRS-80 Color Computer 3, written in HSP and compiled to a native program. Art: `assets/arcade-v11/`, the Shikoku-44 station and power-up packs, and the owner's ground tiles; music: `music/intro.mid` (menu) and `music/death.mid` (game over).
+A top-down, vertically scrolling arcade shooter for the TRS-80 Color Computer 3, written in HSP and compiled to a native program. Art: `assets/arcade-v11/`, the Shikoku-44 station and power-up packs, and the owner's ground tiles; music: `music/intro.mid` (menu; Shikoku-44 "Cinematic") and `music/death.mid` (game over).
 
 - Screen: 160x200, 16 colors, double buffered, over a scrolling tile map that never repeats (tutorial 32). 30 fps.
 - Menu: START GAME, SOUND ON/MUTED, RGB/COMPOSITE (colors matched for a TV), CONTROLS (right stick, left stick, keyboard). The logo is a picture (`art/logo.gif`, made by `art/make_logo.py`) with a light band sweeping across it (`gmode 5`, tutorial 42); the intro tune plays only on the menu.

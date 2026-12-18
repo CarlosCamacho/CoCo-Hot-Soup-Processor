@@ -142,8 +142,8 @@ buffer 1
 picload "art/logo.gif"
 gsel 0
 
-; --- music: MIDI files turned into two voices and drums at build time (tutorial 43). The intro loops on the menu; the
-;     death tune plays once when the last ship is lost. Sound effects play over it.
+; --- music: MIDI files turned into a pulse lead, chord arpeggio, bass and drums at build time (tutorial 43). The intro
+;     (Shikoku-44 "Cinematic") loops on the menu; the death tune plays once when the last ship is lost.
 mmload "music/intro.mid",0,1
 mmload "music/death.mid",1
 
