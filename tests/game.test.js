@@ -512,7 +512,7 @@ test('G on the menu or in the game turns GOD mode on and off; in GOD mode bullet
   const menu = src => src.replace('mode = 2', 'mode = 1');
   const on = play(menu(frames(20)), [G_KEY]);
   assert.equal(on.word('god'), 1, 'a press turns it on (holding it does not flip it back)');
-  assert.equal(on.word('n6'), 13, 'the title is 13 letter objects; the rest of the menu is stamped');
+  assert.equal(on.word('n6'), 0, 'no title letter objects: the logo is a picture and the menu lines are stamped');
   assert.equal(on.word('n9'), 14, 'and the menu shows one more line: GOD');
   assert.equal(on.word('frame'), 20, 'and keeps running');
   // The longest menu: COMPOSITE, KEYBOARD and GOD fill all 15 areas of group 9.
@@ -566,7 +566,7 @@ test('each stage has its own enemies, and each leans the way it flies: frame = (
 });
 
 test('the player leans the way it moves: frame 0 left, 1 straight, 2 right', { skip }, () => {
-  assert.match(original, /objdef 3,40,1,3 /);
+  assert.match(original, /objdef 3,47,1,3 /);
   const fr = keys => { const q = play(frames(10), keys); return q.g.machine.read8(q.r.linked.symbols.get('hsp_fr_3')); };
   assert.equal(fr([LEFT]), 0);
   assert.equal(fr([]), 1);
@@ -663,4 +663,22 @@ test('the stage shows in the HUD, S and a digit; each stage places its own three
     const seen = kinds(bg);
     assert.ok(seen.length >= 1 && seen.every(t => allowed.includes(t)), `stage ${bg + 1}: stations ${seen} within ${allowed}`);
   }
+});
+
+// ---- music and the two explosion sounds ----
+const byte = (q, name) => q.g.machine.read8(q.r.linked.symbols.get(name));
+
+test('music: the intro tune plays on the menu and stops when the game starts', { skip }, () => {
+  assert.equal(byte(play(fromStart(3), []), 'hsp_mus_on'), 1, 'the menu plays the intro');
+  assert.equal(byte(play(fromStart(12), [SPACE]), 'hsp_mus_on'), 0, 'START stops it');
+});
+
+test('the player\'s death is a big explosion (five blasts) with its own sound; a station has another', { skip }, () => {
+  // The effects differ in how fast they fade (dvol): ship 7, station 5, the player's big explosion 3.
+  const big = play(frames(32).replace('  frame+=1\n', '  frame+=1\n  if frame=30 : gosub *bigboom\n'), []);
+  assert.equal(big.word('nx'), 5, 'five blasts');
+  assert.equal(byte(big, 'hsp_snd_dvol'), 3, 'the big explosion sound');
+  const ground = play(station(0)(frames(33)).replace('gfi(0)=999', 'gfi(0)=999 : ghp(0)=0'), []);
+  assert.equal(ground.word('ng'), 0, 'the station is destroyed');
+  assert.equal(byte(ground, 'hsp_snd_dvol'), 5, 'the ground blast sound');
 });

@@ -10,6 +10,7 @@
 // hardware, and it does not use Core's runtime or its #118 graphics guard because
 // it never calls BASIC or Core's BASIC-hosted graphics runtime. See
 // docs/architecture/GRAPHICS.md for the contract and the open risks.
+import { picturesAssembly } from './hsp-pictures.js';
 import { compileSprite, compileSaveRestore } from '../gfx/sprite-compiler.js';
 import { soundAssembly } from './hsp-sound.js';
 import { Argument, GlobalValue, IRBuilder, IRFunction, IRType, Op, constInt } from '../../shared/core/sdk.js';
@@ -80,7 +81,7 @@ export function nearestColor(r, g, b) {
 // terrainPage: the physical page that holds the terrain pattern and tiles of a double-buffered screen (null = in the image).
 // Code that reads them maps it at $E000 (PAR7) and puts back $3F, BASIC's page there, which is also what the bank veneers
 // treat as "nothing mapped".
-export function addGraphics(module, { width, height, virtual = 0, pages = 1, sound = false, exit = 'reset', terrainPage = null }) {
+export function addGraphics(module, { width, height, virtual = 0, pages = 1, sound = false, music = null, exit = 'reset', terrainPage = null }) {
   const pitch = width / 2;
   // pages 2: two pages of virtual+height rows each, shown one at a time and drawn into the other (see 'hsp_redraw').
   // The terrain is a pattern that repeats every `virtual` rows, so a scroll is only a start-address change and an
@@ -1169,15 +1170,22 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
       out_(`        IMPORT  __direct_${spr(k)}_even`, `        IMPORT  ${spr(k)}_pg`);
       if (!evenOnly) out_(`        IMPORT  __direct_${spr(k)}_odd`);
     }
-    // Map the sprite's page at $E000 and call its code there directly (no veneer), then put BASIC's page back.
-    const call = (k, kind) => [`        LDA     >${spr(k)}_pg`, '        STA     >$FFA7', `        JSR     __direct_${spr(k)}_${kind}`, '        LDA     #$3F', '        STA     >$FFA7'];
+    // Map the sprite's page at $E000 and call its code there directly (no veneer), then put BASIC's page back. On the map
+    // screen this code itself lives in page $3F (resident, at $E000), so it cannot map another page there under its own
+    // feet: hsp_spcall, in the image, does it (A = page, Y = code).
+    if (mapMode) out_('        IMPORT  hsp_spcall');
+    if (mapMode && !objects.some(o => o.name === 'hsp_spcall.asm')) {
+      objects.push({ name: 'hsp_spcall.asm', text: ['        SECTION .text', '        EXPORT  hsp_spcall', 'hsp_spcall', '        STA     >$FFA7', '        JSR     ,Y', '        LDA     #$3F', '        STA     >$FFA7', '        RTS', ''].join('\n') });
+    }
+    const call = (k, kind) => (mapMode ? [`        LDY     #__direct_${spr(k)}_${kind}`, `        LDA     >${spr(k)}_pg`, '        JSR     >hsp_spcall']
+      : [`        LDA     >${spr(k)}_pg`, '        STA     >$FFA7', `        JSR     __direct_${spr(k)}_${kind}`, '        LDA     #$3F', '        STA     >$FFA7']);
     // Several frames: a table of { code, page } per frame, indexed by the frame number.
     const tables = [];
     const drawFrame = kind => {
       if (frames === 1) return call(0, kind);
       if (!tables.includes(kind)) tables.push(kind);
-      return [`        LDB     >hsp_fr_${g}`, '        LSLB', '        LSLB', `        LDY     #hsp_ft_${g}_${kind}`, '        LEAY    B,Y', '        LDA     [2,Y]', '        STA     >$FFA7',
-        '        JSR     [,Y]', '        LDA     #$3F', '        STA     >$FFA7'];
+      return [`        LDB     >hsp_fr_${g}`, '        LSLB', '        LSLB', `        LDY     #hsp_ft_${g}_${kind}`, '        LEAY    B,Y', '        LDA     [2,Y]',
+        ...(mapMode ? ['        LDY     ,Y', '        JSR     >hsp_spcall'] : ['        STA     >$FFA7', '        JSR     [,Y]', '        LDA     #$3F', '        STA     >$FFA7'])];
     };
     // hsp_rec_g: A = object index -> U = its record for the page being drawn.
     const recDone = next();
@@ -1281,7 +1289,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     }
     out_('        SECTION .bss', `hsp_obj_${g}`, `        RMB     ${count * record}`, `hsp_fr_${g}`, '        RMB     1', `hsp_tmp_${g}`, '        RMB     2', `hsp_wrap_${g}`, '        RMB     2', `hsp_rows_${g}`, '        RMB     1',
       `hsp_cnt_${g}`, '        RMB     1', `hsp_ptr_${g}`, '        RMB     2', `hsp_stp_${g}`, '        RMB     4');
-    objects.push({ name: `hsp_obj_${g}.asm`, text: L.join('\n') + '\n' });
+    objects.push({ name: `hsp_obj_${g}.asm`, text: L.join('\n') + '\n', resident: mapMode });
     for (const name of ['put', 'erase', 'clear', 'draw', 'stamp']) refs[`hsp_obj${name}_${g}`] = module.addGlobal(new GlobalValue(`hsp_obj${name}_${g}`, { isFunction: true }));
     groups.set(g, { count, frames, record, put: refs[`hsp_objput_${g}`], erase: refs[`hsp_objerase_${g}`], clear: refs[`hsp_objclear_${g}`], draw: refs[`hsp_objdraw_${g}`], stamp: refs[`hsp_objstamp_${g}`] });
     return groups.get(g);
@@ -1415,10 +1423,19 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     return groups.get(g);
   }
 
+  // Pictures for gcopy (hsp-pictures.js): the 160x200 map screen only for now.
+  function definePictures(pictures, modes) {
+    if (!mapMode) throw new Error("'gcopy' needs the 160x200 map screen for now: screen 0,160,200,24,2.");
+    refs.hsp_gfx_gmode = global('hsp_gfx_gmode', 1);
+    refs.hsp_gcopy = module.addGlobal(new GlobalValue('hsp_gcopy', { isFunction: true }));
+    objects.push({ name: 'hsp_pic.asm', text: picturesAssembly(pictures, modes, paletteRGB), resident: true });
+  }
+
   if (sound) {
-    objects.push({ name: 'hsp_sound.asm', text: soundAssembly(), resident: true });
+    objects.push({ name: 'hsp_sound.asm', text: soundAssembly(music), resident: true });
+    if (music) for (const name of ['hsp_mmplay', 'hsp_mmstop']) refs[name] = module.addGlobal(new GlobalValue(name, { isFunction: true }));
     refs.hsp_sfx = module.addGlobal(new GlobalValue('hsp_sfx', { isFunction: true }));
   }
   objects.push({ name: 'hsp_cls_blast.asm', text: blast.join('\n') + '\n', resident: true });   // sprites defined later append to the same list
-  return { refs, sprites, tiles, groups, paged, pageRows, defineSprite, defineTile, defineTerrain, defineObjects, geometry: { width, height, pitch, total }, objects };
+  return { refs, sprites, tiles, groups, paged, pageRows, defineSprite, defineTile, defineTerrain, defineObjects, definePictures, geometry: { width, height, pitch, total }, objects };
 }

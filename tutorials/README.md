@@ -57,5 +57,7 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 39 | `39-animated-cells` | animated map cells: `terrcell` rows, tiles in low memory |
 | 40 | `40-see-through-tiles` | see-through tiles: `terrback` |
 | 41 | `41-sine-curves` | curves from a sine table: formations and swoops |
+| 42 | `42-pictures` | pictures: `buffer`, `picload`, `gmode`, `gcopy` |
+| 43 | `43-music` | music from MIDI files: `mmload`, `mmplay`, `mmstop` |
 
 The whole game built from these lessons is `games/shooter/`.

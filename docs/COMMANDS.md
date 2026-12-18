@@ -44,9 +44,11 @@ Names are `NAME.EXT[:drive]`; ints are saved as HSP's little-endian image. A mis
 `sprload` (flags 0-31; 16 = half width, applied before the outline (4) so the outline is one wide pixel all round), `sprput`, `tileload`, `tilerow`, `terrain`, `terrmap`, `terrcell` (row,col or row,col,first row,end row), `terrback` (see-through tiles, terrain flag 8) and `terrfill` **(extensions)**
 Screens: 320 or 256 wide by 200 or 225; double buffered `screen 0,256,200,P,2`; tile map `screen 0,160,200,H,2` (16-wide tiles H rows high, `terrmap row,col,tile`). Object groups take up to 32 frames.
 `objdef`, `objput`, `objerase`, `objsync`, `objclear`, `objdraw`, `objstamp` **(extension)**: draw a frame with no erase record (double-buffered screens)
+Pictures (mapped; tile-map screens only): `buffer id` (1-31), `picload "f.gif"` (mode 0, even width up to 254, height up to 255; stored in the image), `gsel 0`, `gmode 0|2|5|6` (copy, see-through, add, subtract: 5/6 pick the nearest of the 16 palette colors), `gcopy id,x,y,w,h` (at `pos`; clipped; x and width even). Other `gmode` values, `gsel` of a buffer and drawing into a buffer stop the build.
 
 ## Sound
-`sfx` **(extension)**
+`sfx` **(extension)**: effects 0-7
+`mmload "f.mid",id[,mode]`, `mmplay id`, `mmstop` (mapped: a standard MIDI file is turned into two square voices plus noise drums at build time; mode 1 loops; double-buffered screens only; WAV and other formats stop the build)
 
 ## Not supported yet (each stops the build with a clear message)
-`font`, `gcopy`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`
+`font`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`

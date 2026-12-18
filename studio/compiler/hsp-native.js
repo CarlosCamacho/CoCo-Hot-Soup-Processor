@@ -105,8 +105,14 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
   // Resident code: with page $3F free for the program (an 8-block screen), code that never runs while another page is
   // mapped at $E000 (the sound, the screen fill, music and pictures) lives there. $3F is what $E000 shows whenever no
   // banked routine is running, so it is called directly: its labels are marked as data, which makes no call veneers.
+  // The biggest go first; what does not fit stays in the image. (Sizes are measured from the assembled code.)
   if (pages.includes(0x3f) && banked) {
-    for (const { unit } of units) if (unit.resident && unit.bank == null) {
+    let room = bankRoom;
+    const resident = units.filter(({ unit }) => unit.resident && unit.bank == null).sort((a, b) => textSize(b.object) - textSize(a.object));
+    for (const { unit } of resident) {
+      const size = textSize(units.find(u => u.unit === unit).object);
+      if (size > room) continue;
+      room -= size;
       unit.bank = 0x3f;
       unit.dataLabels = [...unit.text.matchAll(/^\s+EXPORT\s+(\S+)/gm)].map(m => m[1]);
     }

@@ -1,0 +1,25 @@
+#int16
+; Tutorial 42: pictures. 'buffer 1' then 'picload' loads a GIF into buffer 1 when the program is built; 'gsel 0' goes
+; back to the screen. 'pos x,y : gcopy 1,sx,sy,w,h' copies part of it to x,y on the page being drawn. 'gmode' says how:
+; 0 every pixel, 2 see-through (color 0 is not drawn), 5 add (brighter), 6 subtract (darker).
+;
+; The title is drawn once on each page (the first two frames). Then a bright strip runs across it: copying the title over
+; itself in add mode makes the steel shine there, and a see-through copy puts back the strip from two frames before.
+screen 0,160,200,24,2
+terrain "../../games/shooter/art/terrain.gif",0,0,16,24,2
+terrfill
+buffer 1
+picload "../../games/shooter/art/logo.gif"
+gsel 0
+repeat 40
+  if cnt<2 {
+    gmode 2
+    pos 46,40 : gcopy 1,0,28,68,16      ; HYPER (the picture's lower left)
+    pos 8,60 : gcopy 1,0,0,144,28       ; VALKYRIE (its top)
+  }
+  t=cnt*2-8                             ; the shine moves 2 pixels a frame
+  gmode 2 : pos 4+t,60 : gcopy 1,t-4,0,10,28
+  gmode 5 : pos 8+t,60 : gcopy 1,t,0,6,28
+  redraw
+loop
+end

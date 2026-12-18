@@ -3,6 +3,7 @@
 // (HSP's dynamic retyping is diagnosed). A string on the left of '+' converts
 // an int on the right to text (HSP's left operand decides the type; verified).
 // Strings are fixed-capacity buffers; see hsp-strings.js.
+import { parseMidi, midiToStream } from './hsp-music.js';
 import { CompileError } from './hsp-lexer.js';
 import { GlobalValue, IRBuilder, IRFunction, IRModule, IRType, Op, constInt } from '../../shared/core/sdk.js';
 import { createConsole } from './hsp-native.js';
@@ -207,6 +208,8 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   let screenNode = null;
   let usesMes = null;
   const spriteNodes = [];
+  const pictureNodes = [];
+  const musicNodes = [];
   const sprputIds = new Set();      // sprites drawn with sprput (the others are drawn only by objects)
   const objectNodes = [];
   const tileNodes = [];
@@ -251,15 +254,33 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       if (value.type === 'gfx' && value.name === 'terrain') terrainNodes.push(value);
       if (value.type === 'gfx' && value.name === 'terrmap') usesTerrmap ??= value;
       if (value.type === 'gfx' && value.name === 'sfx') usesSfx ??= value;
+      if (value.type === 'gfx' && value.name === 'mmload') musicNodes.push(value);
+      if (value.type === 'gfx' && (value.name === 'mmplay' || value.name === 'mmstop')) usesSfx ??= value;
+      if (value.type === 'gfx' && ['buffer', 'picload', 'gsel', 'gmode', 'gcopy'].includes(value.name)) pictureNodes.push(value);
       if (value.type === 'mes') usesMes ??= value;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') findScreen(child);
     }
   };
   findScreen(program);
   if (screenNode && usesMes) throw new CompileError("'mes' cannot be used together with 'screen' yet (no graphics text).", usesMes.token);
+  // mmload "tune.mid",id[,mode]: a MIDI file converted at build time (hsp-music.js); mode 1 loops it.
+  let music = null;
+  for (const node of musicNodes) {
+    const [file, id, mode] = node.args;
+    if (!file || file.type !== 'str') throw new CompileError("'mmload' needs the file name as a string in quotes.", node.token);
+    if (!/\.midi?$/i.test(file.value)) throw new CompileError("'mmload' plays MIDI files (.mid) here; sound files need the sound chip a CoCo 3 does not have.", node.token);
+    if (!id || id.type !== 'int' || id.value < 0 || id.value > 15) throw new CompileError("'mmload' needs a constant id from 0 to 15.", node.token);
+    if (mode && (mode.type !== 'int' || ![0, 1].includes(mode.value))) throw new CompileError("'mmload' modes are 0 (play once) and 1 (loop).", node.token);
+    if (!readAsset) throw new CompileError("'mmload' needs a way to read files (build through tools/hsp.js).", node.token);
+    music ??= { tunes: new Map() };
+    if (music.tunes.has(id.value)) throw new CompileError(`Music ${id.value} is already loaded.`, node.token);
+    try { music.tunes.set(id.value, { ...midiToStream(parseMidi(readAsset(file.value))), loop: mode?.value === 1 }); }
+    catch (error) { throw new CompileError(`Cannot read '${file.value}' as MIDI: ${error.message}`, file.token); }
+  }
+  if (music && !usesSfx) usesSfx = musicNodes[0];
   if (screenNode) {
-    const added = addGraphics(module, { width: screenNode.args[1].value, height: screenNode.args[2].value, virtual: screenNode.args[3]?.value ?? 0, pages: screenNode.args[4]?.value ?? 1, sound: !!usesSfx, exit, terrainPage: (screenNode.args[4]?.value ?? 1) === 2 ? terrainPage : null });
-    if (usesSfx && (screenNode.args[4]?.value ?? 1) !== 2) throw new CompileError("'sfx' needs a double-buffered screen (screen 0,256,200,24,2): sound is played while 'redraw' waits.", usesSfx.token);
+    const added = addGraphics(module, { width: screenNode.args[1].value, height: screenNode.args[2].value, virtual: screenNode.args[3]?.value ?? 0, pages: screenNode.args[4]?.value ?? 1, sound: !!usesSfx, music, exit, terrainPage: (screenNode.args[4]?.value ?? 1) === 2 ? terrainPage : null });
+    if (usesSfx && (screenNode.args[4]?.value ?? 1) !== 2) throw new CompileError(usesSfx.name !== 'sfx' ? `'${usesSfx.name}' needs a double-buffered screen (screen 0,256,200,24,2): music is played while 'redraw' waits.` : "'sfx' needs a double-buffered screen (screen 0,256,200,24,2): sound is played while 'redraw' waits.", usesSfx.token);
     graphics = added.refs;
     graphicsAdded = added;
     sprites = () => added.sprites;
@@ -270,7 +291,9 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     else if (terrainNodes.length) throw new CompileError("'terrain' needs a double-buffered screen: screen 0,256,200,24,2.", terrainNodes[0].token);
     if (usesTerrmap && !added.paged) throw new CompileError("'terrmap' needs a double-buffered screen with 'terrain' tiles.", usesTerrmap.token);
     for (const node of objectNodes) defineObjects(node, added);
+    loadPictures(added);
   }
+  if (!screenNode && pictureNodes.length) throw new CompileError(`'${pictureNodes[0].name}' needs a screen (screen 0,160,200,24,2).`, pictureNodes[0].token);
   let inSubroutine = false;
   let nesting = 0;
 
@@ -936,6 +959,48 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   // with no seam; 2h must equal the screen's buffer height. Every other tile is shifted down by half its height. Flag 1
   // mutes a tile like tileload. Flag 2 uses the tile whole (h = the buffer height, no mirror): for art that is already
   // seamless top to bottom. With 'terrmap' in the program every tile is also kept on its own so the map can change.
+  // buffer id / picload "file.gif": a picture loaded at build time (gcopy copies from it); gsel 0 goes back to the screen.
+  // gmode 0, 2, 5 or 6 (constant) sets how gcopy draws. See hsp-pictures.js.
+  function loadPictures(added) {
+    const pictures = new Map(), modes = new Set();
+    let current = null;
+    for (const node of pictureNodes) {
+      const [a] = node.args;
+      const constant = (arg, what) => { if (!arg || arg.type !== 'int') throw new CompileError(`'${node.name}' needs ${what} as a constant number.`, node.token); return arg.value; };
+      if (node.name === 'buffer') {
+        const id = constant(a, 'the buffer id');
+        if (id < 1 || id > 31) throw new CompileError("'buffer' ids are 1 to 31 (0 is the screen).", node.token);
+        if (node.args.length > 1) throw new CompileError("'buffer' takes only an id here: its size comes from the picture 'picload' loads into it.", node.token);
+        current = id;
+      } else if (node.name === 'picload') {
+        if (current === null) throw new CompileError("'picload' loads into the buffer chosen by 'buffer id' just before it.", node.token);
+        if (!a || a.type !== 'str') throw new CompileError("'picload' needs the GIF file name as a string in quotes.", node.token);
+        if (node.args.length > 1 && (node.args[1].type !== 'int' || node.args[1].value !== 0)) throw new CompileError("'picload' takes only a file name (mode 0).", node.token);
+        if (!readAsset) throw new CompileError("'picload' needs a way to read files (build through tools/hsp.js).", node.token);
+        let gif;
+        try { gif = readGif(readAsset(a.value)); } catch (error) { throw new CompileError(`Cannot read '${a.value}': ${error.message}`, a.token); }
+        if (gif.width % 2 || gif.width > 254 || gif.height > 255) throw new CompileError(`A picture must be an even width up to 254 and up to 255 high; '${a.value}' is ${gif.width}x${gif.height}.`, node.token);
+        if (pictures.has(current)) throw new CompileError(`Buffer ${current} already has a picture.`, node.token);
+        pictures.set(current, { width: gif.width, height: gif.height, pixels: gif.pixels });
+      } else if (node.name === 'gsel') {
+        if (constant(a, 'the window id') !== 0) throw new CompileError("'gsel' can only go back to the screen (gsel 0): drawing into a buffer is not supported.", node.token);
+        current = null;
+      } else if (node.name === 'gmode') {
+        const mode = constant(a, 'the mode');
+        if (![0, 2, 5, 6].includes(mode)) throw new CompileError("'gmode' supports 0 (copy), 2 (see-through), 5 (add) and 6 (subtract) here.", node.token);
+        if (node.args.length > 1) throw new CompileError("'gmode' takes only the mode here: gcopy names its width and height.", node.token);
+        modes.add(mode);
+      } else if (node.name === 'gcopy') {
+        if (node.args.length !== 5) throw new CompileError("'gcopy' takes the buffer and the area: gcopy id,x,y,width,height.", node.token);
+        if (!pictures.has(constant(a, 'the buffer id'))) throw new CompileError(`Buffer ${a.value} has no picture ('buffer ${a.value}' then 'picload' first).`, node.token);
+      }
+    }
+    if (current !== null) throw new CompileError("After 'buffer' and 'picload', use 'gsel 0' to draw on the screen again.", pictureNodes.at(-1).token);
+    if (pictures.size) {
+      try { added.definePictures(pictures, modes); } catch (error) { throw new CompileError(error.message, pictureNodes[0].token); }
+    }
+  }
+
   function loadTerrain(nodes, added, screen) {
     const period = screen.args[3].value;
     const mapMode = screen.args[1].value === 160;
@@ -1134,6 +1199,12 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         return call('hsp_palmode', [narrow(expression(args[0]))]);
       }
       case 'terrain': return;                                   // built up front; 'screen' fills both pages with it
+      case 'buffer': case 'picload': case 'gsel': return;       // pictures are loaded at build time (loadPictures)
+      case 'mmload': return;                                    // converted at build time
+      case 'mmplay': need(1, 1); return call('hsp_mmplay', [narrow(expression(args[0]))]);
+      case 'mmstop': need(0, 0); return call('hsp_mmstop', []);
+      case 'gmode': if (graphics.hsp_gfx_gmode) ir.store(constInt(I8, args[0].value), graphics.hsp_gfx_gmode); return;
+      case 'gcopy': return call('hsp_gcopy', [k16(args[0].value), ...args.slice(1).map(arg => narrow(expression(arg)))]);
       case 'terrmap': {
         if (graphicsAdded.geometry.width === 160) {
           // terrmap row,col,tile: put tile `tile` in column `col` (0-9) of map row `row` (the rows of the map are tile-high
