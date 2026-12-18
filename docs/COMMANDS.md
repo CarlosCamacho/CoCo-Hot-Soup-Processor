@@ -48,7 +48,7 @@ Pictures (mapped; tile-map screens only): `buffer id` (1-31), `picload "f.gif"` 
 
 ## Sound
 `sfx` **(extension)**: effects 0-7
-`mmload "f.mid",id[,mode]`, `mmplay id`, `mmstop` (mapped: a standard MIDI file is turned into a sawtooth lead, a triangle bass and drums (a tone kick, noise snare, hat and crash) at build time; mode 1 loops; double-buffered screens only; WAV and other formats stop the build)
+`mmload "f.mid",id[,mode]`, `mmplay id`, `mmstop` (mapped: a standard MIDI file is turned at build time into a pulse lead (PWM, vibrato), its chords as an arpeggio, a triangle bass and filtered drums, with repeats stored once; mode 1 loops; double-buffered screens only; WAV and other formats stop the build)
 
 ## Not supported yet (each stops the build with a clear message)
 `font`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`

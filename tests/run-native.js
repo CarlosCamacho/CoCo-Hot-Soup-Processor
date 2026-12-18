@@ -67,16 +67,17 @@ export function gimeMachine(emu) {
 // - the CoCo 3's interrupt vectors: $FFF2-$FFFF always come from the ROM, which points FIRQ at $FEF4;
 // - the GIME timer: $FF94 (bits 3-0, high) and $FF95 (low) hold a 12-bit count, restarted when either is written; it
 //   counts the 3.58 MHz clock ($FF91 bit 5 set) or the 15.7 kHz line clock, and at zero it reloads and, with $FF90 bit 4
-//   (FEN) and $FF93 bit 5 set, holds FIRQ until $FF93 is read (which clears its flags). The CPU is assumed to run at
+//   (FEN) and $FF93 bit 5 set, holds FIRQ until $FF93 is read (which clears its flags). A reload of n lasts n + extra
+//   ticks (machine.gimeTimer.extra, 1 by default; GIME versions are said to differ by one). The CPU is assumed to run at
 //   1.79 MHz (two fast-clock ticks a cycle; 'speed fast'), 113.75 cycles a line.
 // machine.dac records every write to $FF20 while the sound is on ($FF23 bit 3) as { cycle, value }.
 export function installGimeTimer(machine) {
   const mmu = machine.mmu, cpu = machine.cpu;
   const read = mmu.read.bind(mmu), write = mmu.write.bind(mmu);
-  const t = machine.gimeTimer = { count: 0, next: Infinity, flag: 0, enable: 0, ff90: 0x40, fired: 0 };
+  const t = machine.gimeTimer = { count: 0, next: Infinity, flag: 0, enable: 0, ff90: 0x40, fired: 0, extra: 1 };
   machine.dac = [];
   const constant = addr => addr >= 0xfe00 && addr <= 0xfeff && (t.ff90 & 8);
-  const period = () => (mmu.read(0xff91) & 0x20) ? (t.count + 1) / 2 : (t.count + 1) * 113.75;
+  const period = () => (mmu.read(0xff91) & 0x20) ? (t.count + t.extra) / 2 : (t.count + t.extra) * 113.75;
   const restart = () => { t.next = t.count ? cpu.cycles + period() : Infinity; };
   mmu.read = addr => {
     addr &= 0xffff;

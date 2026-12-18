@@ -1,5 +1,6 @@
 // Sound effects (sfx n) and palette entries (palrgb). UNQUALIFIED: the DAC writes are captured in a model of the GIME
-// timer and its FIRQ (tests/run-native.js, installGimeTimer); nothing is heard.
+// timer and its FIRQ (tests/run-native.js, installGimeTimer: gimeTimer.extra sets how many ticks past the reload a period
+// lasts); nothing is heard.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
@@ -13,12 +14,13 @@ const head = '#int16\nspeed fast\nscreen 0,256,200,24,2\n';
 const CPU = 1789773;
 
 // Runs a program; marks gives the cycle of each redraw's end (a frame boundary), so samples can be cut into frames.
-const run = body => {
+const run = (body, extra = 1) => {
   const r = buildHsp(head + body, { exit: 'return' });
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
   const marks = [];
   const end = r.linked.symbols.get('hsp_snd_end');
   const g = runGraphics(emu, r.linked, { setup: m => {
+    m.gimeTimer.extra = extra;   // the GIME's timer counts n+extra ticks for a reload of n
     const step = m.cpu.step.bind(m.cpu);
     m.cpu.step = () => { if (m.cpu.pc === end) marks.push(m.cpu.cycles); return step(); };
   } });
@@ -56,17 +58,29 @@ test('the shot is an unbroken square wave from the timer: its pitch falls frame 
   assert.equal(g.machine.read8(0xff03) & 8, 0);
 });
 
-test('the explosion is noise on the slow clock that gets quieter', { skip }, () => {
-  const { writes, marks } = run('sfx 1\nrepeat 18\nredraw\nloop\n');
+test('the explosion is low-passed noise on the slow clock that gets quieter', { skip }, () => {
+  const { writes, marks } = run('sfx 1\nrepeat 30\nredraw\nloop\n');
   assert.ok(effectTimer(effects[1]).slow);
   const swing = ws => Math.max(...ws.map(w => Math.abs(w.value - 0x80)));
-  const a = between(writes, 0, marks[0]), b = between(writes, marks[effects[1].frames - 3], marks[effects[1].frames - 2]);
+  const a = between(writes, 0, marks[1]), b = between(writes, marks[effects[1].frames - 3], marks[effects[1].frames - 2]);
   assert.ok(swing(a) > swing(b), `${swing(a)} then ${swing(b)}`);
+  // The filter: each sample moves halfway to the new random level, so no step is bigger than the volume (an unfiltered
+  // flip between the two levels is twice that), and the level wanders rather than flipping between two values.
   const levels = a.map(w => w.value);
-  const changes = levels.slice(1).filter((v, i) => v !== levels[i]).length;
-  assert.ok(changes > 3 && changes < levels.length - 3, `noise: the level changes ${changes} times in ${levels.length} samples, not every time`);
-  const rate = CPU / median(halfWaves(a));
+  const steps = levels.slice(1).map((v, i) => Math.abs(v - levels[i]));
+  assert.ok(Math.max(...steps) <= effects[1].vol + 4, `largest step ${Math.max(...steps)}`);
+  assert.ok(new Set(levels).size > 4, `${new Set(levels).size} levels`);
+  const rate = CPU / median(halfWaves(between(writes, 0, marks[0])));
   assert.ok(Math.abs(rate / (SLOW_CLOCK / (effectTimer(effects[1]).n0 + 1)) - 1) < 0.03, `${Math.round(rate)} new levels a second`);
+});
+
+test('the timer is calibrated: the same pitch whether this GIME counts n, n+1 or n+2 ticks for a reload of n', { skip }, () => {
+  const rates = [0, 1, 2].map(extra => {
+    const { writes, marks } = run('sfx 1\nrepeat 4\nredraw\nloop\n', extra);
+    return CPU / median(halfWaves(between(writes, 0, marks[0])));
+  });
+  const want = SLOW_CLOCK / (effectTimer(effects[1]).n0 + 1);
+  for (const r of rates) assert.ok(Math.abs(r / want - 1) < 0.03, `${rates.map(Math.round)} new levels a second, want ${Math.round(want)}`);
 });
 
 test('a new effect cuts one that is playing only if its priority is at least as high', { skip }, () => {

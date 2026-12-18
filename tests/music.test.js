@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
 import { loadMachine, runGraphics } from './run-native.js';
-import { parseMidi, midiToStream, pitchTable, SAMPLE_RATE } from '../studio/compiler/hsp-music.js';
+import { parseMidi, midiToStream, expandStream, pitchTable, SAMPLE_RATE } from '../studio/compiler/hsp-music.js';
 
 const emu = await loadMachine();
 const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a checkout at the pinned commit';
@@ -95,13 +95,46 @@ test('the drums are noise from the first play, not only after an effect has seed
   assert.notEqual(g.machine.read8(lfsr) << 8 | g.machine.read8(lfsr + 1), 0, 'the noise generator runs');
 });
 
-test('the lead is a sawtooth: it climbs for most of a cycle, then drops quickly', { skip }, async () => {
+test('the lead is a pulse wave whose width sweeps (PWM): two levels at a time, the share of high ones changing', { skip }, async () => {
   const { mkdtempSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
-  const file = mkdtempSync(`${tmpdir()}/hsp-saw-`) + '/lead.mid';
+  const file = mkdtempSync(`${tmpdir()}/hsp-pulse-`) + '/lead.mid';
   writeFileSync(file, midi([[0, [0x90, 76, 100]], [1920, [0x80, 76, 0]]]));   // E5 alone for two seconds
-  const { writes } = run(`mmload "${file}",0\nmmplay 0`, 40);
-  const v = writes.slice(400, 1400).map(w => w.value);
-  const up = v.slice(1).filter((x, i) => x > v[i]).length, down = v.slice(1).filter((x, i) => x < v[i]).length;
-  assert.ok(up > 2 * down, `${up} steps up, ${down} down`);   // (three harmonics: the drop takes a few samples)
+  const { writes } = run(`mmload "${file}",0\nmmplay 0`, 120);
+  const spf = Math.round(SAMPLE_RATE / 30);
+  const shares = [];
+  for (let k = 10; k < 40; k++) {
+    const v = writes.slice(k * spf + 10, (k + 1) * spf - 10).map(w => w.value);
+    const levels = [...new Set(v)].sort((a, b) => a - b);
+    assert.ok(levels.length <= 3, `a frame of the lead holds ${levels.length} levels`);   // (a frame boundary may fall inside)
+    shares.push(v.filter(x => x === levels.at(-1)).length / v.length);
+  }
+  assert.ok(Math.max(...shares) - Math.min(...shares) > 0.2, `the high share runs ${Math.min(...shares).toFixed(2)}..${Math.max(...shares).toFixed(2)}`);
+});
+
+test('chords: the other notes are kept and played as an arpeggio, a note a frame', { skip }, async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  // C4 E4 G4 B4 held: B4 is the lead, C4 E4 G4 the chord (C4 is not under middle C, so there is no bass)
+  const notes = [60, 64, 67, 71];
+  const ev = [...notes.map(p => [0, [0x90, p, 100]]), ...notes.map(p => [1920, [0x80, p, 0]])];
+  const bytes = midiToStream(parseMidi(midi(ev))).bytes;
+  assert.ok(bytes.includes(0xa3), 'a chord of three notes');
+  const file = mkdtempSync(`${tmpdir()}/hsp-chord-`) + '/chord.mid';
+  writeFileSync(file, midi(ev));
+  const step = frames => { const { r, g } = run(`mmload "${file}",0\nmmplay 0`, frames); const a = r.linked.symbols.get('hsp_fm_ic') + 1; return g.machine.read8(a) << 8 | g.machine.read8(a + 1); };
+  const t = pitchTable();
+  const seen = new Set([20, 22, 24, 26, 28, 30].map(step));   // (an empty frame here is a 60 Hz field: two a step)
+  assert.deepEqual([...seen].sort((a, b) => a - b), [60, 64, 67].map(p => t[p - 35]).sort((a, b) => a - b), 'the chord voice steps through C4, E4 and G4');
+});
+
+test('repeats are stored once and played back: the compressed stream stands for the same events', () => {
+  // a two-bar figure played four times
+  const ev = [];
+  for (let r = 0; r < 4; r++) for (let k = 0; k < 8; k++) { const t = (r * 8 + k) * 240; ev.push([t, [0x90, 72 + (k % 4) * 2, 100]], [t + 200, [0x80, 72 + (k % 4) * 2, 0]]); }
+  const parsed = parseMidi(midi(ev));
+  const plain = midiToStream(parsed, { compress: false }).bytes, packed = midiToStream(parsed).bytes;
+  assert.ok(packed.includes(0xe0), 'a back-reference');
+  assert.ok(packed.length < plain.length * 0.6, `${packed.length} bytes, ${plain.length} plain`);
+  assert.deepEqual(expandStream(packed), plain);
 });

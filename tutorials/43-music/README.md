@@ -10,14 +10,19 @@ mmstop                    ; stop it
 
 The CoCo 3 has no sound chip, only a 6-bit DAC, so the tune is cut down when the program is built:
 
-- a sawtooth lead (bright, built from its first three harmonics so high notes stay clean) and a triangle bass (soft; square waves buzz at this sample rate): the highest note sounding (the lead) and the lowest under middle C (the bass)
-- a drum voice: the kick is a low thump (a tone), the snare, hat and crash are short, quiet noise
-- times rounded to frames (1/30 s, one per `redraw`), so a slow frame slows the music
+- a pulse lead, the highest note sounding: a square whose width keeps sweeping (pulse-width modulation), with a little
+  vibrato once a note has held for a few frames
+- the chords: the other notes sounding (up to three), played as an arpeggio, one note a frame, so the harmony is heard
+- a triangle bass, the lowest note under middle C
+- a drum voice: the kick is a low thump (a tone), the snare, hat and crash are short noise, softened by a filter
+- times rounded to frames (1/30 s); the tune keeps time by the samples it has played, so a slow frame does not slow it
 
-The notes fade a little each frame, so repeated notes are heard. Notes are moved by octaves into the range the DAC plays
-well (MIDI 36 to 84). The GIME timer interrupts the program 5,100 times a second and each time mixes one sample, so the music never breaks up,
-but it takes about a third of the CPU: use it where the frame is light, like a menu. A sound effect (`sfx`) plays over
-it, and the music comes back when the effect ends.
+Each note starts loud and settles. Notes are moved by octaves into the range the DAC plays well (MIDI 36 to 84). A
+passage that repeats is stored once and played again by reference, so a long tune stays small. The GIME timer interrupts
+the program 5,100 times a second and each time mixes one sample, so the music never breaks up, but it takes about half
+of the CPU: use it where the frame is light, like a menu. A sound effect (`sfx`) plays over it, and the music comes back
+when the effect ends. (The voices follow the owner's Kabomb title tune; the filter and the timer calibration, which keeps
+the pitch right on every GIME, follow his Gataga.)
 
 The shooter's menu loops its intro tune, and the death tune plays when the last ship is lost.
 
