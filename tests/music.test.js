@@ -95,7 +95,7 @@ test('the drums are noise from the first play, not only after an effect has seed
   assert.notEqual(g.machine.read8(lfsr) << 8 | g.machine.read8(lfsr + 1), 0, 'the noise generator runs');
 });
 
-test('the lead is a sawtooth: it climbs in small steps and drops once a cycle', { skip }, async () => {
+test('the lead is a sawtooth: it climbs for most of a cycle, then drops quickly', { skip }, async () => {
   const { mkdtempSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const file = mkdtempSync(`${tmpdir()}/hsp-saw-`) + '/lead.mid';
@@ -103,5 +103,5 @@ test('the lead is a sawtooth: it climbs in small steps and drops once a cycle', 
   const { writes } = run(`mmload "${file}",0\nmmplay 0`, 40);
   const v = writes.slice(400, 1400).map(w => w.value);
   const up = v.slice(1).filter((x, i) => x > v[i]).length, down = v.slice(1).filter((x, i) => x < v[i]).length;
-  assert.ok(up > 3 * down, `${up} steps up, ${down} down`);
+  assert.ok(up > 2 * down, `${up} steps up, ${down} down`);   // (three harmonics: the drop takes a few samples)
 });

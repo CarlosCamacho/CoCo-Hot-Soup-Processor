@@ -122,10 +122,10 @@ export function soundAssembly(music = null) {
     'LDA     2,X', 'STA     >hsp_snd_on', 'PULS    CC', 'BRA     hsp_snd_kick', 'hsp_sfx_x', 'RTS');
   // hsp_snd_end(): once a frame, after redraw's wait: the music's events, then the effect's next step, then the timer.
   // The music keeps time by the samples it has played (a slow frame does not slow the tune): one step of its events per
-  // SAMPLE_RATE/30 samples, at most four at once. While an effect plays over it (no samples), it steps once a frame.
+  // SAMPLE_RATE/30 samples, at most eight at once. While an effect plays over it (no samples), it steps once a frame.
   const spf = Math.round(SAMPLE_RATE / 30);
   if (music) o('hsp_mus_clock', 'LDA     >hsp_snd_mode', 'CMPA    #2', 'BEQ     hsp_mus_c1', 'LDD     >hsp_fm_cnt', 'STD     >hsp_mus_seen', 'LBRA    hsp_mus_frame',
-    'hsp_mus_c1', 'LDA     #4', 'STA     >hsp_mus_k', 'hsp_mus_c2', 'LDD     >hsp_fm_cnt', 'SUBD    >hsp_mus_seen', `CMPD    #${spf}`, 'BLO     hsp_mus_c3',
+    'hsp_mus_c1', 'LDA     #8', 'STA     >hsp_mus_k', 'hsp_mus_c2', 'LDD     >hsp_fm_cnt', 'SUBD    >hsp_mus_seen', `CMPD    #${spf}`, 'BLO     hsp_mus_c3',
     'LDD     >hsp_mus_seen', `ADDD    #${spf}`, 'STD     >hsp_mus_seen', 'LBSR    hsp_mus_frame', 'DEC     >hsp_mus_k', 'BNE     hsp_mus_c2',
     'LDD     >hsp_fm_cnt', 'STD     >hsp_mus_seen', 'hsp_mus_c3', 'RTS');
   o('hsp_snd_end', ...(music ? ['LBSR    hsp_mus_clock'] : []), 'TST     >hsp_snd_on', 'BEQ     hsp_snd_kick',
@@ -135,7 +135,7 @@ export function soundAssembly(music = null) {
   // hsp_snd_kick(): point the timer and the FIRQ at what should sound now: the effect, the music, or nothing.
   o('hsp_snd_kick', 'PSHS    CC', 'ORCC    #$50', 'TST     >hsp_snd_on', 'BEQ     hsp_snd_k2',
     // the effect: its two DAC levels, its handler and clock, and its count
-    'LDA     #$80', 'ADDA    >hsp_snd_vol', 'STA     >hsp_snd_hi', 'LDB     #$80', 'SUBB    >hsp_snd_vol', 'STB     >hsp_snd_lo',
+    'LDA     #$80', 'ADDA    >hsp_snd_vol', 'ANDA    #$FC', 'STA     >hsp_snd_hi', 'LDB     #$80', 'SUBB    >hsp_snd_vol', 'ANDB    #$FC', 'STB     >hsp_snd_lo',
     'EORB    >hsp_snd_hi', 'STB     >hsp_snd_tog', 'LDB     >hsp_snd_lvl', 'CMPB    #$80', 'BHI     hsp_snd_k0', 'LDA     >hsp_snd_lo', 'hsp_snd_k0', 'STA     >hsp_snd_lvl',
     'LDX     #hsp_fe', 'LDA     >hsp_snd_kind', 'BITA    #1', 'BEQ     hsp_snd_k1', 'LDX     #hsp_fn', 'hsp_snd_k1', 'STX     >$FEF5',
     'LDB     #$20', 'BITA    #2', 'BEQ     *+3', 'CLRB', 'STB     >$FF91',
@@ -177,19 +177,27 @@ export function firqAssembly(music = null) {
   if (music) {
     L.push('        EXPORT  hsp_fm');
     for (const n of ['pa', 'ia', 'aa', 'pb', 'ib', 'ab', 'pn', 'in', 'an', 'nt', 'bias']) L.push(`        IMPORT  hsp_mus_${n}`);
-    // hsp_fm: one sample of the music: a sawtooth lead (the phase's high byte times its volume: bright, the owner's
-    // choice) and a triangle bass (the phase folded to 0..254 first: soft, since a square wave sampled this slowly folds
+    // hsp_fm: one sample of the music: a sawtooth lead (from hsp_fm_saw, times its volume: bright, the owner's choice) and a triangle bass (the phase folded to 0..254 first: soft, since a square wave sampled this slowly folds
     // its harmonics back down as harsh, out-of-tune tones), then the drum if one is sounding: a tone flips its level
     // each time its phase wraps, noise takes a random one.
-    o('hsp_fm', 'PSHS    D', 'LDA     >$FF93', 'INC     >hsp_fm_cnt+1', 'BNE     hsp_fm0', 'INC     >hsp_fm_cnt', 'hsp_fm0',
-      'LDD     >hsp_mus_pa', 'ADDD    >hsp_mus_ia', 'STD     >hsp_mus_pa', 'LDB     >hsp_mus_aa', 'MUL', 'STA     >hsp_fm_t',
+    o('hsp_fm', 'PSHS    D,X', 'LDA     >$FF93', 'INC     >hsp_fm_cnt+1', 'BNE     hsp_fm0', 'INC     >hsp_fm_cnt', 'hsp_fm0',
+      'LDD     >hsp_mus_pa', 'ADDD    >hsp_mus_ia', 'STD     >hsp_mus_pa', 'LDX     #hsp_fm_saw+128', 'LDB     A,X', 'LDA     >hsp_mus_aa', 'MUL', 'STA     >hsp_fm_t',
       'LDD     >hsp_mus_pb', 'ADDD    >hsp_mus_ib', 'STD     >hsp_mus_pb', 'TSTA', 'BPL     hsp_fm3', 'COMA', 'hsp_fm3', 'LSLA', 'LDB     >hsp_mus_ab', 'MUL',
       'ADDA    >hsp_fm_t', 'ADDA    >hsp_mus_bias', 'TFR     A,B',
       'TST     >hsp_mus_an', 'BEQ     hsp_fm9', 'PSHS    B', 'LDD     >hsp_mus_pn', 'ADDD    >hsp_mus_in', 'STD     >hsp_mus_pn', 'PULS    B', 'BCC     hsp_fm7', 'TST     >hsp_mus_nt', 'BEQ     hsp_fm4', 'INC     >hsp_fm_nl', 'BRA     hsp_fm7', 'hsp_fm4',
       // the noise level changes when its phase wraps (its pitch): a new random bit
       'PSHS    B', 'LDD     >hsp_snd_lfsr', 'LSRA', 'RORB', 'BCC     hsp_fm5', 'EORA    #$B4', 'hsp_fm5', 'STD     >hsp_snd_lfsr', 'PULS    B', 'ROL     >hsp_fm_nl',
       'hsp_fm7', 'LDA     >hsp_fm_nl', 'BITA    #1', 'BEQ     hsp_fm8', 'ADDB    >hsp_mus_an', 'BRA     hsp_fm9', 'hsp_fm8', 'SUBB    >hsp_mus_an',
-      'hsp_fm9', 'STB     >$FF20', 'PULS    D', 'RTI');
+      'hsp_fm9', 'ANDB    #$FC', 'STB     >$FF20', 'PULS    D,X', 'RTI');
+    // The lead's wave: a sawtooth made of its first three harmonics only (1, 1/2, 1/3), so a high note's upper harmonics
+    // do not fold back below the 2,550 Hz limit of 5,100 samples a second as out-of-tune buzz. Indexed by the phase's
+    // high byte as a signed offset from the table's middle.
+    const saw = [];
+    for (let p = 0; p < 256; p++) { let v = 0; for (let n = 1; n <= 3; n++) v -= Math.sin(2 * Math.PI * n * p / 256) / n; saw.push(v); }   // (minus: it climbs, then drops)
+    const lo = Math.min(...saw), hi = Math.max(...saw);
+    const tab = Array.from({ length: 256 }, (_, t) => Math.round(255 * (saw[(t + 128) & 255] - lo) / (hi - lo)));
+    L.push('hsp_fm_saw');
+    for (let i = 0; i < 256; i += 16) L.push('        FCB     ' + tab.slice(i, i + 16).join(','));
     L.push('        EXPORT  hsp_fm_cnt', '        SECTION .bss', 'hsp_fm_nl', '        RMB     1', 'hsp_fm_t', '        RMB     1', 'hsp_fm_cnt', '        RMB     2');
   }
   L.push('');

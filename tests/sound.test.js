@@ -84,8 +84,8 @@ test('cocojoy reads the stick while a sound plays: briefly, with the sound off, 
   assert.equal(g.machine.read8(0xff01) & 8, 0, 'the multiplexer is back on the DAC');
   assert.equal(g.machine.read8(0xff03) & 8, 0);
   // While the sound is on, the DAC only ever holds the effect's two levels: the comparator's $40/$C0 are never heard.
-  const e = effects[5];
-  assert.ok(writes.every(w => w.value === 0x80 || Math.abs(w.value - 0x80) <= e.vol), 'no comparator levels reach the speaker');
+  const e = effects[5];   // (the low two bits are kept clear, so a level may sit up to 3 further out)
+  assert.ok(writes.every(w => w.value === 0x80 || Math.abs(w.value - 0x80) <= e.vol + 3), 'no comparator levels reach the speaker');
   assert.ok(g.machine.read8(0xff23) & 8, 'the sound is on again after the read');
 });
 
