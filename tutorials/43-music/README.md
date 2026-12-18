@@ -15,8 +15,9 @@ The CoCo 3 has no sound chip, only a 6-bit DAC, so the tune is cut down when the
 - times rounded to frames (1/30 s, one per `redraw`), so a slow frame slows the music
 
 The notes fade a little each frame, so repeated notes are heard. Notes are moved by octaves into the range the DAC plays
-well (MIDI 36 to 84). It plays while `redraw` waits for the screen, so a light frame leaves more time for it. A sound
-effect (`sfx`) plays over it.
+well (MIDI 36 to 84). The GIME timer interrupts the program 5,100 times a second and each time mixes one sample, so the music never breaks up,
+but it takes about a third of the CPU: use it where the frame is light, like a menu. A sound effect (`sfx`) plays over
+it, and the music comes back when the effect ends.
 
 The shooter's menu loops its intro tune, and the death tune plays when the last ship is lost.
 

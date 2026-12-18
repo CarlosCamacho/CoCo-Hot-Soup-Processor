@@ -2,7 +2,7 @@
 ; Tutorial 17: sound effects and palette themes.
 ;
 ; sfx n plays one of six built-in effects: 0 shot, 1 explosion, 2 hurt, 3 select, 4 start, 5 game over.
-; The sound plays while 'redraw' waits for the video field, so it needs a double-buffered screen. A stronger effect
+; The GIME timer plays it while the program runs; it steps once a 'redraw', so it needs a double-buffered screen. A stronger effect
 ; is never cut off by a weaker one (an explosion keeps playing if a shot is fired).
 ; palrgb i,r,g,b changes palette entry i (0-15) to a color. Each channel has four levels on the CoCo 3: 0, 85, 170, 255.
 screen 0,256,200,20,2

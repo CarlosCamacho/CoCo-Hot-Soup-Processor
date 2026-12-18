@@ -1,91 +1,89 @@
-// Sound effects (sfx n) and palette entries (palrgb). UNQUALIFIED: the DAC writes are captured in Core's model; nothing is heard.
-// Effects are bursts of samples written while 'redraw' waits for a video field, so the tests count what reaches $FF20.
+// Sound effects (sfx n) and palette entries (palrgb). UNQUALIFIED: the DAC writes are captured in a model of the GIME
+// timer and its FIRQ (tests/run-native.js, installGimeTimer); nothing is heard.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
 import { loadMachine, runGraphics } from './run-native.js';
-import { effects } from '../studio/compiler/hsp-sound.js';
+import { effects, effectTimer, FAST_CLOCK, SLOW_CLOCK } from '../studio/compiler/hsp-sound.js';
 import { gimeValue } from '../studio/compiler/hsp-gime.js';
 
 const emu = await loadMachine();
 const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a checkout at the pinned commit';
-const head = '#int16\nscreen 0,256,200,24,2\n';
+const head = '#int16\nspeed fast\nscreen 0,256,200,24,2\n';
+const CPU = 1789773;
 
+// Runs a program; marks gives the cycle of each redraw's end (a frame boundary), so samples can be cut into frames.
 const run = body => {
   const r = buildHsp(head + body, { exit: 'return' });
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
-  const writes = [];
+  const marks = [];
+  const end = r.linked.symbols.get('hsp_snd_end');
   const g = runGraphics(emu, r.linked, { setup: m => {
-    const bus = m.cpu.bus;
-    const write = bus.write.bind(bus);
-    bus.write = (a, v) => { if (a === 0xff20) writes.push({ cycle: m.cpu.cycles, value: v }); return write(a, v); };
+    const step = m.cpu.step.bind(m.cpu);
+    m.cpu.step = () => { if (m.cpu.pc === end) marks.push(m.cpu.cycles); return step(); };
   } });
-  return { g, writes };
+  return { g, writes: g.machine.dac, marks };
 };
-// Group samples into bursts, one per redraw: each burst starts and ends with a write of $80 (the DAC's middle), and a
-// sample is never $80 because every effect has some volume.
-const bursts = writes => {
-  const groups = [];
-  let current = null;
-  for (const w of writes) {
-    if (w.value === 0x80) { if (current && current.length) groups.push(current); current = []; } else if (current) current.push(w);
-  }
-  return groups;
-};
-const runs = samples => {                      // lengths of the stretches where the level stays the same
-  const out = [];
-  let count = 0;
-  for (let i = 1; i < samples.length; i++) {
-    count++;
-    if (samples[i] !== samples[i - 1]) { out.push(count); count = 0; }
-  }
-  return out;
-};
-const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+const between = (writes, a, b) => writes.filter(w => w.cycle >= a && w.cycle < b);
+const halfWaves = ws => ws.slice(1).map((w, i) => w.cycle - ws[i].cycle);
+const median = a => [...a].sort((x, y) => x - y)[a.length >> 1];
 
-test('with no sfx nothing is written to the DAC but the start-up centering', { skip }, () => {
-  const { writes } = run('sfx 99\nrepeat 4\nredraw\nloop\n');
-  assert.deepEqual(writes.map(w => w.value), [0x80], 'screen sets the DAC to its middle once, so the gate opening later does not click');
+test('with no sfx the sound stays off: no DAC writes, no timer, no FIRQ', { skip }, () => {
+  const { g, writes } = run('sfx 99\nrepeat 4\nredraw\nloop\n');
+  assert.equal(writes.length, 0);
+  assert.equal(g.machine.gimeTimer.fired, 0);
 });
 
-test('the shot effect is a falling square wave that lasts its frames and then stops, gate shut and DAC centered', { skip }, () => {
-  const { g, writes } = run('sfx 0\nrepeat 9\nredraw\nloop\n');
-  const b = bursts(writes);
-  assert.equal(b.length, effects[0].frames, 'one burst per frame of the effect');
-  const allowed = new Set([0x80]);
-  for (let k = 0; k < effects[0].frames; k++) { const v = effects[0].vol - k * effects[0].dvol; allowed.add(0x80 + v); allowed.add(0x80 - v); }
-  const stray = writes.filter(w => !allowed.has(w.value));
-  assert.equal(stray.length, 0, `levels outside 0x80 +- volume: ${stray.slice(0, 3).map(w => w.value.toString(16))}`);
-  const first = runs(b[0].map(w => w.value)), last = runs(b[b.length - 1].map(w => w.value));
-  assert.ok(mean(last) > mean(first), `the pitch falls: ${mean(first).toFixed(1)} samples per half-wave at first, ${mean(last).toFixed(1)} at the end`);
-  assert.equal(g.machine.read8Raw ? g.machine.read8Raw(0xff20) : g.machine.read8(0xff20), 0x80, 'the DAC is back at the middle');
-  assert.equal(g.machine.read8(0xff23) & 8, 0, 'the sound gate is shut');
+test('the shot is an unbroken square wave from the timer: its pitch falls frame by frame, then the sound stops', { skip }, () => {
+  const { g, writes, marks } = run('sfx 0\nrepeat 6\nredraw\nloop\n');
+  const e = effects[0], t = effectTimer(e);
+  assert.ok(!t.slow);
+  const levels = new Set(writes.map(w => w.value));
+  for (const v of levels) assert.ok(v === 0x80 || Math.abs(v - 0x80) <= e.vol, `level ${v.toString(16)}`);
+  // The first frame: a flip every n0+1 fast ticks (two a CPU cycle), with no gaps (the old engine was silent most of a frame).
+  const first = halfWaves(between(writes, 0, marks[0]));
+  const want = (t.n0 + 1) / 2;
+  assert.ok(Math.abs(median(first) - want) <= 2, `${median(first)} cycles a half-wave, want ${want}`);
+  assert.ok(Math.max(...first) < want + 60, `no gaps (longest half-wave ${Math.max(...first)} cycles)`);
+  assert.ok(Math.abs(CPU / (2 * median(first)) - e.f0) / e.f0 < 0.02, 'the start pitch');
+  const last = halfWaves(between(writes, marks[e.frames - 2], marks[e.frames - 1]));
+  assert.ok(median(last) > median(first), 'the pitch falls');
+  // Then: timer stopped, DAC at its middle, sound switched off.
+  assert.equal(writes.at(-1).value, 0x80);
+  assert.equal(g.machine.gimeTimer.count, 0, 'the timer is stopped');
+  assert.equal(g.machine.read8(0xff23) & 8, 0, 'the sound is switched off');
   assert.equal(g.machine.read8(0xff01) & 8, 0, 'the multiplexer points at the DAC');
   assert.equal(g.machine.read8(0xff03) & 8, 0);
 });
 
-test('the explosion is noise that gets quieter', { skip }, () => {
-  const { writes } = run('sfx 1\nrepeat 18\nredraw\nloop\n');
-  const b = bursts(writes);
-  assert.equal(b.length, effects[1].frames);
-  const swing = burst => Math.max(...burst.map(w => Math.abs(w.value - 0x80)));
-  assert.ok(swing(b[0]) > swing(b[b.length - 1]), `${swing(b[0])} then ${swing(b[b.length - 1])}`);
-  const r = runs(b[0].map(w => w.value));
-  assert.ok(new Set(r).size > 2, 'the half-wave lengths vary, as noise does');
+test('the explosion is noise on the slow clock that gets quieter', { skip }, () => {
+  const { writes, marks } = run('sfx 1\nrepeat 18\nredraw\nloop\n');
+  assert.ok(effectTimer(effects[1]).slow);
+  const swing = ws => Math.max(...ws.map(w => Math.abs(w.value - 0x80)));
+  const a = between(writes, 0, marks[0]), b = between(writes, marks[effects[1].frames - 3], marks[effects[1].frames - 2]);
+  assert.ok(swing(a) > swing(b), `${swing(a)} then ${swing(b)}`);
+  const levels = a.map(w => w.value);
+  const changes = levels.slice(1).filter((v, i) => v !== levels[i]).length;
+  assert.ok(changes > 3 && changes < levels.length - 3, `noise: the level changes ${changes} times in ${levels.length} samples, not every time`);
+  const rate = CPU / median(halfWaves(a));
+  assert.ok(Math.abs(rate / (SLOW_CLOCK / (effectTimer(effects[1]).n0 + 1)) - 1) < 0.03, `${Math.round(rate)} new levels a second`);
 });
 
 test('a new effect cuts one that is playing only if its priority is at least as high', { skip }, () => {
-  const weak = bursts(run('sfx 1\nredraw\nsfx 0\nrepeat 18\nredraw\nloop\n').writes);
-  assert.equal(weak.length, effects[1].frames, 'the shot did not cut the explosion');
-  const strong = bursts(run('sfx 0\nredraw\nsfx 1\nrepeat 18\nredraw\nloop\n').writes);
-  assert.equal(strong.length, 1 + effects[1].frames, 'the explosion cut the shot after one frame');
-  const after = bursts(run('sfx 3\nrepeat 4\nredraw\nloop\nsfx 0\nrepeat 6\nredraw\nloop\n').writes);
-  assert.equal(after.length, effects[3].frames + effects[0].frames, 'a finished effect never blocks the next one');
+  const len = ({ writes, marks }) => marks.findIndex(c => c > writes.at(-1).cycle);
+  const weak = run('sfx 1\nredraw\nsfx 0\nrepeat 18\nredraw\nloop\n');
+  assert.equal(len(weak), effects[1].frames, 'the shot did not cut the explosion');
+  const strong = run('sfx 0\nredraw\nsfx 1\nrepeat 18\nredraw\nloop\n');
+  assert.equal(len(strong), 1 + effects[1].frames, 'the explosion cut the shot after one frame');
+  const after = run('sfx 3\nrepeat 4\nredraw\nloop\nsfx 0\nrepeat 6\nredraw\nloop\n');
+  assert.ok(between(after.writes, after.marks[3], after.marks[5]).length > 10, 'a finished effect never blocks the next one');
 });
 
-test('the joystick code and the sound do not share the gate: it is shut between redraws', { skip }, () => {
-  const { g } = run('sfx 2\nredraw\n');
-  assert.equal(g.machine.read8(0xff23) & 8, 0);
+test('cocojoy reads the stick while a sound plays: the FIRQ is held off, then the DAC is the sound\'s again', { skip }, () => {
+  const { g } = run('sfx 5\nredraw\ncocojoy j\nredraw\n');
+  assert.equal(g.machine.read8(0xff01) & 8, 0, 'the multiplexer is back on the DAC');
+  assert.equal(g.machine.read8(0xff03) & 8, 0);
+  assert.equal(g.machine.gimeTimer.enable, 0x20, 'the timer FIRQ is let through again');
 });
 
 test('palrgb sets a palette entry to the nearest color the GIME can show', { skip }, () => {

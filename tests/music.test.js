@@ -1,5 +1,5 @@
-// mmload / mmplay / mmstop: MIDI files turned into two square-wave voices and noise drums at build time, played while
-// 'redraw' waits. UNQUALIFIED: the DAC writes are captured in Core's model; nothing is heard. OpenHSP's hsp3cl has no
+// mmload / mmplay / mmstop: MIDI files turned into two square-wave voices and noise drums at build time, played from the
+// GIME timer's FIRQ. UNQUALIFIED: the DAC writes are captured in a model of the timer; nothing is heard. OpenHSP's hsp3cl has no
 // multimedia, so the conversion is checked against a MIDI file built here, note by note.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -45,34 +45,29 @@ const head = '#int16\nspeed fast\nscreen 0,160,200,24,2\nmmload "music/death.mid
 const run = (body, frames = 40) => {
   const r = buildHsp(head + body + `\nrepeat ${frames}\n  redraw\nloop\n`, { exit: 'return', baseDir: shooter });
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
-  const writes = [];
-  let samples = 0;
-  const step = r.linked.symbols.get('hsp_mus_step');
-  const g = runGraphics(emu, r.linked, { maxCycles: 2_000_000_000, setup: m => {
-    const bus = m.cpu.bus, write = bus.write.bind(bus);
-    bus.write = (a, v) => { if (a === 0xff20) writes.push({ cycle: m.cpu.cycles, value: v & 255 }); return write(a, v); };
-  } });
-  const word = name => { const a = r.linked.symbols.get([...r.linked.symbols.keys()].find(k => k === name)); return (g.machine.read8(a) << 8) | g.machine.read8(a + 1); };
-  return { r, g, writes, word };
+  const g = runGraphics(emu, r.linked, { maxCycles: 2_000_000_000 });
+  return { r, g, writes: g.machine.dac };
 };
 
-test('mmplay plays the tune through the DAC at the sample rate the pitches are tuned for; mmstop stops it', { skip }, () => {
+test('mmplay plays the tune from the GIME timer, without gaps, at the sample rate the pitches are tuned for; mmstop stops it', { skip }, () => {
   const on = run('mmplay 1');
   const levels = new Set(on.writes.map(w => w.value));
-  assert.ok(on.writes.length > 500, `${on.writes.length} samples in 40 frames`);
+  assert.ok(on.writes.length > 2000, `${on.writes.length} samples (the death tune is short: it ends and stops the timer)`);
   assert.ok(levels.size > 6, 'two voices and noise give many levels');
-  // The time between samples in one burst sets the pitch: it must match SAMPLE_RATE (1.79 MHz) within 2%.
-  const gaps = [];
-  for (let i = 1; i < on.writes.length; i++) { const d = on.writes[i].cycle - on.writes[i - 1].cycle; if (d > 200 && d < 600) gaps.push(d); }
-  gaps.sort((a, b) => a - b);
+  // A sample every FIRQ: the median gap sets the pitch, and it must match SAMPLE_RATE (1.79 MHz) within 2%. No gap may
+  // be long (the old engine was silent while the program drew).
+  const gaps = on.writes.slice(1).map((w, i) => w.cycle - on.writes[i].cycle).sort((a, b) => a - b);
   const rate = 1789773 / gaps[gaps.length >> 1];
   assert.ok(Math.abs(rate / SAMPLE_RATE - 1) < 0.02, `measured ${Math.round(rate)} samples a second`);
+  assert.ok(gaps.at(-1) < 3 * gaps[gaps.length >> 1], `longest gap ${gaps.at(-1)} cycles`);
+  const off = run('mmplay 1\nrepeat 3 : redraw : loop\nmmstop', 20);
+  const stop = off.writes.at(-1);
+  assert.equal(stop.value, 0x80, 'after mmstop the DAC rests at its middle');
+  assert.equal(off.g.machine.gimeTimer.count, 0, 'and the timer is stopped');
+  assert.ok(off.writes.length < on.writes.length / 4);
   // It played the tune's first lead note.
   const bytes = midiToStream(parseMidi(new Uint8Array(readFileSync(`${shooter}music/death.mid`)))).bytes;
-  const firstLead = bytes.filter((b, i) => i % 2 === 1 && b > 0 && b < 0x40)[0];
-  const off = run('mmplay 1\nrepeat 3 : redraw : loop\nmmstop', 20);
-  assert.ok(off.writes.every(w => w.value === 0x80) || off.writes.length < on.writes.length / 4, 'after mmstop only the centering is written');
-  assert.ok(firstLead > 0);
+  assert.ok(bytes.filter((b, k) => k % 2 === 1 && b > 0 && b < 0x40)[0] > 0);
 });
 
 test('mmload takes MIDI files and needs the double-buffered screen', () => {

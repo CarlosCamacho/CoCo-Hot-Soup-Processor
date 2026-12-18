@@ -2,7 +2,7 @@
 // build time (mode 1 = loop), 'mmplay id' starts it and 'mmstop' stops it. UNQUALIFIED: model-tested only.
 //
 // The CoCo 3 has one 6-bit DAC and no sound chip, so a tune is cut down to what the sound engine (hsp-sound.js) can play
-// while 'redraw' waits for the next field: two square-wave voices (the highest note sounding and the bass) and a noise
+// from the GIME timer's FIRQ: two square-wave voices (the highest note sounding and the bass) and a noise
 // voice for the drums. Timing is in frames (1/30 s, one per redraw), so a slow frame slows the tune with it.
 //
 // The stream is a first delay byte, then (code, delay to the next) pairs:

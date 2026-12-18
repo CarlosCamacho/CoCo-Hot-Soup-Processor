@@ -12,7 +12,7 @@
 // docs/architecture/GRAPHICS.md for the contract and the open risks.
 import { picturesAssembly } from './hsp-pictures.js';
 import { compileSprite, compileSaveRestore } from '../gfx/sprite-compiler.js';
-import { soundAssembly } from './hsp-sound.js';
+import { soundAssembly, firqAssembly } from './hsp-sound.js';
 import { Argument, GlobalValue, IRBuilder, IRFunction, IRType, Op, constInt } from '../../shared/core/sdk.js';
 
 const I8 = IRType.I8;
@@ -217,13 +217,11 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   if (paged) {
     const { fn, ir } = declare('hsp_redraw', []);
     const soundRef = name => { refs[name] ??= module.addGlobal(new GlobalValue(name, { isFunction: true })); return refs[name]; };
-    if (sound) ir.call(IRType.VOID, soundRef('hsp_snd_begin'), []);
     const field = () => {
       const wait = fn.createBlock('wait');
       const done = fn.createBlock('field');
       ir.br(wait);
       ir.setBlock(wait);
-      if (sound) ir.call(IRType.VOID, soundRef('hsp_snd_step'), []);   // one sound sample per pass while we wait
       const flag = ir.binary(Op.AND, I16, ir.convert(Op.ZEXT, I16, ir.load(I8, at(0xff03), { volatile: true })), k16(0x80));
       ir.condbr(ir.icmp('ne', flag, k16(0)), done, wait);
       ir.setBlock(done);
@@ -691,7 +689,8 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   blast.push('        IMPORT  hsp_gfx_color');
   blast.push('        IMPORT  hsp_gfx_bank');
   blast.push('hsp_cls_blast');
-  blast.push('        PSHS    U,Y,X,D');
+  blast.push('        PSHS    U,Y,X,D,CC');
+  blast.push('        ORCC    #$50');                   // S is the fill pointer: no interrupt may push onto the screen
   blast.push('        STS     hsp_blast_s');
   for (let block = 0, left = total; left > 0; block++, left -= 0x2000) {
     const length = Math.min(0x2000, left);
@@ -715,7 +714,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   blast.push('        LDS     hsp_blast_s');
   blast.push('        LDA     #$FF');
   blast.push('        STA     >hsp_gfx_bank');
-  blast.push('        PULS    D,X,Y,U');
+  blast.push('        PULS    CC,D,X,Y,U');
   blast.push('        RTS');
   blast.push('hsp_blast_s FDB   0');
   // Compiled sprites. defineSprite({ id, width, height, pixels, transparent, evenOnly }) generates the draw
@@ -1432,7 +1431,9 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   }
 
   if (sound) {
+    refs.hsp_snd_irq = global('hsp_snd_irq', 1);       // $20 while the sound's timer FIRQ is on, else 0 (hsp_joy restores $FF93 from it)
     objects.push({ name: 'hsp_sound.asm', text: soundAssembly(music), resident: true });
+    objects.push({ name: 'hsp_firq.asm', text: firqAssembly(music) });   // the FIRQ handlers: never in a bank page (PAR7 changes)
     if (music) for (const name of ['hsp_mmplay', 'hsp_mmstop']) refs[name] = module.addGlobal(new GlobalValue(name, { isFunction: true }));
     refs.hsp_sfx = module.addGlobal(new GlobalValue('hsp_sfx', { isFunction: true }));
   }

@@ -1,6 +1,6 @@
-# Writes logo.gif: the HYPER VALKYRIE title in angular, forward-leaning letters (cut like a blade at the stroke ends, the way
-# Japanese arcade logos are), shaded like polished steel, with a one-pixel black outline; and the credit line in a small,
-# thin font. Drawn here from strokes, no font file. Pixels are for the 160x200 screen, about 1.6 times as wide as high,
+# Writes logo.gif: the HYPER VALKYRIE title in square, futuristic letters (one stroke weight, cut corners, a slit across
+# the middle), shaded steel above the slit and sunset below, with a one-pixel black outline; and the credit line in a
+# small, thin font. Drawn here from strokes, no font file. Pixels are for the 160x200 screen, about 1.6 times as wide as high,
 # so the letters are designed at real proportions and then squeezed to half width.
 #
 # Three pictures, one under the other in one sheet (the game cuts them apart with 'buffer'/'picload' areas):
@@ -10,41 +10,45 @@ PALETTE = [(255,0,255),(17,14,27),(48,43,69),(91,84,120),(153,146,179),(222,221,
            (48,102,224),(92,198,255),(144,24,45),(239,65,48),(255,154,43),(255,226,104),(76,147,92),(177,60,180)]
 S = 8                                     # supersampling
 
-# Strokes on a 10 x 20 box per letter: (x0, y0, x1, y1). Verticals are thick, horizontals thinner (brush contrast).
+# Futuristic letters: square, wide, one stroke weight, built from bars on a 10 x 14 grid (x0, y0, x1, y1, bars are
+# filled boxes; 'd' entries are slanted bars given as a polygon). Outer corners are cut at 45 degrees (top left and
+# bottom right), and a thin slit runs across every letter just below the middle, the way 80s arcade logos look.
+V, B = 2.6, 2.4                            # vertical bar width, horizontal bar height (grid units)
+D = lambda x0, y0, x1, y1, w: ('p', [(x0, y0), (x0 + w, y0), (x1 + w, y1), (x1, y1)])   # a slanted bar, w wide
 L = {
- 'H': [(1,0,1,20,'v'),(9,0,9,20,'v'),(1,10,9,9,'h')],
- 'Y': [(0,0,5,10,'d'),(10,0,5,10,'d'),(5,9,5,20,'v')],
- 'P': [(1,0,1,20,'v'),(1,1,8,1,'h'),(9,1,9,10,'v'),(1,10,8,10,'h')],
- 'E': [(1,0,1,20,'v'),(1,1,10,1,'h'),(1,10,8,10,'h'),(1,19,10,19,'h')],
- 'R': [(1,0,1,20,'v'),(1,1,8,1,'h'),(9,1,9,9,'v'),(1,10,8,10,'h'),(5,10,10,20,'d')],
- 'V': [(0,0,5,20,'d'),(10,0,5,20,'d')],
- 'A': [(5,0,0,20,'d'),(5,0,10,20,'d'),(2,13,8,13,'h')],
- 'L': [(1,0,1,20,'v'),(1,19,10,19,'h')],
- 'K': [(1,0,1,20,'v'),(10,0,2,11,'d'),(4,9,10,20,'d')],
- 'I': [(5,0,5,20,'v')],
+ 'H': [(0,0,V,14),(10-V,0,10,14),(0,5.8,10,5.8+B)],
+ 'Y': [(0,0,V,6),(10-V,0,10,6),(0,4,10,4+B),(5-V/2,4,5+V/2,14)],
+ 'P': [(0,0,V,14),(0,0,10,B),(10-V,0,10,8),(0,5.8,10,5.8+B)],
+ 'E': [(0,0,V,14),(0,0,10,B),(0,5.8,7.5,5.8+B),(0,14-B,10,14)],
+ 'R': [(0,0,V,14),(0,0,10,B),(10-V,0,10,8),(0,5.8,10,5.8+B),D(4.4,7,7.4,14,V)],
+ 'V': [(0,0,V,7),(10-V,0,10,7),D(0,6,3.7,14,V),D(10-V,6,6.3-V,14,V)],
+ 'A': [(0,0,V,14),(10-V,0,10,14),(0,0,10,B),(0,6.6,10,6.6+B)],
+ 'L': [(0,0,V,14),(0,14-B,10,14)],
+ 'K': [(0,0,V,14),D(V-.5,6.2,10-V,0,V),D(V-.5,6.2,10-V,14,V),(0,5.8,4,5.8+B)],
+ 'I': [(5-V/2,0,5+V/2,14)],
 }
-THICK = {'v': 2.3, 'd': 2.2, 'h': 1.9}
+CUT = 2.2                                  # corner cut, grid units
 
-def word(text, lw, lh, gap, slant):
-    """text in letters lw x lh (real pixels), returns a 1-bit mask at real pixel size (before the squeeze)."""
-    W = len(text) * (lw + gap) + int(lh * slant) + 4
+def word(text, lw, lh, gap):
+    """text in letters lw x lh (real pixels), returns a mask at real pixel size (before the squeeze)."""
+    W = len(text) * (lw + gap) + 4
     im = Image.new('L', (W * S, lh * S), 0)
     d = ImageDraw.Draw(im)
-    sx, sy = lw / 10, lh / 20
+    sx, sy = lw / 10, lh / 14
     for i, ch in enumerate(text):
         ox = 2 + i * (lw + gap)
-        for x0, y0, x1, y1, k in L[ch]:
-            t = THICK[k] * sx
-            pts = []
-            for (x, y) in ((x0, y0), (x1, y1)):
-                X = ox + x * sx + (lh - y * sy) * slant      # lean forward
-                pts.append((X * S, y * sy * S))
-            d.line(pts, fill=255, width=int(t * S))
-            # blade cut: the top of every stroke is sliced off on a slant
-            top = min(pts, key=lambda p: p[1])
-            d.polygon([(top[0] - 3 * S, top[1] - 1), (top[0] + 3 * S, top[1] - 1), (top[0] - 3 * S, top[1] + 1.2 * S)], fill=0)
-        # an underside cut on the right of each letter for the brush feel
-    m = im.resize((W, lh), Image.LANCZOS).point(lambda v: 255 if v > 110 else 0)
+        P = lambda x, y: ((ox + x * sx) * S, y * sy * S)
+        for bar in L[ch]:
+            if bar[0] == 'p': d.polygon([P(x, y) for x, y in bar[1]], fill=255)
+            else:
+                x0, y0, x1, y1 = bar
+                d.rectangle([P(x0, y0), (P(x1, y1)[0] - 1, P(x1, y1)[1] - 1)], fill=255)
+        c = CUT
+        d.polygon([P(0, 0), P(c, 0), P(0, c)], fill=0)                       # top left
+        d.polygon([P(10, 14), P(10 - c, 14), P(10, 14 - c)], fill=0)         # bottom right
+    m = im.resize((W, lh), Image.LANCZOS).point(lambda v: 255 if v > 120 else 0)
+    slit = int(lh * 0.62)
+    for x in range(W): m.putpixel((x, slit), 0)                              # the slit
     bb = m.getbbox()
     return m.crop((bb[0], 0, bb[2], lh))
 
@@ -57,8 +61,8 @@ def squeeze(m):
             if m.getpixel((x, y)) or (x + 1 < W and m.getpixel((x + 1, y))): out.putpixel((x // 2, y), 255)
     return out
 
-def steel(mask, w, h, bands):
-    """Center the letters in w x h, shade them by row (bands: list of (until_fraction, entry)), outline in black."""
+def chrome(mask, w, h, bands):
+    """Center the letters in w x h, shade them by row (bands: (until_fraction, entry)), outline in black (entry 1)."""
     pic = [[0] * w for _ in range(h)]
     mw, mh = mask.size
     ox, oy = (w - mw) // 2, (h - mh) // 2
@@ -66,18 +70,18 @@ def steel(mask, w, h, bands):
     for (x, y) in on:
         f = (y - oy) / max(1, mh - 1)
         c = next(e for u, e in bands if f <= u)
-        if (x, y - 1) not in on: c = 6                       # a bright top edge
+        if (x, y - 1) not in on: c = 6                       # a bright top edge on every bar
         pic[y][x] = c
     for y in range(h):
         for x in range(w):
             if pic[y][x] == 0 and any((x + dx, y + dy) in on for dx in (-1, 0, 1) for dy in (-1, 0, 1)): pic[y][x] = 1
     return pic
 
-# Chrome: light sky in the top half, a dark horizon, then a warm lower half.
-BIG = [(0.18, 5), (0.40, 4), (0.50, 9), (0.56, 2), (0.70, 3), (0.86, 4), (1.0, 12)]
-SMALL = [(0.25, 5), (0.5, 4), (0.62, 2), (0.85, 3), (1.0, 4)]
-big = steel(squeeze(word('VALKYRIE', 27, 26, 7, 0.16)), 144, 28, BIG)
-small = steel(squeeze(word('HYPER', 20, 14, 6, 0.16)), 68, 16, SMALL)
+# Steel above the slit, a sunset below it (yellow to red). No blues: the menu turns entries 7-9 black.
+BIG = [(0.20, 5), (0.40, 4), (0.57, 3), (0.70, 13), (0.85, 12), (1.0, 11)]
+SMALL = [(0.25, 5), (0.5, 4), (0.62, 3), (0.80, 13), (1.0, 12)]
+big = chrome(squeeze(word('VALKYRIE', 30, 26, 6)), 144, 28, BIG)
+small = chrome(squeeze(word('HYPER', 22, 14, 5)), 68, 16, SMALL)
 
 # The credit: a 3x5 font, one pixel thick, light gray (entry 5): small and plain, with a dark shadow one pixel right and
 # down (entry 1) so it reads on any ground.

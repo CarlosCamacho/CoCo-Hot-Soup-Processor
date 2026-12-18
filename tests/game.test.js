@@ -21,14 +21,14 @@ const build = (source) => {
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
   return r;
 };
-const play = (source, keys, extra = {}, joystick = [32, 32, 32, 32]) => {
+const play = (source, keys, extra = {}, joystick = [32, 32, 32, 32], buttons = 0) => {
   const r = build(source);
   const g = runGraphics(emu, r.linked, {
     maxCycles: 3_000_000_000,
-    setup: m => { m.keyboard = new Set(keys); m.joystick = [...joystick]; },
+    setup: m => { m.keyboard = new Set(keys); m.joystick = [...joystick]; m.joyButtons = buttons; },
   });
   const word = (name, index = 0) => {
-    const key = [...r.linked.symbols.keys()].find(k => k.endsWith(`_${name}`));
+    const key = [...r.linked.symbols.keys()].find(k => new RegExp(`^hsp_(var|arr)_\\d+_${name}$`).test(k));   // the program's variable, not a runtime label
     const a = r.linked.symbols.get(key) + 2 * index;
     return (g.machine.read8(a) << 8) | g.machine.read8(a + 1);
   };
@@ -199,8 +199,11 @@ test('the game opens on the menu at once; fire on START begins the game', { skip
   assert.equal(idle.word('mode'), 1, 'the first frame is the menu (no splash)');
   assert.ok(idle.g.screen.pixels.some(v => v === 6), 'and the title letters (white, entry 6) are on screen');
   assert.equal(idle.word('n9'), 13, 'the stamped lines: START GAME 2, SOUND ON 2, RGB 1, CONTROLS 2, R STICK 2, MADE WITH COCO HSP 4');
+  // The menu stands on black: the stage-1 ground's colors (entries 7-9) are black until the game starts.
+  for (const e of [7, 8, 9]) assert.equal(idle.g.machine.read8(0xffb0 + e) & 0x3f, 0, `entry ${e} is black on the menu`);
   const go = play(fromStart(12), [SPACE]);
   assert.equal(go.word('mode'), 2, 'fire starts the game');
+  assert.ok([7, 8, 9].some(e => go.g.machine.read8(0xffb0 + e) & 0x3f), 'the ground has its colors again');
   assert.equal(go.word('lives'), 3);
 });
 
@@ -228,9 +231,11 @@ test('a clean start: the sound gate is shut, and every color stays black until t
       bus.write = (a, v) => { if ((a >= 0xffb0 && a < 0xffc0) || a === 0xff98 || a === 0xff23) writes.push([a, v & 0xff]); return w(a, v); };
     },
   });
-  assert.equal(g.machine.read8(0xff23) & 8, 0, 'the sound gate is shut');
   const on = writes.findIndex(([a, v]) => a === 0xff98 && v & 0x80);
   assert.ok(on > 0, 'graphics come on');
+  // The sound is switched off until the screen is up (the menu's tune switches it on after that).
+  const gateOn = writes.findIndex(([a, v]) => a === 0xff23 && v & 8);
+  assert.ok(gateOn === -1 || gateOn > on, 'the sound gate is shut until the screen is on');
   const black = new Set();
   for (const [a, v] of writes.slice(0, on)) if (a >= 0xffb0 && a < 0xffc0) { assert.equal(v, 0); black.add(a); }
   assert.equal(black.size, 16, 'all 16 colors are black before the screen comes on');
@@ -520,6 +525,10 @@ test('G on the menu or in the game turns GOD mode on and off; in GOD mode bullet
   assert.equal(longest.word('n9'), 15);
   assert.equal(longest.word('frame'), 20, 'the longest menu runs');
   assert.equal(play(frames(20), [G_KEY]).word('god'), 1, 'G works in the game too');
+  // The right joystick button pulls row 0 low, G's row: it must not read as G (it used to switch GOD on from the menu).
+  const fire = play(fromStart(12), [], {}, [32, 32, 32, 32], 1);
+  assert.equal(fire.word('god'), 0, 'the fire button is not G');
+  assert.equal(fire.word('mode'), 2, 'it starts the game');
   // A bullet dropped onto the ship at frame 30, as in the game-over test.
   const hit = src => src.replace('  frame+=1\n', '  frame+=1\n  if frame=30 : bx(0)=plx(0)+4 : by(0)=ply(0)+12 : bvx(0)=0 : bvy(0)=0 : nb=1\n');
   const mortal = play(hit(frames(40)), []);

@@ -58,7 +58,50 @@ export function gimeMachine(emu) {
   emu.installRomShim(machine, { coco3: true });
   for (let slot = 0; slot < 8; slot++) machine.write8(0xffa0 + slot, 0x38 + slot);
   machine.write8(0xff90, 0x40);
+  installGimeTimer(machine);
   return machine;
+}
+
+// What Core's machine does not model yet, modeled here from the GIME's documentation (UNQUALIFIED against hardware):
+// - the constant page: with $FF90 bit 3 (MC3) set, $FE00-$FEFF is always physical block $3F, whatever PAR7 holds;
+// - the CoCo 3's interrupt vectors: $FFF2-$FFFF always come from the ROM, which points FIRQ at $FEF4;
+// - the GIME timer: $FF94 (bits 3-0, high) and $FF95 (low) hold a 12-bit count, restarted when either is written; it
+//   counts the 3.58 MHz clock ($FF91 bit 5 set) or the 15.7 kHz line clock, and at zero it reloads and, with $FF90 bit 4
+//   (FEN) and $FF93 bit 5 set, holds FIRQ until $FF93 is read (which clears its flags). The CPU is assumed to run at
+//   1.79 MHz (two fast-clock ticks a cycle; 'speed fast'), 113.75 cycles a line.
+// machine.dac records every write to $FF20 while the sound is on ($FF23 bit 3) as { cycle, value }.
+export function installGimeTimer(machine) {
+  const mmu = machine.mmu, cpu = machine.cpu;
+  const read = mmu.read.bind(mmu), write = mmu.write.bind(mmu);
+  const t = machine.gimeTimer = { count: 0, next: Infinity, flag: 0, enable: 0, ff90: 0x40, fired: 0 };
+  machine.dac = [];
+  const constant = addr => addr >= 0xfe00 && addr <= 0xfeff && (t.ff90 & 8);
+  const period = () => (mmu.read(0xff91) & 0x20) ? (t.count + 1) / 2 : (t.count + 1) * 113.75;
+  const restart = () => { t.next = t.count ? cpu.cycles + period() : Infinity; };
+  mmu.read = addr => {
+    addr &= 0xffff;
+    if (constant(addr)) return mmu.readPhys(0x3f * 0x2000 + 0x1e00 + (addr & 0xff));
+    if (addr === 0xfff6) return 0xfe;
+    if (addr === 0xfff7) return 0xf4;
+    if (addr === 0xff93) { const v = t.flag; t.flag = 0; return v; }
+    return read(addr);
+  };
+  mmu.write = (addr, v) => {
+    addr &= 0xffff;
+    if (constant(addr)) return mmu.writePhys(0x3f * 0x2000 + 0x1e00 + (addr & 0xff), v);
+    if (addr === 0xff90) t.ff90 = v;
+    if (addr === 0xff93) t.enable = v;
+    if (addr === 0xff94) { t.count = ((v & 15) << 8) | (t.count & 255); restart(); }
+    if (addr === 0xff95) { t.count = (t.count & 0xf00) | (v & 255); restart(); }
+    if (addr === 0xff20 && (read(0xff23) & 8)) machine.dac.push({ cycle: cpu.cycles, value: v & 0xff });
+    return write(addr, v);
+  };
+  const step = cpu.step.bind(cpu);
+  cpu.step = () => {
+    step();
+    while (cpu.cycles >= t.next) { t.flag |= 0x20; t.next += period(); }
+    if ((t.flag & 0x20) && (t.ff90 & 0x10) && (t.enable & 0x20) && !(cpu.cc & 0x40)) { t.fired++; cpu.firq(); }
+  };
 }
 
 // Decode the 16-color GIME bitmap the machine is showing, from physical RAM and the

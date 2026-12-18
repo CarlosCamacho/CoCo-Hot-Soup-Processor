@@ -1,6 +1,6 @@
 #int16
 ; Tutorial 43: music. 'mmload "tune.mid",id' turns a MIDI file into a tune when the program is built (add ,1 to loop
-; it); 'mmplay id' starts it and 'mmstop' stops it. It plays while 'redraw' waits for the screen, like sfx.
+; it); 'mmplay id' starts it and 'mmstop' stops it. The GIME timer plays it, like sfx.
 speed fast                      ; the pitches are tuned for 1.79 MHz
 screen 0,160,200,24,2
 terrain "../../games/shooter/art/terrain.gif",64,0,16,24,2

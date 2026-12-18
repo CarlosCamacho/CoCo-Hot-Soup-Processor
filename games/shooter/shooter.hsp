@@ -206,6 +206,7 @@ ch(42)=586
 ;         (B is code 16, W 17, K 18, Y 19, L 20)
 
 
+if mode=1 : gosub *menupal          ; the menu stands on black
 randomize 7
 repeat 11                      ; the first screen of ground: map rows 8 (bottom) up to -2 (one row ahead of the top)
   gosub *maprow
@@ -278,6 +279,7 @@ mmplay 0
       loop
       terrfill : lg=2 : md=2        ; a fresh screen of ground for the menu, and its title and lines again
       if soundon : mmplay 0
+      gosub *menupal
       rowc=23
       terrfill
     }
@@ -302,6 +304,10 @@ mmplay 0
   t=bg*3
   if bg>0 : t+=1
   terrback t
+  return
+
+*menupal                              ; the menu's background: the stage-1 ground's colors (entries 7, 8, 9) set to black
+  palrgb 7,0,0,0 : palrgb 8,0,0,0 : palrgb 9,0,0,0
   return
 
 *maprow                               ; a whole row at once (the first screen)
@@ -382,7 +388,7 @@ mmplay 0
   if k&48 {
     if msel=0 {                     ; START GAME: the ground again over the title (both pages), then play
       mode=2
-      terrfill : mmstop
+      terrfill : mmstop : palmode tv   ; the ground's colors back
       if soundon : sfx 4
     }
     if msel=1 {                     ; SOUND ON/OFF
@@ -392,7 +398,7 @@ mmplay 0
     }
     if msel=2 {                     ; RGB monitor or TV (composite): each has its own matched colors
       tv=1-tv : md=2
-      palmode tv
+      palmode tv : gosub *menupal
       if soundon : sfx 3
     }
     if msel=3 {                     ; CONTROLS: right stick, left stick, keyboard only
