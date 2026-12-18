@@ -9,7 +9,7 @@ A CoCo 3 sends the same 64 color numbers to an RGB monitor and to a TV (composit
 Pixels keep their palette entry, so nothing is redrawn: only how the entries look changes. The shooter's menu has an
 RGB / COMPOSITE line that does this.
 
-The TV colors are matched with measured composite colors (from MAME's CoCo 3 table) by nearest perceived color. Different
-RGB colors are kept different on the TV, too. TVs vary, so check on yours.
+The TV colors come from Erik Gavriluk's RGB-to-composite chart, the same table NitrOS-9 uses: for each of the 64 RGB
+colors, the composite color that looks most like it. TVs vary, so check on yours.
 
 Try it: switch with a key press.

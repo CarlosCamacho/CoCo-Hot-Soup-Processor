@@ -65,7 +65,11 @@ export const spriteBankPage = 0x37;
 // starts (BASIC is not needed after that) and clears RSTFLG ($71), so leaving or resetting makes a cold start, which
 // copies the ROM back. Model-checked only.
 export const spriteBankPages = [0x37, 0x3c, 0x3d, 0x3e];
-export const spillStagePages = { 0x3c: 0x30, 0x3d: 0x31, 0x3e: 0x32 };
+export const spillStagePages = { 0x3c: 0x30, 0x3d: 0x31, 0x3e: 0x32, 0x3f: 0x37 };
+// $3F holds BASIC's RAM copy of the top of its ROM ($E000-$FDFF; $FE00 up is the vector page and I/O, left alone). A
+// program that takes the machine never runs that code, and every banked routine already puts $3F back at $E000 when it
+// is done, so code or data placed there is in effect resident. With the 160x200 map screen (all eight screen blocks)
+// it is the fifth page, staged in block $37 (free while LOADM runs: the image stops at $36).
 // The terrain pattern and tiles of a double-buffered screen live in this page (see hsp-gime.js addGraphics).
 export const terrainBankPage = 0x3e;
 export const spriteBankWindow = 0xe000;
@@ -77,7 +81,7 @@ const bankRoom = 0xfe00 - spriteBankWindow;
 
 export function compileNativeImage(module, helpers, { optLevel = 2, objects: assembly = [], screenBytes = 0, bank = true, ignoreBudget = false, diskName = 'PROGRAM' } = {}) {
   // A screen of all eight blocks (the 160x200 map, or 320 wide with a scroll buffer) leaves $37 to the screen: banks use $3C-$3E.
-  const pages = screenBytes <= 7 * 0x2000 ? spriteBankPages : spriteBankPages.filter(page => page !== 0x37);
+  const pages = screenBytes <= 7 * 0x2000 ? spriteBankPages : [...spriteBankPages.filter(page => page !== 0x37), 0x3f];
   const banked = bank;
   const target = new Target({ machine: Machine.COCO3, cpu: Cpu.M6809, os: HostOS.RSDOS, ramKB: 128 });
   const program = compileIRToObject(module, target, { optLevel, verifyEachPass: true });
@@ -190,6 +194,7 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     const pages = [];
     for (let k = 0; k * 0x2000 < image.length; k++) { pages.push(next); staged.push({ page: next++, bytes: image.slice(k * 0x2000, (k + 1) * 0x2000) }); }
     if (next - 1 > 0x37) throw new CompileError(`The program needs screen blocks $30-$${(next - 1).toString(16)} to load; there are 8 ($30-$37).`);
+    if (spilled.includes(0x3f) && next - 1 >= 0x37) throw new CompileError('The program image needs screen block $37 to load, but page $3F is staged there.');
     const stub = starter(pages, linked.origin, image.length, linked.exec);
     linked.exec = starterAt;
     linked.starter = stub;
@@ -246,7 +251,7 @@ function bootObject(target, pages, low = null) {
   pages.forEach((page, i) => {
     lines.push(`        LDA     #${h(spillStagePages[page])}`, '        STA     >$FFA4', `        LDA     #${h(page)}`, '        STA     >$FFA5',
       '        LDX     #$8000', '        LDU     #$A000', `hsp_boot_${i}`, '        LDD     ,X++', '        STD     ,U++',
-      '        CMPX    #$A000', `        BNE     hsp_boot_${i}`);
+      '        CMPX    #$9E00', `        BNE     hsp_boot_${i}`);   // 7,680 bytes: never $3F's vector page
   });
   // The program's own stack first, in the 256 bytes just above the variables (under the image): BASIC's is about to be written.
   // The caller's return address goes on the new stack, so a program that ends returns where it would have.

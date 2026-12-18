@@ -47,66 +47,19 @@ export const gimeValue = ([r, g, b]) => {
 export const palette = paletteRGB.map(gimeValue);
 
 // Composite (TV) output: the same palette register means something else there: bits 5-4 are the brightness and bits 3-0
-// the hue (0 = gray). These are the 64 colors as a CoCo 3 shows them on a TV (normal color phase), from MAME's GIME model
-// (src/mame/trs/gime.cpp, BSD-3-Clause, copyright Nathan Woods, measurements thanks to Sean Riddle). Real sets differ
-// with the TV and its tint knob, so this is the best match, not an exact one.
-const compositeRGB = [
-  0x000000, 0x004c00, 0x004300, 0x0a3100, 0x2f1b00, 0x550100, 0x6c0000, 0x770006, 0x71004b, 0x5c008b, 0x3b00b8, 0x1100ca, 0x001499, 0x002c62, 0x004011, 0x004b00,
-  0x2d2d2d, 0x069800, 0x288f00, 0x537d00, 0x786700, 0xa04c00, 0xb63402, 0xc3224c, 0xbd1693, 0xa814d5, 0x881cfe, 0x5e2cff, 0x105ee9, 0x0076b2, 0x008b60, 0x009618,
-  0x747474, 0x41d714, 0x62cf00, 0x8ebd00, 0xb4a700, 0xdd8c01, 0xf5733a, 0xfe6085, 0xfd53ce, 0xe950ff, 0xc958ff, 0x9e67ff, 0x4e9aff, 0x36b3f7, 0x26c9a3, 0x2bd558,
-  0xfdfdfe, 0x88e85a, 0xa1e03f, 0xbed238, 0xd8c342, 0xf1b161, 0xfea08d, 0xfe95bf, 0xfd8ef1, 0xef8eff, 0xd895ff, 0xb9a1ff, 0x86c4ff, 0x78d4f2, 0x71e2b6, 0xffffff,
-].map(v => [v >> 16, (v >> 8) & 255, v & 255]);
-// CIE L*a*b* (D65) for comparing colors the way the eye does.
-const lab = ([r, g, b]) => {
-  const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-  const [R, G, B] = [r, g, b].map(lin);
-  const f = t => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
-  const x = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047), y = f(0.2126 * R + 0.7152 * G + 0.0722 * B), z = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883);
-  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
-};
-// The composite register value whose TV color is closest to the RGB color the same entry shows on an RGB monitor.
-export function compositeValue(rgb) {
-  const want = lab(rgb.map(v => [0, 85, 170, 255][Math.min(3, Math.round(v / 85))]));
-  let best = 0, bestDistance = Infinity;
-  compositeRGB.forEach((c, value) => {
-    const d = lab(c).reduce((sum, v, k) => sum + (v - want[k]) ** 2, 0);
-    if (d < bestDistance) { best = value; bestDistance = d; }
-  });
-  return best;
-}
-// The palette's own entries are matched together (the Hungarian method on L*a*b* distance) so that different colors stay
-// different on a TV: matched one at a time, the two terrain grays both became the TV's one middle gray.
-export const compositePalette = (() => {
-  const shown = paletteRGB.map(c => c.map(v => [0, 85, 170, 255][Math.min(3, Math.round(v / 85))]));
-  const keys = [...new Set(shown.map(c => c.join(',')))];
-  const cost = keys.map(k => { const want = lab(k.split(',').map(Number)); return compositeRGB.map(c => Math.sqrt(lab(c).reduce((sum, v, i) => sum + (v - want[i]) ** 2, 0))); });
-  const n = keys.length, m = compositeRGB.length;
-  const u = new Array(n + 1).fill(0), v = new Array(m + 1).fill(0), p = new Array(m + 1).fill(0), way = new Array(m + 1).fill(0);
-  for (let i = 1; i <= n; i++) {
-    p[0] = i;
-    let j0 = 0;
-    const minv = new Array(m + 1).fill(Infinity), used = new Array(m + 1).fill(false);
-    do {
-      used[j0] = true;
-      const i0 = p[j0];
-      let delta = Infinity, j1 = 0;
-      for (let j = 1; j <= m; j++) {
-        if (used[j]) continue;
-        const cur = cost[i0 - 1][j - 1] - u[i0] - v[j];
-        if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
-        if (minv[j] < delta) { delta = minv[j]; j1 = j; }
-      }
-      for (let j = 0; j <= m; j++) {
-        if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta;
-      }
-      j0 = j1;
-    } while (p[j0] !== 0);
-    do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
-  }
-  const chosen = new Map();
-  for (let j = 1; j <= m; j++) if (p[j]) chosen.set(keys[p[j] - 1], j - 1);
-  return shown.map(c => chosen.get(c.join(',')));
-})();
+// the hue (0 = gray). A color for an RGB monitor is turned into the TV color made to look most like it by a fixed table:
+// Erik Gavriluk's RGB-to-composite conversion chart, as NitrOS-9's GrfDrv uses it (level2/cmds/grfdrv.asm, the table
+// it notes is closer on real sets than Microware's original). 64 entries, indexed by the RGB register value. Real TVs
+// differ with their tint knob, so this is the best match, not an exact one.
+export const rgbToComposite = [
+  0x00, 0x0a, 0x03, 0x0e, 0x06, 0x09, 0x04, 0x10, 0x1b, 0x1b, 0x1c, 0x1c, 0x1a, 0x1b, 0x1c, 0x2b,
+  0x12, 0x1f, 0x22, 0x21, 0x13, 0x1f, 0x22, 0x21, 0x1e, 0x2d, 0x2f, 0x3e, 0x1e, 0x2c, 0x2f, 0x3e,
+  0x16, 0x18, 0x15, 0x17, 0x16, 0x27, 0x26, 0x26, 0x19, 0x2a, 0x29, 0x2a, 0x28, 0x29, 0x27, 0x39,
+  0x24, 0x24, 0x23, 0x22, 0x25, 0x25, 0x34, 0x34, 0x20, 0x3b, 0x31, 0x3d, 0x36, 0x38, 0x33, 0x30,
+];
+// The TV register value for an RGB color: the one the chart gives for the RGB monitor's value of that color.
+export const compositeValue = rgb => rgbToComposite[gimeValue(rgb)];
+export const compositePalette = palette.map(value => rgbToComposite[value]);
 
 // The palette entry closest to an RGB color (squared distance on the 2-bit levels the GIME can show).
 export function nearestColor(r, g, b) {
