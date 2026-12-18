@@ -1,4 +1,4 @@
-// mmload / mmplay / mmstop: MIDI files turned into two triangle-wave voices and noise drums at build time, played from the
+// mmload / mmplay / mmstop: MIDI files turned into a sawtooth lead, a triangle bass and drums at build time, played from the
 // GIME timer's FIRQ. UNQUALIFIED: the DAC writes are captured in a model of the timer; nothing is heard. OpenHSP's hsp3cl has no
 // multimedia, so the conversion is checked against a MIDI file built here, note by note.
 import test from 'node:test';
@@ -93,4 +93,15 @@ test('the drums are noise from the first play, not only after an effect has seed
   const { r, g } = run('mmload "music/intro.mid",0\nmmplay 0', 60);
   const lfsr = r.linked.symbols.get('hsp_snd_lfsr');
   assert.notEqual(g.machine.read8(lfsr) << 8 | g.machine.read8(lfsr + 1), 0, 'the noise generator runs');
+});
+
+test('the lead is a sawtooth: it climbs in small steps and drops once a cycle', { skip }, async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const file = mkdtempSync(`${tmpdir()}/hsp-saw-`) + '/lead.mid';
+  writeFileSync(file, midi([[0, [0x90, 76, 100]], [1920, [0x80, 76, 0]]]));   // E5 alone for two seconds
+  const { writes } = run(`mmload "${file}",0\nmmplay 0`, 40);
+  const v = writes.slice(400, 1400).map(w => w.value);
+  const up = v.slice(1).filter((x, i) => x > v[i]).length, down = v.slice(1).filter((x, i) => x < v[i]).length;
+  assert.ok(up > 3 * down, `${up} steps up, ${down} down`);
 });

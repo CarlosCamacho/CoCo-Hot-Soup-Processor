@@ -11,7 +11,7 @@ const musicCount = () => Math.round(3579545 / SAMPLE_RATE) - 1;
 // 'redraw' waited for a field, which chopped it 30 times a second: the owner heard it as badly distorted.)
 // - An effect sets the timer to its own pitch: each FIRQ flips a square wave or picks a new noise level, so it costs
 //   only about 55-75 cycles a flip and nothing between them. Its pitch and loudness step once a frame (each redraw).
-// - Music (hsp-music.js) runs the timer at a fixed SAMPLE_RATE, and each FIRQ mixes two triangle voices and the drums; the tune keeps time by the samples played.
+// - Music (hsp-music.js) runs the timer at a fixed SAMPLE_RATE, and each FIRQ mixes a sawtooth lead, a triangle bass and the drums; the tune keeps time by the samples played.
 //   That costs about a third of the CPU, so it suits a menu or a pause. An effect plays over the music (which keeps its
 //   place) and the music comes back when it ends.
 // - With nothing to play the timer is stopped, the DAC rests at its middle and the sound is switched off.
@@ -47,8 +47,11 @@ const word = v => [(v >> 8) & 255, v & 255];
 // The noise shares the effects' random generator, which mmplay seeds: unseeded (zero) it never changed, so on a fresh
 // start the drums were dull clicks and after a game's explosions loud hiss (owner, VCCA: "very noisy" after a game).
 // They are kept soft and short so the tune stays in front.
-const drums = [null, { rate: 5000, amp: 34, frames: 3 }, { rate: 30000, amp: 22, frames: 3 }, { rate: 60000, amp: 10, frames: 1 }, { rate: 45000, amp: 16, frames: 6 }];
-// Triangle voices: a voice's level runs 0..its volume (lead A, bass B); the mix is centered on the DAC's middle.
+// The kick is a tone (a low square thump, about 70 Hz), not noise (owner: "drums with less noise"); the rest are short,
+// quiet noise.
+const drums = [null, { rate: 1800, amp: 30, frames: 3, tone: true }, { rate: 20000, amp: 14, frames: 2 }, { rate: 60000, amp: 6, frames: 1 }, { rate: 45000, amp: 10, frames: 4 }];
+// A sawtooth lead (A, owner's choice) and a triangle bass (B): a voice's level runs 0..its volume; the mix is centered on
+// the DAC's middle.
 const VOL_A = 68, VOL_B = 60, FLOOR_A = 32, FLOOR_B = 40;
 
 function musicAssembly({ tunes }) {
@@ -74,7 +77,7 @@ function musicAssembly({ tunes }) {
     'hsp_mus_aoff', 'CLR     >hsp_mus_aa', 'BRA     hsp_mus_nx',
     'hsp_mus_vb', 'ANDA    #$3F', 'BEQ     hsp_mus_boff', 'LSLA', 'LDU     #hsp_mus_pt', 'LDD     A,U', 'STD     >hsp_mus_ib', `LDA     #${VOL_B}`, 'STA     >hsp_mus_ab', 'BRA     hsp_mus_nx',
     'hsp_mus_boff', 'CLR     >hsp_mus_ab', 'BRA     hsp_mus_nx',
-    'hsp_mus_dr', 'ANDA    #7', 'LDB     #4', 'MUL', 'LDU     #hsp_mus_dt', 'LEAU    D,U', 'LDD     ,U', 'STD     >hsp_mus_in', 'LDD     2,U', 'STA     >hsp_mus_an', 'STB     >hsp_mus_nlen',
+    'hsp_mus_dr', 'ANDA    #7', 'LDB     #4', 'MUL', 'LDU     #hsp_mus_dt', 'LEAU    D,U', 'LDD     ,U', 'STD     >hsp_mus_in', 'LDD     2,U', 'STA     >hsp_mus_an', 'TFR     B,A', 'ANDA    #$80', 'STA     >hsp_mus_nt', 'ANDB    #$7F', 'STB     >hsp_mus_nlen',
     'hsp_mus_nx', 'LDA     ,X+', 'STX     >hsp_mus_ptr', 'STA     >hsp_mus_wait', 'TSTA', 'BEQ     hsp_mus_ev', 'hsp_mus_fx', 'PULS    U', 'hsp_mus_fr', 'LDA     >hsp_mus_aa', 'ADDA    >hsp_mus_ab', 'LSRA', 'NEGA', 'ADDA    #$80', 'STA     >hsp_mus_bias', 'RTS',
     'hsp_mus_end', 'TST     >hsp_mus_loop', 'BNE     hsp_mus_lp', 'BSR     hsp_mmstop', 'BRA     hsp_mus_fx',
     'hsp_mus_lp', 'LDX     >hsp_mus_start', 'LDA     ,X+', 'STX     >hsp_mus_ptr', 'STA     >hsp_mus_wait', 'BRA     hsp_mus_fx');
@@ -83,7 +86,7 @@ function musicAssembly({ tunes }) {
   const pt = pitchTable();
   for (let i = 0; i < 64; i += 8) L.push('        FDB     ' + pt.slice(i, i + 8).join(','));
   L.push('hsp_mus_dt');
-  for (const d of drums) L.push('        FDB     ' + (d ? `${d.rate}` : '0'), '        FCB     ' + (d ? `${d.amp},${d.frames}` : '0,0'));
+  for (const d of drums) L.push('        FDB     ' + (d ? `${d.rate}` : '0'), '        FCB     ' + (d ? `${d.amp},${d.frames | (d.tone ? 128 : 0)}` : '0,0'));
   L.push('hsp_mus_tab');
   for (let id = 0; id < top; id++) L.push(`        FDB     ${tunes.has(id) ? `hsp_mus_t${id}` : 0}`);
   for (const [id, t] of tunes) {
@@ -100,7 +103,7 @@ export function soundAssembly(music = null) {
   L.push('        SECTION .text', '        EXPORT  hsp_sfx', '        EXPORT  hsp_snd_end');
   if (music) L.push('        EXPORT  hsp_mmplay', '        EXPORT  hsp_mmstop');
   L.push('        EXPORT  hsp_snd_lvl', '        EXPORT  hsp_snd_tog', '        EXPORT  hsp_snd_hi', '        EXPORT  hsp_snd_lo', '        EXPORT  hsp_snd_lfsr');
-  if (music) for (const n of ['pa', 'ia', 'aa', 'pb', 'ib', 'ab', 'pn', 'in', 'an', 'bias']) L.push(`        EXPORT  hsp_mus_${n}`);
+  if (music) for (const n of ['pa', 'ia', 'aa', 'pb', 'ib', 'ab', 'pn', 'in', 'an', 'nt', 'bias']) L.push(`        EXPORT  hsp_mus_${n}`);
   L.push('        EXPORT  hsp_snd_kick', '        IMPORT  hsp_fe', '        IMPORT  hsp_fn');
   if (music) L.push('        IMPORT  hsp_fm', '        IMPORT  hsp_fm_cnt');
   L.push('hsp_snd_tab');
@@ -153,7 +156,7 @@ export function soundAssembly(music = null) {
   if (music) L.push(...musicAssembly(music));
   L.push('        SECTION .bss');
   if (music) for (const [name, size] of [['on', 1], ['loop', 1], ['ptr', 2], ['start', 2], ['wait', 1], ['pa', 2], ['ia', 2], ['aa', 1], ['pb', 2], ['ib', 2], ['ab', 1],
-    ['pn', 2], ['in', 2], ['an', 1], ['nlen', 1], ['bias', 1], ['seen', 2], ['k', 1]]) L.push(`hsp_mus_${name}`, `        RMB     ${size}`);
+    ['pn', 2], ['in', 2], ['an', 1], ['nlen', 1], ['nt', 1], ['bias', 1], ['seen', 2], ['k', 1]]) L.push(`hsp_mus_${name}`, `        RMB     ${size}`);
   for (const [name, size] of [['on', 1], ['mode', 1], ['kind', 1], ['prio', 1], ['p', 2], ['dp', 2], ['vol', 1], ['dvol', 1], ['hi', 1], ['lo', 1], ['tog', 1], ['lfsr', 2], ['lvl', 1]]) L.push(`hsp_snd_${name}`, `        RMB     ${size}`);
   L.push('');
   return L.join('\n');
@@ -173,15 +176,16 @@ export function firqAssembly(music = null) {
     'LDA     >hsp_snd_hi', 'BCS     hsp_fn2', 'LDA     >hsp_snd_lo', 'hsp_fn2', 'STA     >$FF20', 'PULS    D', 'RTI');
   if (music) {
     L.push('        EXPORT  hsp_fm');
-    for (const n of ['pa', 'ia', 'aa', 'pb', 'ib', 'ab', 'pn', 'in', 'an', 'bias']) L.push(`        IMPORT  hsp_mus_${n}`);
-    // hsp_fm: one sample of the music: two triangle voices (a square wave sampled this slowly folds its harmonics back
-    // down as harsh, out-of-tune tones; a triangle's are much weaker), then the drums' noise if one is sounding.
-    // A voice: phase high byte folded into a triangle 0..254, times its volume (MUL), high byte = 0..volume.
+    for (const n of ['pa', 'ia', 'aa', 'pb', 'ib', 'ab', 'pn', 'in', 'an', 'nt', 'bias']) L.push(`        IMPORT  hsp_mus_${n}`);
+    // hsp_fm: one sample of the music: a sawtooth lead (the phase's high byte times its volume: bright, the owner's
+    // choice) and a triangle bass (the phase folded to 0..254 first: soft, since a square wave sampled this slowly folds
+    // its harmonics back down as harsh, out-of-tune tones), then the drum if one is sounding: a tone flips its level
+    // each time its phase wraps, noise takes a random one.
     o('hsp_fm', 'PSHS    D', 'LDA     >$FF93', 'INC     >hsp_fm_cnt+1', 'BNE     hsp_fm0', 'INC     >hsp_fm_cnt', 'hsp_fm0',
-      'LDD     >hsp_mus_pa', 'ADDD    >hsp_mus_ia', 'STD     >hsp_mus_pa', 'TSTA', 'BPL     hsp_fm1', 'COMA', 'hsp_fm1', 'LSLA', 'LDB     >hsp_mus_aa', 'MUL', 'STA     >hsp_fm_t',
+      'LDD     >hsp_mus_pa', 'ADDD    >hsp_mus_ia', 'STD     >hsp_mus_pa', 'LDB     >hsp_mus_aa', 'MUL', 'STA     >hsp_fm_t',
       'LDD     >hsp_mus_pb', 'ADDD    >hsp_mus_ib', 'STD     >hsp_mus_pb', 'TSTA', 'BPL     hsp_fm3', 'COMA', 'hsp_fm3', 'LSLA', 'LDB     >hsp_mus_ab', 'MUL',
       'ADDA    >hsp_fm_t', 'ADDA    >hsp_mus_bias', 'TFR     A,B',
-      'TST     >hsp_mus_an', 'BEQ     hsp_fm9', 'PSHS    B', 'LDD     >hsp_mus_pn', 'ADDD    >hsp_mus_in', 'STD     >hsp_mus_pn', 'PULS    B', 'BCC     hsp_fm7',
+      'TST     >hsp_mus_an', 'BEQ     hsp_fm9', 'PSHS    B', 'LDD     >hsp_mus_pn', 'ADDD    >hsp_mus_in', 'STD     >hsp_mus_pn', 'PULS    B', 'BCC     hsp_fm7', 'TST     >hsp_mus_nt', 'BEQ     hsp_fm4', 'INC     >hsp_fm_nl', 'BRA     hsp_fm7', 'hsp_fm4',
       // the noise level changes when its phase wraps (its pitch): a new random bit
       'PSHS    B', 'LDD     >hsp_snd_lfsr', 'LSRA', 'RORB', 'BCC     hsp_fm5', 'EORA    #$B4', 'hsp_fm5', 'STD     >hsp_snd_lfsr', 'PULS    B', 'ROL     >hsp_fm_nl',
       'hsp_fm7', 'LDA     >hsp_fm_nl', 'BITA    #1', 'BEQ     hsp_fm8', 'ADDB    >hsp_mus_an', 'BRA     hsp_fm9', 'hsp_fm8', 'SUBB    >hsp_mus_an',
