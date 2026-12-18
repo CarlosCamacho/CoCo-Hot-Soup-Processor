@@ -44,7 +44,10 @@ export function effectTimer(e) {
 const word = v => [(v >> 8) & 255, v & 255];
 
 // Drums for the music's noise voice: noise rate (phase step), loudness and frames, for kick, snare, hat and crash.
-const drums = [null, { rate: 5000, amp: 44, frames: 3 }, { rate: 30000, amp: 40, frames: 4 }, { rate: 60000, amp: 22, frames: 1 }, { rate: 45000, amp: 36, frames: 10 }];
+// The noise shares the effects' random generator, which mmplay seeds: unseeded (zero) it never changed, so on a fresh
+// start the drums were dull clicks and after a game's explosions loud hiss (owner, VCCA: "very noisy" after a game).
+// They are kept soft and short so the tune stays in front.
+const drums = [null, { rate: 5000, amp: 34, frames: 3 }, { rate: 30000, amp: 22, frames: 3 }, { rate: 60000, amp: 10, frames: 1 }, { rate: 45000, amp: 16, frames: 6 }];
 // Triangle voices: a voice's level runs 0..its volume (lead A, bass B); the mix is centered on the DAC's middle.
 const VOL_A = 68, VOL_B = 60, FLOOR_A = 32, FLOOR_B = 40;
 
@@ -56,7 +59,7 @@ function musicAssembly({ tunes }) {
   // hsp_mmplay(id): start tune id from its beginning.
   o('hsp_mmplay', 'LDD     2,S', `CMPD    #${top}`, 'BHS     hsp_mus_px', 'LSLB', 'LDX     #hsp_mus_tab', 'ABX', 'LDX     ,X', 'BEQ     hsp_mus_px',
     'LDA     ,X+', 'STA     >hsp_mus_loop', 'STX     >hsp_mus_start', 'LDA     ,X+', 'STA     >hsp_mus_wait', 'STX     >hsp_mus_ptr',
-    'CLR     >hsp_mus_aa', 'CLR     >hsp_mus_ab', 'CLR     >hsp_mus_an', 'LDA     #$80', 'STA     >hsp_mus_bias', 'LDA     #1', 'STA     >hsp_mus_on', 'LBRA    hsp_snd_kick', 'hsp_mus_px', 'RTS');
+    'CLR     >hsp_mus_aa', 'CLR     >hsp_mus_ab', 'CLR     >hsp_mus_an', 'LDA     #$80', 'STA     >hsp_mus_bias', 'LDD     #$ACE1', 'STD     >hsp_snd_lfsr', 'LDA     #1', 'STA     >hsp_mus_on', 'LBRA    hsp_snd_kick', 'hsp_mus_px', 'RTS');
   o('hsp_mmstop', 'CLR     >hsp_mus_on', 'CLR     >hsp_mus_aa', 'CLR     >hsp_mus_ab', 'CLR     >hsp_mus_an', 'LBRA    hsp_snd_kick');
   // hsp_mus_frame: once a redraw. The notes fade a little each frame; then the events that are due.
   o('hsp_mus_frame', 'TST     >hsp_mus_on', 'BEQ     hsp_mus_fr', 'PSHS    U',

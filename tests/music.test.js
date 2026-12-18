@@ -88,3 +88,9 @@ test('the tune keeps time by its samples: slow frames do not slow it down', { sk
     assert.ok(Math.abs(played / want - 1) < 0.06, `busy ${busy}: ${played} samples, the tune is ${want}`);
   }
 });
+
+test('the drums are noise from the first play, not only after an effect has seeded the generator', { skip }, () => {
+  const { r, g } = run('mmload "music/intro.mid",0\nmmplay 0', 60);
+  const lfsr = r.linked.symbols.get('hsp_snd_lfsr');
+  assert.notEqual(g.machine.read8(lfsr) << 8 | g.machine.read8(lfsr + 1), 0, 'the noise generator runs');
+});
