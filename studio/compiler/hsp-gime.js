@@ -13,6 +13,7 @@
 import { picturesAssembly } from './hsp-pictures.js';
 import { compileSprite, compileSaveRestore } from '../gfx/sprite-compiler.js';
 import { soundAssembly, firqAssembly } from './hsp-sound.js';
+import { FONT, textAssembly } from '../../shared/kit/text/index.js';
 import { Argument, GlobalValue, IRBuilder, IRFunction, IRType, Op, constInt } from '../../shared/core/sdk.js';
 
 const I8 = IRType.I8;
@@ -1427,6 +1428,70 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     return groups.get(g);
   }
 
+  // mes on a graphics screen: hsp_gmes(text) draws the text at 'pos' in the drawing color with Kit text's 5x7 font
+  // (shared/kit/text), the background left as it is; each line moves the position down 8 rows, as mes does, and a CR
+  // starts a new line. Glyph pixels go through hsp_pset, so clipping, scrolling, mirror rows and pages are as for pset.
+  // 'codes' is the set of character codes the program can show; only those glyphs are linked (read when linking).
+  function defineText(codes) {
+    refs.hsp_txt_glyph = module.addGlobal(new GlobalValue('hsp_txt_glyph', { isFunction: true }));
+    objects.push({ name: 'hsp_txt.asm', resident: true, get text() { return textAssembly({ codes: [...codes], prefix: 'hsp_' }); } });
+    const { fn, ir, params: [text] } = declare('hsp_gmes', [PTR]);
+    const p = ir.alloca(2, 'p'); const x = ir.alloca(2, 'x'); const y = ir.alloca(2, 'y');
+    const glyph = ir.alloca(2, 'glyph'); const row = ir.alloca(2, 'row'); const col = ir.alloca(2, 'col'); const bits = ir.alloca(1, 'bits');
+    ir.store(text, p);
+    ir.store(ir.load(I16, posX), x);
+    ir.store(ir.load(I16, posY), y);
+    const next = fn.createBlock('next'); const notEnd = fn.createBlock('not_end'); const newline = fn.createBlock('newline');
+    const notCr = fn.createBlock('not_cr'); const draw = fn.createBlock('draw'); const rowTop = fn.createBlock('row');
+    const bitTop = fn.createBlock('bit'); const lit = fn.createBlock('lit'); const shift = fn.createBlock('shift');
+    const dark = fn.createBlock('dark'); const glyphEnd = fn.createBlock('glyph_end');
+    const rowEnd = fn.createBlock('row_end'); const advance = fn.createBlock('advance'); const done = fn.createBlock('done');
+    ir.br(next);
+    ir.setBlock(next);
+    const c = ir.convert(Op.ZEXT, I16, ir.load(I8, ir.load(PTR, p)));
+    ir.condbr(ir.icmp('eq', c, k16(0)), done, notEnd);
+    ir.setBlock(notEnd);
+    ir.condbr(ir.icmp('eq', c, k16(13)), newline, notCr);
+    ir.setBlock(newline);
+    ir.store(ir.load(I16, posX), x);
+    ir.store(ir.binary(Op.ADD, I16, ir.load(I16, y), k16(FONT.line)), y);
+    ir.br(advance);
+    ir.setBlock(notCr);
+    ir.condbr(ir.icmp('eq', c, k16(10)), advance, draw);           // the LF of a CR LF pair
+    ir.setBlock(draw);
+    ir.store(ir.call(PTR, refs.hsp_txt_glyph, [c]), glyph);
+    ir.store(k16(0), row);
+    ir.br(rowTop);
+    ir.setBlock(rowTop);
+    ir.store(ir.load(I8, ir.binary(Op.ADD, PTR, ir.load(PTR, glyph), ir.load(I16, row))), bits);
+    ir.store(k16(0), col);
+    ir.br(bitTop);
+    ir.setBlock(bitTop);
+    ir.condbr(ir.icmp('eq', ir.load(I8, bits), k8(0)), rowEnd, shift);
+    ir.setBlock(shift);
+    ir.condbr(ir.icmp('ne', ir.binary(Op.AND, I8, ir.load(I8, bits), k8(0x80)), k8(0)), lit, dark);
+    ir.setBlock(lit);
+    ir.call(IRType.VOID, refs.hsp_pset, [ir.binary(Op.ADD, I16, ir.load(I16, x), ir.load(I16, col)), ir.binary(Op.ADD, I16, ir.load(I16, y), ir.load(I16, row))]);
+    ir.br(dark);
+    ir.setBlock(dark);
+    ir.store(ir.binary(Op.SHL, I8, ir.load(I8, bits), k8(1)), bits);
+    ir.store(ir.binary(Op.ADD, I16, ir.load(I16, col), k16(1)), col);
+    ir.br(bitTop);
+    ir.setBlock(rowEnd);
+    ir.store(ir.binary(Op.ADD, I16, ir.load(I16, row), k16(1)), row);
+    ir.condbr(ir.icmp('ult', ir.load(I16, row), k16(FONT.height)), rowTop, glyphEnd);
+    ir.setBlock(glyphEnd);
+    ir.store(ir.binary(Op.ADD, I16, ir.load(I16, x), k16(FONT.advance)), x);
+    ir.br(advance);
+    ir.setBlock(advance);
+    ir.store(ir.binary(Op.ADD, PTR, ir.load(PTR, p), k16(1)), p);
+    ir.br(next);
+    ir.setBlock(done);
+    ir.store(ir.binary(Op.ADD, I16, ir.load(I16, y), k16(FONT.line)), posY);
+    ir.ret();
+    return refs.hsp_gmes;
+  }
+
   // Pictures for gcopy (hsp-pictures.js): the 160x200 map screen only for now.
   function definePictures(pictures, modes) {
     if (!mapMode) throw new Error("'gcopy' needs the 160x200 map screen for now: screen 0,160,200,24,2.");
@@ -1442,5 +1507,5 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     refs.hsp_sfx = module.addGlobal(new GlobalValue('hsp_sfx', { isFunction: true }));
   }
   objects.push({ name: 'hsp_cls_blast.asm', text: blast.join('\n') + '\n', resident: true });   // sprites defined later append to the same list
-  return { refs, sprites, tiles, groups, paged, pageRows, defineSprite, defineTile, defineTerrain, defineObjects, definePictures, geometry: { width, height, pitch, total }, objects };
+  return { refs, sprites, tiles, groups, paged, pageRows, defineSprite, defineTile, defineTerrain, defineObjects, definePictures, defineText, geometry: { width, height, pitch, total }, objects };
 }

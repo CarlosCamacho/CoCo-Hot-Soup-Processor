@@ -417,6 +417,7 @@ export function parse(text, options = {}) {
         return { type: 'assign', name: word, op: after.value[0], value: { type: 'int', value: 1, token: after }, token };
       }
       const value = parseExpression();
+      if (isOp(peek(), ',')) fail(`Assigning several values at once (${token.text} = 1,2,3) is not supported yet; assign each element: ${token.text}(0) = 1.`, peek());
       return { type: 'assign', name: word, op: after.value === '=' ? '=' : after.value[0], value, token };
     }
     fail(`Command '${token.text}' is not supported yet.`, token);

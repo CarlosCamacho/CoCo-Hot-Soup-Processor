@@ -167,6 +167,7 @@ test('unsupported string and gosub uses are diagnosed', () => {
   rejected('#deffunc\n', /needs a function name/);
   rejected('#deffunc f int a\n#deffunc f int b\n', /defined twice/);
   rejected('#uselib "user32"\n', /DLL imports/);
+  rejected('dim a,3\na = 1,2,3\n', /several values at once/);
   rejected('#module a\n#module b\n#global\n', /#module inside a module/);
   rejected('#defcfunc f int a\nreturn a\n#global\n', /#global without #module/);
   rejected('#module m x,y\n#global\n', /#modfunc and newmod/);

@@ -61,5 +61,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 43 | `43-music` | music from MIDI files: `mmload`, `mmplay`, `mmstop` |
 | 44 | `44-music-devices` | music on sound cartridges: `mmplay id,device,slot` |
 | 45 | `45-modules` | `#module` / `#global`: code with its own variables |
+| 46 | `46-graphics-text` | `mes` on a graphics screen |
 
 The whole game built from these lessons is `games/shooter/`.

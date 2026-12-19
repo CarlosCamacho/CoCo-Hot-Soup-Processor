@@ -191,7 +191,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   findDims(program);
 
   // The first 'screen' fixes the bitmap size for the whole program; graphics code is
-  // generated for exactly that size. Programs that use a screen cannot also use mes yet.
+  // generated for exactly that size. After a screen, mes draws on it (graphicsMes).
   let graphics = null;
   let graphicsAdded = null;
   let inputRefs = null;
@@ -267,7 +267,6 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     }
   };
   findScreen(program);
-  if (screenNode && usesMes) throw new CompileError("'mes' cannot be used together with 'screen' yet (no graphics text).", usesMes.token);
   // mmload "tune.mid",id[,mode]: a MIDI file converted at build time (hsp-music.js); mode 1 loops it.
   let music = null;
   for (const node of musicNodes) {
@@ -572,6 +571,26 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     return [...parts(node.left), ...right];
   }
 
+  // mes on a graphics screen: the text is built in a scratch buffer and drawn at 'pos' (hsp_gmes, Kit text's font). Only
+  // the glyphs the program can show are linked: the characters of its quoted texts, digits and signs for numbers, and
+  // the whole font once a string variable or a string function is shown.
+  let textCodes = null, gmes = null;
+  function graphicsMes(node) {
+    if (!textCodes) { textCodes = new Set(); gmes = graphicsAdded.defineText(textCodes); }
+    const add = text => { for (const ch of text) textCodes.add(ch.charCodeAt(0)); };
+    for (const part of parts(node.value)) {
+      if (part.text !== undefined) add(part.text);
+      else if (part.real !== undefined) add('-.0123456789');
+      else if (part.value !== undefined) add('-0123456789');
+      else for (let c = 32; c <= 126; c++) textCodes.add(c);
+    }
+    const buffer = acquire();
+    ir.store(k8(0), buffer);
+    appendTo(buffer, node.value, scratchCapacity);
+    ir.call(IRType.VOID, gmes, [buffer]);
+    release();
+  }
+
   // Appends the text of a string-typed expression to a buffer holding cap bytes.
   function appendTo(buffer, node, cap) {
     for (const part of parts(node)) {
@@ -698,6 +717,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     }
     switch (node.type) {
       case 'mes': {
+        if (graphicsAdded) { graphicsMes(node); return; }
         let pending = '';
         for (const part of parts(node.value)) {
           if (part.text !== undefined) { pending += part.text; continue; }

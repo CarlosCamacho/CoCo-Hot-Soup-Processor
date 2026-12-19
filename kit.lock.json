@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/CarlosCamacho/CoCo-Studio-Kit.git",
-  "commit": "4a8f097fbf1d763c7f72b500ce03b0dc5a9a4a9a",
+  "commit": "68d5d885ab82b8eb0fa6e843202d04979c3838bf",
   "files": [
     {
       "path": "shared/kit/audio/LICENSE",
@@ -42,6 +42,36 @@
       "path": "shared/kit/audio/midi.js",
       "source": "packages/audio/midi.js",
       "sha": "761c0b13494f0c620ac166217897784679f0bd41",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/kit/text/LICENSE",
+      "source": "packages/text/LICENSE",
+      "sha": "06d56b19f98078956c9e9fad9ac64f0992503f91",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/kit/text/README.md",
+      "source": "packages/text/README.md",
+      "sha": "ff4ef85d8351a86558b1c2fa35bdbe92cbc72573",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/kit/text/font.js",
+      "source": "packages/text/font.js",
+      "sha": "b23dc6911e1208c66e5b64590d2c8f478fff2ef2",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/kit/text/index.js",
+      "source": "packages/text/index.js",
+      "sha": "d1c5648df3c4557e969dc037a10cc72d15ea2d10",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/kit/text/manifest.json",
+      "source": "packages/text/manifest.json",
+      "sha": "8d80778c4afe6ad1cbf01d397a7f34c0d1cbcad7",
       "mode": "100644"
     }
   ]

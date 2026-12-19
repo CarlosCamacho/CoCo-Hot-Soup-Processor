@@ -1,0 +1,66 @@
+// mes on a graphics screen (Kit text's 5x7 font, shared/kit/text): the compiled program runs in Core's JS machine and
+// the screen is decoded from RAM; the pixels are compared with a reference drawn straight from the Kit font table
+// (6-pixel advance, 8-row lines, CR starts a line, transparent background, clipped at the screen edges).
+// hsp3cl has no graphics, so there is no OpenHSP oracle for the pixels. UNQUALIFIED against hardware and XRoar.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildHsp } from '../studio/compiler/hsp-build.js';
+import { loadMachine, runGraphics } from './run-native.js';
+import { glyphRows } from '../shared/kit/text/index.js';
+
+const emu = await loadMachine();
+const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a checkout at the pinned commit';
+const build = (source, options = {}) => {
+  const r = buildHsp(source, { exit: 'return', ...options });
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  return r;
+};
+const draw = source => runGraphics(emu, build(source).linked, {});
+
+// The pixels the reference lights for 'mes text' at (x, y); returns the new y.
+function reference(set, text, x, y) {
+  let cx = x;
+  for (const ch of text) {
+    const c = ch.charCodeAt(0);
+    if (c === 13) { cx = x; y += 8; continue; }
+    if (c === 10) continue;
+    glyphRows(c).forEach((bits, row) => { for (let col = 0; col < 5; col++) if (bits & (0x80 >> col)) set(cx + col, y + row); });
+    cx += 6;
+  }
+  return y + 8;
+}
+
+function compare(width, height, lines, texts) {
+  const g = draw(`screen 0,${width},${height}\ncls 4\npalcolor 11\n${lines}\n`);
+  const want = new Uint8Array(width * height);
+  const set = (x, y) => { if (x >= 0 && x < width && y >= 0 && y < height) want[y * width + x] = 1; };
+  for (const [text, x, y] of texts) reference(set, text, x, y);
+  let wrong = 0, lit = 0;
+  for (let i = 0; i < want.length; i++) {
+    const on = g.screen.pixels[i] === 11;
+    if (on) lit++;
+    if (on !== Boolean(want[i])) wrong++;
+  }
+  assert.equal(wrong, 0, `${wrong} pixels differ`);
+  assert.ok(lit > 50, 'some text was drawn');
+}
+
+for (const [w, h] of [[256, 200], [320, 225]]) {
+  test(`mes draws text at pos on ${w}x${h}, a line lower each time`, { skip }, () => {
+    compare(w, h, 'pos 10,10\nmes "Hello, CoCo!"\nn = 42\nmes "n = " + n + " and " + (0-7)\ns = "lower case: xyz"\nmes s',
+      [['Hello, CoCo!', 10, 10], ['n = 42 and -7', 10, 18], ['lower case: xyz', 10, 26]]);
+  });
+}
+
+test('mes: "\\n" starts a new line at the same x; text is clipped at the edges', { skip }, () => {
+  compare(256, 200, 'pos 40,100\nmes "one\\ntwo"\nmes "three"\npos 250,0\nmes "EDGE"\npos 0-3,196\nmes "W"',
+    [['one\r\ntwo', 40, 100], ['three', 40, 116], ['EDGE', 250, 0], ['W', -3, 196]]);
+});
+
+test('mes on a graphics screen links only the glyphs the program can show', { skip }, () => {
+  const few = build('screen 0,256,200\nmes "HI"\n').imageBytes;
+  const digits = build('screen 0,256,200\nn=5\nmes "HI" + n\n').imageBytes;
+  const all = build('screen 0,256,200\ns="HI"\nmes s\n').imageBytes;
+  assert.ok(digits - few >= 10 * 7, `digits add their glyphs (${few} -> ${digits})`);
+  assert.ok(all - few >= 90 * 7, `a string variable links the whole font (${few} -> ${all})`);
+});

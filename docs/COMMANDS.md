@@ -15,7 +15,7 @@ Operators: `+ - * / \ & | ^ << >> = ! < <= > >=`
 Numbers: whole numbers (32-bit; 16-bit with `#int16` **extension**), reals `1.5` (16.16 fixed point), text `"abc"`, `$hex`, `%binary`, `'c'`
 
 ## Text and numbers
-`mes` / `print`
+`mes` / `print` (in text mode the CoCo's text screen; after `screen`, drawn at `pos` in the drawing color with Kit text's 5x7 font, 6 pixels a character, 8 rows a line, `"\n"` starts a line, clipped; only the glyphs a program can show are linked; about 6,700 cycles a character)
 `strlen`, `instr`, `strmid`, `str`, `int`, `strf` (`%d %i %u %x %X %o %c %s %f %%`)
 `peek`, `wpeek`, `lpeek`, `poke`, `wpoke`, `lpoke`
 `abs`, `limit`, `rnd` (own generator, not HSP's), `randomize`
@@ -52,4 +52,4 @@ Pictures (mapped; tile-map screens only): `buffer id` (1-31), `picload "f.gif"` 
 `mmload "f.mid",id[,mode]`, `mmplay id[,device,slot]`, `mmstop` (mapped. **Extension:** `mmplay`'s device is 0 the DAC (the default), 1 CoCo PSG, 2 Speech/Sound Cartridge, 3 Orchestra-90, 4 Game Master Cartridge, and the slot the Multi-Pak slot 1-4 (0: none); `stat` is 0 playing, 1 the cartridge does not answer (nothing plays; PSG and SSC are detected, the Orchestra-90 and Game Master cannot be and count as there), 2 an unknown tune or device. Only the players a program can name are linked; the players are the Kit's `audio` package, checked against register models only. As before: a standard MIDI file is turned at build time into a pulse lead (PWM, vibrato), its chords as an arpeggio, a triangle bass and filtered drums, with repeats stored once; mode 1 loops; double-buffered screens only; WAV and other formats stop the build)
 
 ## Not supported yet (each stops the build with a clear message)
-`font`, `#modfunc`/`newmod` (module objects), `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`
+`font`, `mes` options (`mes x,1`), several values in one assignment (`a = 1,2,3`), `#modfunc`/`newmod` (module objects), `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`

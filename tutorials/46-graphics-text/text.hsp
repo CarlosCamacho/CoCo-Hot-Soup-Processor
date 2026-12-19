@@ -1,0 +1,23 @@
+; Lesson 46: text on a graphics screen. mes draws at pos, in the drawing color,
+; and moves pos down one line (8 rows) each time.
+screen 0,256,200
+cls 4                        ; black
+color 0,0,170 : boxf 0,0,255,20   ; a blue title bar
+color 255,255,255
+pos 70,7 : mes "HIGH SCORES"
+
+sdim names, 8, 5
+names(0) = "ADA" : names(1) = "BOB" : names(2) = "CY" : names(3) = "DEE" : names(4) = "EVE"
+dim score, 5
+score(0) = 9800 : score(1) = 7450 : score(2) = 5200 : score(3) = 3125 : score(4) = 990
+pos 60,40
+repeat 5
+  palcolor 10 + cnt          ; each row its own palette color
+  mes "" + (cnt + 1) + ". " + names(cnt) + "   " + score(cnt)
+loop
+
+color 85,255,85
+pos 20,120 : mes "Lower case works too:\nthe quick brown fox"
+color 170,170,170
+pos 20,180 : mes "Press BREAK"
+end

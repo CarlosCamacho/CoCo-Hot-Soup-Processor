@@ -130,7 +130,7 @@ test('graphics diagnostics', () => {
   rejects('screen 0,320,225\nscreen 0,256,200\n', /one screen size only/);
   rejects('screen 1,320,200\n', /Only screen 0/);
   rejects('w=320\nscreen 0,w,200\n', /constant/);
-  rejects('screen 0,320,200\nmes "x"\n', /'mes' cannot be used together with 'screen'/);
+  assert.ok(buildHsp('screen 0,320,200\nmes "x"\n', { exit: 'return' }).ok, "mes after screen draws on it (tests/text.test.js)");
   rejects('screen 0,320,200\nr=3\ncolor r,0,0\n', /constant red, green and blue/);
   rejects('screen 0,320,200\npset 1\n', /takes 2 argument/);
   rejects('screen 0,320,200\ncls 9\n', /modes are 0 to 4/);
