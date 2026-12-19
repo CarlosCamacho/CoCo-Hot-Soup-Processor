@@ -11,8 +11,8 @@ a Windows font, so there is no OpenHSP oracle for the pixels; `tests/text.test.j
   an edge is clipped.
 - Only the characters your program can show are put in the program: the letters of your quoted texts, the digits when
   you print a number, and the whole font (about 760 bytes) once you print a string variable.
-- It is slow next to sprites: about 6,700 cycles a character (each pixel is a `pset`), so a 20-character line takes
-  about 4 frames. Draw titles and tables once; for a score that changes every frame, use digit sprites (lesson 14 and
+- It is slow next to sprites: about 2,400 cycles a character (about 6,000 on a scrolling screen or at a screen edge, where
+  each pixel is a `pset`), so a 20-character line takes about 1.5 frames. Draw titles and tables once; for a score that changes every frame, use digit sprites (lesson 14 and
   lesson 35).
 - On a double-buffered screen `mes` draws on the hidden page, like every other drawing command.
 

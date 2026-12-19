@@ -30,8 +30,8 @@ function reference(set, text, x, y) {
   return y + 8;
 }
 
-function compare(width, height, lines, texts) {
-  const g = draw(`screen 0,${width},${height}\ncls 4\npalcolor 11\n${lines}\n`);
+function compare(width, height, lines, texts, virtual = '') {
+  const g = draw(`screen 0,${width},${height}${virtual}\ncls 4\npalcolor 11\n${lines}\n`);
   const want = new Uint8Array(width * height);
   const set = (x, y) => { if (x >= 0 && x < width && y >= 0 && y < height) want[y * width + x] = 1; };
   for (const [text, x, y] of texts) reference(set, text, x, y);
@@ -55,6 +55,10 @@ for (const [w, h] of [[256, 200], [320, 225]]) {
 test('mes: "\\n" starts a new line at the same x; text is clipped at the edges', { skip }, () => {
   compare(256, 200, 'pos 40,100\nmes "one\\ntwo"\nmes "three"\npos 250,0\nmes "EDGE"\npos 0-3,196\nmes "W"',
     [['one\r\ntwo', 40, 100], ['three', 40, 116], ['EDGE', 250, 0], ['W', -3, 196]]);
+});
+
+test('mes on a scrolling screen (a mirrored buffer) draws the same pixels', { skip }, () => {
+  compare(256, 200, 'pos 10,10\nmes "Scrolling buffer"\npos 100,196\nmes "low"', [['Scrolling buffer', 10, 10], ['low', 100, 196]], ',250');
 });
 
 test('mes on a graphics screen links only the glyphs the program can show', { skip }, () => {

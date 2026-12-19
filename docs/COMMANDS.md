@@ -15,7 +15,7 @@ Operators: `+ - * / \ & | ^ << >> = ! < <= > >=`
 Numbers: whole numbers (32-bit; 16-bit with `#int16` **extension**), reals `1.5` (16.16 fixed point), text `"abc"`, `$hex`, `%binary`, `'c'`
 
 ## Text and numbers
-`mes` / `print` (in text mode the CoCo's text screen; after `screen`, drawn at `pos` in the drawing color with Kit text's 5x7 font, 6 pixels a character, 8 rows a line, `"\n"` starts a line, clipped; only the glyphs a program can show are linked; about 6,700 cycles a character)
+`mes` / `print` (in text mode the CoCo's text screen; after `screen`, drawn at `pos` in the drawing color with Kit text's 5x7 font, 6 pixels a character, 8 rows a line, `"\n"` starts a line, clipped; only the glyphs a program can show are linked; about 2,400 cycles a character; about 6,000 on a scrolling screen or at an edge)
 `strlen`, `instr`, `strmid`, `str`, `int`, `strf` (`%d %i %u %x %X %o %c %s %f %%`)
 `peek`, `wpeek`, `lpeek`, `poke`, `wpoke`, `lpoke`
 `abs`, `limit`, `rnd` (own generator, not HSP's), `randomize`

@@ -1435,6 +1435,33 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   function defineText(codes) {
     refs.hsp_txt_glyph = module.addGlobal(new GlobalValue('hsp_txt_glyph', { isFunction: true }));
     objects.push({ name: 'hsp_txt.asm', resident: true, get text() { return textAssembly({ codes: [...codes], prefix: 'hsp_' }); } });
+    // hsp_pchar_raw(x, row, glyph): the 7 rows of a glyph (7 bytes at 'glyph', bit 7 of a row = its leftmost pixel) drawn in the
+    // drawing color from buffer row `row` down; the whole 5x7 cell is already inside the screen and the buffer does not scroll.
+    // One bank check for the glyph (the three-block window covers its rows); each row's five pixels become a 3-byte mask
+    // (a table turns a pair of pixels into a byte mask) merged in as dest ^ ((color ^ dest) & mask); blank rows are skipped.
+    const T = [];
+    const o = (...lines) => T.push(...lines.map(line => (/^hsp_/.test(line) ? line : '        ' + line)));
+    o('SECTION .text', 'EXPORT  hsp_pchar_raw', 'IMPORT  hsp_gfx_bank', 'IMPORT  hsp_gfx_color',
+      'hsp_pchar_raw', 'PSHS    U,Y', 'LEAS    -6,S',            // locals: 0 color, 1 mask, 2-3 glyph pointer, 4 rows left, 5 odd; x 12,S, row 14,S, glyph 16,S
+      'LDA     >hsp_gfx_color', 'STA     ,S', 'LDD     16,S', 'STD     2,S', 'LDA     #7', 'STA     4,S',
+      `LDA     #${pitch}`, 'LDB     15,S', 'MUL', 'TFR     D,U',                          // U = rowlo * pitch
+      `LDA     #${pitch}`, 'LDB     14,S', 'MUL', 'TFR     B,A', 'CLRB', 'LEAU    D,U',    //   + (rowhi * pitch) << 8
+      'LDD     12,S', 'LSRA', 'RORB', 'LEAU    D,U',                                     //   + x / 2
+      'LDB     13,S', 'ANDB    #1', 'STB     5,S',
+      'TFR     U,D', 'LSRA', 'LSRA', 'LSRA', 'LSRA', 'LSRA', `ADDA    #${firstBlock}`, 'TFR     A,B',
+      'CMPB    >hsp_gfx_bank', 'BEQ     hsp_pc_same', 'STB     >$FFA4', 'INCB', 'STB     >$FFA5', 'INCB', 'STB     >$FFA6', 'DECB', 'DECB', 'STB     >hsp_gfx_bank',
+      'hsp_pc_same', 'TFR     U,D', 'ANDA    #$1F', 'ORA     #$80', 'TFR     D,U',      // U = the first byte's address in the window
+      'hsp_pc_row', 'LDX     2,S', 'LDA     ,X+', 'STX     2,S', 'BEQ     hsp_pc_next',
+      'CLRB', 'TST     5,S', 'BEQ     hsp_pc_ev', 'LSRA', 'RORB', 'hsp_pc_ev', 'TFR     D,Y');   // Y = the pixels as bits 15-10
+    for (let j = 0; j < 3; j++) {
+      const skip = `hsp_pc_s${j}`;
+      o('TFR     Y,D', 'LSRA', 'LSRA', 'LSRA', 'LSRA', 'LSRA', 'LSRA', `BEQ     ${skip}`, 'LDX     #hsp_pc_nib', 'LDB     A,X', 'STB     1,S',
+        'LDA     ,S', 'EORA    ,U', 'ANDA    1,S', 'EORA    ,U', 'STA     ,U',
+        skip, 'LEAU    1,U', 'TFR     Y,D', 'ASLB', 'ROLA', 'ASLB', 'ROLA', 'TFR     D,Y');
+    }
+    o('LEAU    -3,U', 'hsp_pc_next', `LEAU    ${pitch},U`, 'DEC     4,S', 'BNE     hsp_pc_row', 'LEAS    6,S', 'PULS    Y,U,PC', 'hsp_pc_nib', 'FCB     $00,$0F,$F0,$FF');
+    objects.push({ name: 'hsp_pchar.asm', text: T.join('\n') + '\n', resident: true });
+    refs.hsp_pchar_raw = module.addGlobal(new GlobalValue('hsp_pchar_raw', { isFunction: true }));
     const { fn, ir, params: [text] } = declare('hsp_gmes', [PTR]);
     const p = ir.alloca(2, 'p'); const x = ir.alloca(2, 'x'); const y = ir.alloca(2, 'y');
     const glyph = ir.alloca(2, 'glyph'); const row = ir.alloca(2, 'row'); const col = ir.alloca(2, 'col'); const bits = ir.alloca(1, 'bits');
@@ -1461,7 +1488,16 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     ir.setBlock(draw);
     ir.store(ir.call(PTR, refs.hsp_txt_glyph, [c]), glyph);
     ir.store(k16(0), row);
-    ir.br(rowTop);
+    if (!virtual) {
+      // A glyph cell wholly inside a screen that does not scroll is drawn by one routine (about 1.5K cycles).
+      const wholeY = fn.createBlock('whole_y'); const whole = fn.createBlock('whole');
+      ir.condbr(ir.icmp('ult', ir.load(I16, x), k16(width - 4)), wholeY, rowTop);
+      ir.setBlock(wholeY);
+      ir.condbr(ir.icmp('ult', ir.load(I16, y), k16(height - 6)), whole, rowTop);
+      ir.setBlock(whole);
+      ir.call(IRType.VOID, refs.hsp_pchar_raw, [ir.load(I16, x), ir.load(I16, y), ir.load(PTR, glyph)]);
+      ir.br(glyphEnd);
+    } else ir.br(rowTop);
     ir.setBlock(rowTop);
     ir.store(ir.load(I8, ir.binary(Op.ADD, PTR, ir.load(PTR, glyph), ir.load(I16, row))), bits);
     ir.store(k16(0), col);
