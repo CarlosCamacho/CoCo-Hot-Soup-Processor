@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/CarlosCamacho/CoCo-Studio-Kit.git",
-  "commit": "31791ee0dc0343151934e3afe2ce95bbfdb3f58d",
+  "commit": "4a8f097fbf1d763c7f72b500ce03b0dc5a9a4a9a",
   "files": [
     {
       "path": "shared/kit/audio/LICENSE",
@@ -23,7 +23,7 @@
     {
       "path": "shared/kit/audio/engine.js",
       "source": "packages/audio/engine.js",
-      "sha": "8476ce41a12c30f885029c0e3586397c6e70396b",
+      "sha": "07a28c64448eacf48bffcf73913cadb64ef5ea4b",
       "mode": "100644"
     },
     {

@@ -19,6 +19,10 @@ export const imageLimit = 0x7f00;
 // The test machine starts the stack at the top of this region and it grows down, so the program's data must leave room
 // for it (gosub, graphics calls and the Core runtime all push). A real CoCo keeps BASIC's own stack below the image.
 export const stackReserve = 256;
+// A program that starts at hsp_boot keeps its stack in low RAM right above its variables: 128 bytes. The shooter, the
+// biggest user (menu music FIRQs, object groups, sound), was measured at 36 bytes at most over 1,300 frames in Core's
+// model; the image starts right above the stack (on a 16-byte boundary), not on the next page.
+export const bootStack = 128;
 export const imageBudget = imageLimit - stackReserve - imageOrigin;
 
 export function createConsole(module, ir) {
@@ -177,20 +181,20 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
   // bytes (the stack, which hsp_boot puts right above the variables) past their end, and above the starter, which is
   // still running while it copies the image into place.
   if (!linked.errors.length && objects.includes(boot)) {
-    const origin = Math.min(imageOrigin, Math.max(starterAt + 0x100, (linked.layout.highEnd + stackReserve + 0xFF) & ~0xFF));
+    const origin = Math.min(imageOrigin, Math.max(starterAt + 0x100, (linked.layout.highEnd + bootStack + 0xF) & ~0xF));
     if (origin !== imageOrigin) linked = link(objects, linkOpts(true, origin));
   }
   const highData = linked.layout.highData ?? null;
   if (linked.errors.length) throw new CompileError('Link failed: ' + linked.errors.join('; '));
   // With the variables in low RAM, the image ends with the direct page; their first values load after it and may run into
   // the stack's room, since hsp_boot copies them before anything but its own return address is pushed (at the very top).
-  // The stack then lives in low RAM too, in the 256 bytes under the image, so the image (and those first values) may run
+  // The stack then lives in low RAM too, in the 128 bytes under the image (bootStack), so the image (and those first values) may run
   // right up to the drawing window at $8000.
   const imageEnd = highData !== null ? linked.layout.dpBase + 256 : linked.layout.bssEnd;
   if (!ignoreBudget && highData !== null && linked.layout.dataLoad + linked.layout.dataEnd - linked.layout.dataStart > 0x8000) {
     throw new CompileError(`The variables' first values need $${(linked.layout.dataLoad + linked.layout.dataEnd - linked.layout.dataStart).toString(16)} but must end by $8000.`);
   }
-  if (highData !== null && linked.layout.highEnd > linked.origin - stackReserve) {
+  if (highData !== null && linked.layout.highEnd > linked.origin - bootStack) {
     throw new CompileError(`Low RAM holds $${(low?.address ?? 0x600).toString(16)}-$${(imageOrigin - stackReserve - 1).toString(16)} (the stack is above it); the map tiles and variables need up to $${(linked.layout.highEnd - 1).toString(16)}.`);
   }
   if (!ignoreBudget && imageEnd > (highData !== null ? 0x8000 : imageLimit - stackReserve)) {
@@ -273,9 +277,9 @@ function bootObject(target, pages, low = null) {
       '        LDX     #$8000', '        LDU     #$A000', `hsp_boot_${i}`, '        LDD     ,X++', '        STD     ,U++',
       '        CMPX    #$9E00', `        BNE     hsp_boot_${i}`);   // 7,680 bytes: never $3F's vector page
   });
-  // The program's own stack first, in the 256 bytes just above the variables (under the image): BASIC's is about to be written.
+  // The program's own stack first, in the 128 bytes just above the variables (bootStack) (under the image): BASIC's is about to be written.
   // The caller's return address goes on the new stack, so a program that ends returns where it would have.
-  lines.push('        LDX     ,S', '        LDS     #__high_bss_end+256', '        PSHS    X', '        IMPORT  __data_load', '        IMPORT  __data_start', '        IMPORT  __data_end', '        IMPORT  __high_bss_start', '        IMPORT  __high_bss_end');
+  lines.push('        LDX     ,S', '        LDS     #__high_bss_end+128', '        PSHS    X', '        IMPORT  __data_load', '        IMPORT  __data_start', '        IMPORT  __data_end', '        IMPORT  __high_bss_start', '        IMPORT  __high_bss_end');
   if (low) {
     // Low-RAM data: its staging blocks at $8000 (and $A000), copied to its address.
     lines.push(`        LDD     #$${(lowStagePage << 8 | (lowStagePage + 1)).toString(16).toUpperCase()}`, '        STA     >$FFA4', '        STB     >$FFA5',

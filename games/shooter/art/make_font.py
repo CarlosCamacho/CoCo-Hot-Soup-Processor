@@ -1,4 +1,4 @@
-# Writes hud-font.gif: ten digits, then the letters G A M E O V R, then C H S P T F I U N D Q B W K Y L, bold, each with a one-pixel black outline, in one row of
+# Writes hud-font.gif: ten digits, then the letters G A M E O V R, then C H S P T F I U N D Q B W K Y L %, bold, each with a one-pixel black outline, in one row of
 # 8x10 cells. Palette entry 6 (white) is the letter, entry 1 (near black) the outline, entry 0 see-through; the same
 # 16-color palette as the art pack, so palette indexes mean the same thing on screen.
 #
@@ -39,6 +39,7 @@ GLYPHS = [
  "10001 10010 10100 11000 10100 10010 10001",   # K
  "10001 10001 01010 00100 00100 00100 00100",   # Y
  "10000 10000 10000 10000 10000 10000 11111",   # L
+ "110000 110001 000010 000100 001000 010000 100011 000011",   # % (drawn at full size: not made bold)
 ]
 PALETTE = [(255,0,255),(17,14,27),(48,43,69),(91,84,120),(153,146,179),(222,221,235),(255,255,244),(25,42,145),
            (48,102,224),(92,198,255),(144,24,45),(239,65,48),(255,154,43),(255,226,104),(76,147,92),(177,60,180)]
@@ -47,11 +48,12 @@ im = Image.new('P', (len(GLYPHS) * CW, CH), 0)
 im.putpalette([c for rgb in PALETTE for c in rgb])
 for d, g in enumerate(GLYPHS):
     on = set()
+    full = len(g.split()) == 8                                           # a 6x8 glyph is drawn as it is
     for y, row in enumerate(g.split()):
         for x, ch in enumerate(row):
             if ch == '1':
-                for dy in (0, 1):
-                    for dx in (0, 1): on.add((x + dx + 1, y + dy + 1))     # +1: room for the outline at the cell's edge
+                for dy in ((0,) if full else (0, 1)):
+                    for dx in ((0,) if full else (0, 1)): on.add((x + dx + 1, y + dy + 1))     # +1: room for the outline
     for y in range(CH):
         for x in range(CW):
             if (x, y) in on: v = 6

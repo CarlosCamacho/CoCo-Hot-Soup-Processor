@@ -86,7 +86,9 @@ test('the work per frame fits a 30 fps budget in a busy scene', { skip }, () => 
   const a = play(work(20), [SPACE, RIGHT]);
   const b = play(work(220), [SPACE, RIGHT]);
   const perFrame = (b.g.cycles - a.g.cycles) / 200;
-  assert.ok(perFrame < 50_000, `${Math.round(perFrame)} cycles per frame (a 30 fps frame is about 59,700 at 1.79 MHz)`);
+  // (55,000: the shield's HUD area and glyphs cost about 5,700 a frame; with the sound's interrupts the busy scene still
+  // fits the 59,700 of a 30 fps frame on average.)
+  assert.ok(perFrame < 55_000, `${Math.round(perFrame)} cycles per frame (a 30 fps frame is about 59,700 at 1.79 MHz)`);
   console.log(`# work per frame: ${Math.round(perFrame)} cycles`);
 });
 
@@ -94,7 +96,7 @@ test('the HUD shows the score and lives with the font digits', { skip }, () => {
   const font = readGif(readFileSync(`${dir}art/hud-font.gif`));
   assert.ok(font.pixels.includes(6) && font.palette.length >= 16, 'digits use palette entry 6 (white) of the shared 16 colors');
   // Score 1234 and 2 lives: set them in the program, then look at the pixels the first frame drew.
-  const src = frames(1).replace('lives=3 : hurt=0 : score=0', 'lives=2 : hurt=0 : score=0').replace('*mainloop', 'dg(1)=1 : dg(2)=2 : dg(3)=3 : dg(4)=4\n*mainloop');
+  const src = frames(1).replace('lives=3 : shd=100 : sd0=1 : sd1=0 : sd2=0', 'lives=2 : shd=66 : sd0=0 : sd1=6 : sd2=6').replace('*mainloop', 'dg(1)=1 : dg(2)=2 : dg(3)=3 : dg(4)=4\n*mainloop');
   const { g } = play(src, []);
   const px = g.screen.pixels, W = g.screen.width;
   const shows = (digit, x) => {
@@ -107,6 +109,8 @@ test('the HUD shows the score and lives with the font digits', { skip }, () => {
   };
   // Score 01234 shows all five digits (the leading zero too), then S1 for the stage and the 2 lives on the right.
   for (const [digit, x] of [[0, 4], [1, 12], [2, 20], [3, 28], [4, 36], [1, 120], [2, 144]]) assert.equal(shows(digit, x), 0, `digit ${digit} at x=${x}`);
+  // The shield in the middle: 66 and the % (the font's last glyph); no hundreds digit below 100%.
+  for (const [digit, x] of [[6, 76], [6, 84], [33, 92]]) assert.equal(shows(digit, x), 0, `shield glyph ${digit} at x=${x}`);
   assert.equal(shows(9 + 10, 112), 0, 'S for the stage (letter 9 of the font row after the ten digits)');
 });
 
@@ -169,8 +173,9 @@ test('sprite code lives in a bank, and the picture is the same as with everythin
 
 test('losing the last life shows GAME OVER, then a new game starts', { skip }, () => {
   const font = readGif(readFileSync(`${dir}art/hud-font.gif`));
-  // One life, and at frame 30 an enemy bullet is dropped onto the ship so the game ends at a known moment.
-  const oneLife = n => frames(n).replace('lives=3 : hurt=0', 'lives=1 : hurt=0')
+  // One life with its shield nearly gone, and at frame 30 an enemy bullet is dropped onto the ship so the game ends at a
+  // known moment.
+  const oneLife = n => frames(n).replace('lives=3 : shd=100', 'lives=1 : shd=20')
     .replace('  frame+=1\n', '  frame+=1\n  if frame=30 : bx(0)=plx(0)+4 : by(0)=ply(0)+12 : bvx(0)=0 : bvy(0)=0 : nb=1\n');
   const seen = { n: 40, r: play(oneLife(40), []) };
   assert.ok(seen.r.word('over') > 0, 'the hit ends the game');
@@ -287,6 +292,22 @@ test('menu: MUSIC picks the device (fire) and the Multi-Pak slot (left/right); a
     .replace('tv=0 :', 'tv=1 :').replace('ctl=0 :', 'ctl=2 :'));
   assert.equal(long.word('frame'), 8, 'the menu keeps running');
   assert.ok(long.word('n9') <= 20, `${long.word('n9')} areas`);
+});
+
+test('the shield: each bullet takes 34%; at 0% or below a ship is lost and the next starts at 100%', { skip }, () => {
+  // A bullet put on the ship at frames 30, 60 and 90 (after the blink that follows a hit), nothing else firing.
+  const shot = f => `  if frame=${f} : nb=1 : bx(0)=plx(0)+4 : by(0)=ply(0)+12 : bvx(0)=0 : bvy(0)=0 : spawn=99\n`;
+  const run = n => play(frames(n).replace('  frame+=1\n', '  frame+=1\n' + shot(30) + shot(60) + shot(90)), []);
+  const one = run(45);
+  assert.equal(one.word('shd'), 66, 'one hit: 66%');
+  assert.equal(one.word('lives'), 3);
+  assert.deepEqual([one.word('sd0'), one.word('sd1'), one.word('sd2')], [0, 6, 6], 'the HUD digits');
+  const two = run(75);
+  assert.equal(two.word('shd'), 32);
+  const three = run(105);
+  assert.equal(three.word('lives'), 2, 'the third hit takes the shield below 0: a ship is lost');
+  assert.equal(three.word('shd'), 100, 'and the next has a full shield');
+  assert.deepEqual([three.word('sd0'), three.word('sd1'), three.word('sd2')], [1, 0, 0]);
 });
 
 test('two kinds of enemy: the talon is fast, fires a fan of three and is worth two', { skip }, () => {
@@ -554,9 +575,9 @@ test('G on the menu or in the game turns GOD mode on and off; in GOD mode bullet
   // A bullet dropped onto the ship at frame 30, as in the game-over test.
   const hit = src => src.replace('  frame+=1\n', '  frame+=1\n  if frame=30 : bx(0)=plx(0)+4 : by(0)=ply(0)+12 : bvx(0)=0 : bvy(0)=0 : nb=1\n');
   const mortal = play(hit(frames(40)), []);
-  assert.equal(mortal.word('lives'), 2, 'normally the bullet costs a life');
+  assert.equal(mortal.word('shd'), 66, 'normally the bullet costs a third of the shield');
   const godly = play(hit(frames(40)).replace('god=0 : glast=0', 'god=1 : glast=0'), []);
-  assert.equal(godly.word('lives'), 3, 'in GOD mode it does not');
+  assert.equal(godly.word('shd'), 100, 'in GOD mode it does not');
 });
 
 // ---- power-ups and the enemies of each stage ----

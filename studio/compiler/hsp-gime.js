@@ -227,12 +227,15 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
       ir.setBlock(done);
       ir.load(I8, at(0xff02), { volatile: true });
     };
-    field();
-    field();
-    if (sound) ir.call(IRType.VOID, soundRef('hsp_snd_end'), []);
+    // The start address is worked out before the wait and written at once after it, both bytes in one 16-bit store (no
+    // interrupt between them): the GIME must see the new address before the screen's first line. Anything slow (the
+    // sound effect's end) comes after; done before, it could push the store into the picture, which then showed one
+    // field from a mixed address (a flash, seen on the menu after a click).
     const start = ir.binary(Op.ADD, I16, k16(base), ir.binary(Op.MUL, I16, ir.load(I16, scrollRow), k16(pitch / 8)));
-    ir.store(ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, start, k16(8))), at(0xff9d), { volatile: true });
-    ir.store(ir.convert(Op.TRUNC, I8, start), at(0xff9e), { volatile: true });
+    field();
+    field();
+    ir.store(start, at(0xff9d), { volatile: true });
+    if (sound) ir.call(IRType.VOID, soundRef('hsp_snd_end'), []);
     const flipped = ir.binary(Op.XOR, I8, ir.load(I8, pageG), k8(1));
     ir.store(flipped, pageG);
     if (mapMode) ir.call(IRType.VOID, module.addGlobal(new GlobalValue('hsp_mflip', { isFunction: true })), []);   // each page keeps its own place in the map
