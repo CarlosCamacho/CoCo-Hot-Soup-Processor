@@ -294,18 +294,16 @@ test('menu: MUSIC picks the device (fire) and the Multi-Pak slot (left/right); a
   assert.ok(long.word('n9') <= 20, `${long.word('n9')} areas`);
 });
 
-test('the shield: each bullet takes 34%; at 0% or below a ship is lost and the next starts at 100%', { skip }, () => {
-  // A bullet put on the ship at frames 30, 60 and 90 (after the blink that follows a hit), nothing else firing.
+test('the shield: each bullet takes 50%; at 0% a ship is lost and the next starts at 100%', { skip }, () => {
+  // A bullet put on the ship at frames 30 and 60 (after the blink that follows a hit), nothing else firing.
   const shot = f => `  if frame=${f} : nb=1 : bx(0)=plx(0)+4 : by(0)=ply(0)+12 : bvx(0)=0 : bvy(0)=0 : spawn=99\n`;
-  const run = n => play(frames(n).replace('  frame+=1\n', '  frame+=1\n' + shot(30) + shot(60) + shot(90)), []);
+  const run = n => play(frames(n).replace('  frame+=1\n', '  frame+=1\n' + shot(30) + shot(60)), []);
   const one = run(45);
-  assert.equal(one.word('shd'), 66, 'one hit: 66%');
+  assert.equal(one.word('shd'), 50, 'one hit: 50%');
   assert.equal(one.word('lives'), 3);
-  assert.deepEqual([one.word('sd0'), one.word('sd1'), one.word('sd2')], [0, 6, 6], 'the HUD digits');
-  const two = run(75);
-  assert.equal(two.word('shd'), 32);
-  const three = run(105);
-  assert.equal(three.word('lives'), 2, 'the third hit takes the shield below 0: a ship is lost');
+  assert.deepEqual([one.word('sd0'), one.word('sd1'), one.word('sd2')], [0, 5, 0], 'the HUD digits');
+  const three = run(75);
+  assert.equal(three.word('lives'), 2, 'the second hit takes the shield to 0: a ship is lost');
   assert.equal(three.word('shd'), 100, 'and the next has a full shield');
   assert.deepEqual([three.word('sd0'), three.word('sd1'), three.word('sd2')], [1, 0, 0]);
 });
@@ -575,7 +573,7 @@ test('G on the menu or in the game turns GOD mode on and off; in GOD mode bullet
   // A bullet dropped onto the ship at frame 30, as in the game-over test.
   const hit = src => src.replace('  frame+=1\n', '  frame+=1\n  if frame=30 : bx(0)=plx(0)+4 : by(0)=ply(0)+12 : bvx(0)=0 : bvy(0)=0 : nb=1\n');
   const mortal = play(hit(frames(40)), []);
-  assert.equal(mortal.word('shd'), 66, 'normally the bullet costs a third of the shield');
+  assert.equal(mortal.word('shd'), 50, 'normally the bullet costs half the shield');
   const godly = play(hit(frames(40)).replace('god=0 : glast=0', 'god=1 : glast=0'), []);
   assert.equal(godly.word('shd'), 100, 'in GOD mode it does not');
 });

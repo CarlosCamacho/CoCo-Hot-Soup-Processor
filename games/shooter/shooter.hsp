@@ -8,7 +8,7 @@
 ;  stick or keyboard, MUSIC: the DAC, CoCo PSG, SSC, Orchestra-90 or Game Master, left/right for its Multi-Pak slot),
 ;  then the game. Arrows or joystick: move.  Space or joystick button: fire.  BREAK: quit.
 ;  G (menu or game): GOD mode, the ship cannot be hurt.
-;  The HUD shows the shield (100% to 0%): each enemy bullet takes 34%; at 0% or below the ship is lost.
+;  The HUD shows the shield (100% to 0%): each enemy bullet takes 50%; at 0% the ship is lost.
 ;  Built with:  node tools/hsp.js games/shooter/shooter.hsp --bin SHOOTER.BIN --dsk SHOOTER.DSK
 ;  Run with:    LOADM"SHOOTER":EXEC     (no CLEAR needed)
 ;
@@ -708,7 +708,7 @@ mt=0 : gosub *music
     }
     if safe=0 : if abs(x-px)<5 : if abs(y-py)<12 {
       e=i : gosub *delbullet
-      dmg=34 : gosub *damage          ; a bullet: a third of the shield
+      dmg=50 : gosub *damage          ; a bullet: half the shield (owner: two hits a ship)
       continue
     }
     i+=1
