@@ -88,8 +88,8 @@ export function picturesAssembly(pictures, modes, colors) {
   for (const mode of [5, 6]) {
     if (!modes.has(mode)) continue;
     // a blend: each nibble through the table, indexed by (picture << 4) | screen
-    o(`hsp_gc_m${mode}`, 'LDB     >hsp_gc_wb', 'STB     >hsp_gc_n', `hsp_gc_c${mode}`, 'LDA     ,U+', 'BEQ     hsp_gc_z' + mode, 'STA     >hsp_gc_b',
-      `LDX     #hsp_gc_tab${mode}`, 'ANDA    #$F0', 'LDB     ,Y', 'LSRB', 'LSRB', 'LSRB', 'LSRB', 'PSHS    B', 'ORA     ,S+', 'LDA     A,X', 'LSLA', 'LSLA', 'LSLA', 'LSLA', 'STA     >hsp_gc_r',
+    o(`hsp_gc_m${mode}`, `LDX     #hsp_gc_tab${mode}`, 'LDB     >hsp_gc_wb', 'STB     >hsp_gc_n', `hsp_gc_c${mode}`, 'LDA     ,U+', 'BEQ     hsp_gc_z' + mode, 'STA     >hsp_gc_b',
+      'ANDA    #$F0', 'LDB     ,Y', 'LSRB', 'LSRB', 'LSRB', 'LSRB', 'PSHS    B', 'ORA     ,S+', 'LDA     A,X', 'LSLA', 'LSLA', 'LSLA', 'LSLA', 'STA     >hsp_gc_r',
       'LDA     >hsp_gc_b', 'LSLA', 'LSLA', 'LSLA', 'LSLA', 'LDB     ,Y', 'ANDB    #$0F', 'PSHS    B', 'ORA     ,S+', 'LDA     A,X', 'ORA     >hsp_gc_r', 'STA     ,Y',
       'hsp_gc_z' + mode, 'LEAY    1,Y', 'DEC     >hsp_gc_n', `BNE     hsp_gc_c${mode}`, 'BSR     hsp_gc_next', `BNE     hsp_gc_m${mode}`, 'BRA     hsp_gc_out');
   }

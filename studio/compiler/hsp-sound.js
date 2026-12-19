@@ -59,7 +59,7 @@ const drums = [null, { rate: 1800, amp: 30, frames: 3, tone: true }, { rate: 200
 // The scaled tables of voices B and C live in the constant page ($FE00-$FEED is free once BASIC is gone; $FEEE up are
 // the interrupt vectors): always mapped (MC3), whatever page a sprite call has at $E000, and no low RAM spent. Before
 // the sound is on, $FE00 is the top of page $3F through PAR7: the same bytes.
-const TB = '$FE00', TC = '$FE40';
+const TB = '$FE00', TC = '$FE40';                  // the FIRQ reaches the chord table as the bass table + 64 (ORA #$40)
 const PEAK_A = 64, SUS_A = 44, PEAK_B = 60, SUS_B = 44, PEAK_C = 40, SUS_C = 26;
 // The wave tables (64 entries, 0..255): a sawtooth of three harmonics (band-limited: the high harmonics of a plain one
 // fold back below 2,550 Hz as out-of-tune buzz); the triangle is worked out as its table is scaled.
@@ -82,7 +82,7 @@ function musicAssembly({ tunes }) {
   o('hsp_mmstop', 'CLR     >hsp_mus_on', 'BSR     hsp_mus_quiet', 'LBRA    hsp_snd_kick');
   // hsp_mus_quiet: every voice silent (its tables too) and the mix centered.
   o('hsp_mus_quiet', 'CLR     >hsp_mus_rc', 'CLR     >hsp_fm_aa+1', 'CLR     >hsp_mus_ab', 'CLR     >hsp_mus_ac', 'CLR     >hsp_mus_an', 'CLR     >hsp_mus_chn',
-    'LDA     #$FF', 'STA     >hsp_mus_sb', 'STA     >hsp_mus_sc', 'LBSR    hsp_mus_scale', 'LDA     #$80', 'STA     >hsp_fm_bias+1', 'RTS');
+    'LDA     #$FF', 'STA     >hsp_mus_sb', 'STA     >hsp_mus_sc', 'LBSR    hsp_mus_scale', 'LBRA    hsp_mus_fr');
   // hsp_mus_scale: rebuild the scaled tables whose volume changed.
   // (once a frame at most, from hsp_mus_clock, and only when a volume has moved by 4 or more: a table is about 2,000
   // cycles)
@@ -131,7 +131,9 @@ function musicAssembly({ tunes }) {
     'TFR     B,A', 'ANDA    #$80', 'STA     >hsp_mus_nt', 'ANDB    #$7F', 'STB     >hsp_mus_nlen',
     'hsp_mus_nx', 'LDA     ,X+', 'TST     >hsp_mus_rc', 'BEQ     hsp_mus_n1', 'DEC     >hsp_mus_rc', 'BNE     hsp_mus_n1', 'LDX     >hsp_mus_ret',
     'hsp_mus_n1', 'STX     >hsp_mus_ptr', 'STA     >hsp_mus_wait', 'TSTA', 'LBEQ    hsp_mus_ev', 'hsp_mus_fx', 'PULS    U',
-    'hsp_mus_fr', 'LDA     >hsp_fm_aa+1', 'ADDA    >hsp_mus_ab', 'ADDA    >hsp_mus_ac', 'RORA', 'NEGA', 'ADDA    #$80', 'STA     >hsp_fm_bias+1', 'RTS',
+    'hsp_mus_fr', 'LDA     >hsp_fm_aa+1', 'ADDA    >hsp_mus_ab', 'ADDA    >hsp_mus_ac', 'RORA', 'NEGA', 'ADDA    #$80', 'STA     >hsp_fm_bias+1',
+    // the FIRQ's drum branch: BRN ($21) falls into the drum while one sounds, BRA ($20) skips it (and its level is cleared)
+    'LDB     #$21', 'TST     >hsp_mus_an', 'BNE     hsp_mus_fr1', 'DECB', 'CLR     >hsp_fm_ny+1', 'hsp_mus_fr1', 'STB     >hsp_fm_nb', 'RTS',
     'hsp_mus_end', 'TST     >hsp_mus_loop', 'BNE     hsp_mus_lp', 'LBSR    hsp_mmstop', 'BRA     hsp_mus_fx',
     'hsp_mus_lp', 'CLR     >hsp_mus_rc', 'LDX     >hsp_mus_start', 'LDA     ,X+', 'STX     >hsp_mus_ptr', 'STA     >hsp_mus_wait', 'BRA     hsp_mus_fx');
   L.push('hsp_mus_vib', fcb([0, 1, 2, 1, 0, 0xff, 0xfe, 0xff]));
@@ -160,9 +162,9 @@ export function soundAssembly(music = null) {
   L.push('        SECTION .text', '        EXPORT  hsp_sfx', '        EXPORT  hsp_snd_end');
   if (music) L.push('        EXPORT  hsp_mmplay', '        EXPORT  hsp_mmstop');
   L.push('        EXPORT  hsp_snd_lvl', '        EXPORT  hsp_snd_tog', '        EXPORT  hsp_snd_hi', '        EXPORT  hsp_snd_lo', '        EXPORT  hsp_snd_lfsr');
-  if (music) for (const n of ['pa', 'pc', 'pb', 'an', 'pn', 'nt', 'nz', 'ny']) L.push(`        EXPORT  hsp_mus_${n}`);
+  if (music) for (const n of ['an', 'nt', 'nz']) L.push(`        EXPORT  hsp_mus_${n}`);
   L.push('        EXPORT  hsp_snd_kick', '        IMPORT  hsp_fe', '        IMPORT  hsp_fn');
-  if (music) L.push('        IMPORT  hsp_fm', '        IMPORT  hsp_fm_cnt', ...['ia', 'ic', 'ib', 'in', 'pw', 'aa', 'bias'].map(n => `        IMPORT  hsp_fm_${n}`), `hsp_fm_tb EQU ${TB}`, `hsp_fm_tc EQU ${TC}`);
+  if (music) L.push('        IMPORT  hsp_fm', '        IMPORT  hsp_fm_cnt', ...['ia', 'ic', 'ib', 'in', 'pw', 'aa', 'bias', 'ny', 'nb'].map(n => `        IMPORT  hsp_fm_${n}`), `hsp_fm_tb EQU ${TB}`, `hsp_fm_tc EQU ${TC}`);
   L.push('hsp_snd_tab');
   for (const e of effects) {
     const { slow, n0, n1 } = effectTimer(e);
@@ -229,9 +231,9 @@ export function soundAssembly(music = null) {
     'hsp_snd_k5', 'STA     >hsp_snd_mode', 'hsp_snd_k6', 'PULS    A', 'ANDA    #$BF', 'PSHS    A', 'PULS    CC,PC');
   if (music) L.push(...musicAssembly(music));
   L.push('        SECTION .bss');
-  if (music) for (const [name, size] of [['on', 1], ['loop', 1], ['ptr', 2], ['start', 2], ['wait', 1], ['pa', 2], ['pb', 2], ['ab', 1],
-    ['pn', 2], ['an', 1], ['nlen', 1], ['nt', 1], ['seen', 2], ['k', 1],
-    ['ac', 1], ['pc', 2], ['chn', 1], ['chi', 1], ['ch', 3], ['pwd', 1], ['ba', 2], ['age', 1], ['vph', 1], ['nz', 1], ['ny', 1],
+  if (music) for (const [name, size] of [['on', 1], ['loop', 1], ['ptr', 2], ['start', 2], ['wait', 1], ['ab', 1],
+    ['an', 1], ['nlen', 1], ['nt', 1], ['seen', 2], ['k', 1],
+    ['ac', 1], ['chn', 1], ['chi', 1], ['ch', 3], ['pwd', 1], ['ba', 2], ['age', 1], ['vph', 1], ['nz', 1],
     ['sb', 1], ['sc', 1], ['v', 1], ['n', 1], ['rc', 1], ['ret', 2]]) L.push(`hsp_mus_${name}`, `        RMB     ${size}`);
   for (const [name, size] of [['on', 1], ['mode', 1], ['kind', 1], ['prio', 1], ['p', 2], ['dp', 2], ['vol', 1], ['dvol', 1], ['hi', 1], ['lo', 1], ['tog', 1], ['lfsr', 2], ['lvl', 1], ['adj', 2], ['cal', 1]]) L.push(`hsp_snd_${name}`, `        RMB     ${size}`);
   L.push('');
@@ -253,25 +255,27 @@ export function firqAssembly(music = null) {
     'LDA     >hsp_snd_hi', 'BCS     hsp_fn2', 'LDA     >hsp_snd_lo', 'hsp_fn2', 'ADDA    >hsp_snd_lvl', 'RORA', 'ANDA    #$FC', 'STA     >hsp_snd_lvl', 'STA     >$FF20', 'PULS    D', 'RTI');
   if (music) {
     L.push('        EXPORT  hsp_fm');
-    for (const n of ['pa', 'pc', 'pb', 'an', 'pn', 'nt', 'nz', 'ny']) L.push(`        IMPORT  hsp_mus_${n}`);
+    for (const n of ['an', 'nt', 'nz']) L.push(`        IMPORT  hsp_mus_${n}`);
     // hsp_fm: one sample of the music. As in the owner's Kabomb, the values the frame step changes (the three voices'
     // phase steps, the drum's, the pulse width, the lead's volume and the mix's center) are kept in the instructions
-    // themselves (hsp_fm_<name>+1), and the running sum is carried the same way, so nothing is multiplied and little is
-    // loaded: about 160 cycles, 30 more while a drum sounds. In order: the drum (its level x, +-volume: a tone flips it
+    // themselves (hsp_fm_<name>+1), and so are the four phases and the running sum, so nothing is multiplied and little
+    // is loaded: about 150 cycles with the FIRQ's entry, 16 more while a drum sounds (the drum is a branch the frame
+    // step patches: BRA skips it, BRN falls into it). In order: the drum (its level x, +-volume: a tone flips it
     // each time its phase wraps, noise takes a random sign; at each change the output moves halfway to it, y += (x - y)
     // / 2), then the center, the pulse lead (its volume while the phase is past the width), the chord voice and the bass
     // from their scaled tables (phase / 4: 64 entries).
     o('hsp_fm', 'PSHS    D,X', 'LDA     >$FF93', 'INC     >hsp_fm_cnt+1', 'BNE     hsp_fm0', 'INC     >hsp_fm_cnt', 'hsp_fm0',
-      'CLRB', 'TST     >hsp_mus_an', 'BEQ     hsp_fm8', 'LDD     >hsp_mus_pn', 'hsp_fm_in', 'ADDD    #0', 'STD     >hsp_mus_pn', 'BCC     hsp_fm7',
+      'hsp_fm_nb', 'BRA     hsp_fmv',
+      'hsp_fm_pn', 'LDD     #0', 'hsp_fm_in', 'ADDD    #0', 'STD     >hsp_fm_pn+1', 'BCC     hsp_fmv',
       'TST     >hsp_mus_nt', 'BEQ     hsp_fm4', 'NEG     >hsp_mus_nz', 'BRA     hsp_fm6',
       'hsp_fm4', 'LDD     >hsp_snd_lfsr', 'LSRA', 'RORB', 'BCC     hsp_fm5', 'EORA    #$B4', 'hsp_fm5', 'STD     >hsp_snd_lfsr', 'LDA     >hsp_mus_an', 'BCS     hsp_fm5a', 'NEGA', 'hsp_fm5a', 'STA     >hsp_mus_nz',
-      'hsp_fm6', 'LDA     >hsp_mus_nz', 'SUBA    >hsp_mus_ny', 'ASRA', 'ADDA    >hsp_mus_ny', 'STA     >hsp_mus_ny',
-      'hsp_fm7', 'LDB     >hsp_mus_ny', 'hsp_fm8', 'hsp_fm_bias', 'ADDB    #0', 'STB     >hsp_fm_s1+1',
-      'LDD     >hsp_mus_pa', 'hsp_fm_ia', 'ADDD    #0', 'STD     >hsp_mus_pa', 'hsp_fm_s1', 'LDB     #0', 'hsp_fm_pw', 'CMPA    #0', 'BLO     hsp_fm1', 'hsp_fm_aa', 'ADDB    #0', 'hsp_fm1', 'STB     >hsp_fm_s2+1',
-      'LDD     >hsp_mus_pc', 'hsp_fm_ic', 'ADDD    #0', 'STD     >hsp_mus_pc', 'LSRA', 'LSRA', 'LDX     #hsp_fm_tc', 'LDB     A,X', 'hsp_fm_s2', 'ADDB    #0', 'STB     >hsp_fm_s3+1',
-      'LDD     >hsp_mus_pb', 'hsp_fm_ib', 'ADDD    #0', 'STD     >hsp_mus_pb', 'LSRA', 'LSRA', 'LDX     #hsp_fm_tb', 'LDB     A,X', 'hsp_fm_s3', 'ADDB    #0',
+      'hsp_fm6', 'LDA     >hsp_mus_nz', 'SUBA    >hsp_fm_ny+1', 'ASRA', 'ADDA    >hsp_fm_ny+1', 'STA     >hsp_fm_ny+1',
+      'hsp_fmv', 'hsp_fm_pa', 'LDD     #0', 'hsp_fm_ia', 'ADDD    #0', 'STD     >hsp_fm_pa+1', 'hsp_fm_bias', 'LDB     #0', 'hsp_fm_ny', 'ADDB    #0',
+      'hsp_fm_pw', 'CMPA    #0', 'BLO     hsp_fm1', 'hsp_fm_aa', 'ADDB    #0', 'hsp_fm1', 'STB     >hsp_fm_s2+1', 'LDX     #hsp_fm_tb',
+      'hsp_fm_pc', 'LDD     #0', 'hsp_fm_ic', 'ADDD    #0', 'STD     >hsp_fm_pc+1', 'LSRA', 'LSRA', 'ORA     #$40', 'LDB     A,X', 'hsp_fm_s2', 'ADDB    #0', 'STB     >hsp_fm_s3+1',
+      'hsp_fm_pb', 'LDD     #0', 'hsp_fm_ib', 'ADDD    #0', 'STD     >hsp_fm_pb+1', 'LSRA', 'LSRA', 'LDB     A,X', 'hsp_fm_s3', 'ADDB    #0',
       'ANDB    #$FC', 'STB     >$FF20', 'PULS    D,X', 'RTI');
-    for (const n of ['ia', 'ic', 'ib', 'in', 'pw', 'aa', 'bias']) L.push(`        EXPORT  hsp_fm_${n}`);
+    for (const n of ['ia', 'ic', 'ib', 'in', 'pw', 'aa', 'bias', 'ny', 'nb']) L.push(`        EXPORT  hsp_fm_${n}`);
     L.push('        EXPORT  hsp_fm_cnt', `hsp_fm_tb EQU ${TB}`, `hsp_fm_tc EQU ${TC}`, '        SECTION .bss', 'hsp_fm_t', '        RMB     1', 'hsp_fm_cnt', '        RMB     2');
   }
   L.push('');

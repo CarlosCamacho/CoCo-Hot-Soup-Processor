@@ -138,3 +138,26 @@ test('repeats are stored once and played back: the compressed stream stands for 
   assert.ok(packed.length < plain.length * 0.6, `${packed.length} bytes, ${plain.length} plain`);
   assert.deepEqual(expandStream(packed), plain);
 });
+
+test('the music FIRQ is cheap: under 150 cycles a sample on average, drums included, so the menu keeps 30 frames a second', { skip }, () => {
+  // The cycles from hsp_fm to its RTI (not the CPU's own 10-cycle entry or the vector's JMP), per sample. The old handler
+  // took about 160, which with the shooter's menu (the logo's shine) left too little of a 59.7K-cycle frame.
+  const r = buildHsp(head.replace('death.mid', 'intro.mid') + 'mmplay 1\nrepeat 60\n  redraw\nloop\n', { exit: 'return', baseDir: shooter });
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  const sym = name => r.linked.symbols.get(name);
+  const lo = sym('hsp_fm'), hi = sym('hsp_fm_s3') + 10, drum = sym('hsp_fm_pn');   // after s3: ADDB #, ANDB #, STB >, PULS, RTI
+  let cycles = 0, drums = 0;
+  const { machine } = runGraphics(emu, r.linked, { maxCycles: 2_000_000_000, setup: m => {
+    const step = m.cpu.step.bind(m.cpu);
+    m.cpu.step = () => {
+      const pc = m.cpu.pc, c = m.cpu.cycles;
+      step();
+      if (pc >= lo && pc < hi) cycles += m.cpu.cycles - c;
+      if (pc === drum) drums++;
+    };
+  } });
+  const samples = machine.gimeTimer.fired;
+  assert.ok(samples > 5000, `${samples} samples`);
+  assert.ok(drums > samples / 20, `the intro's drums sound in the sample (${drums} of ${samples} samples)`);
+  assert.ok(cycles / samples < 150, `${(cycles / samples).toFixed(1)} cycles a sample`);
+});

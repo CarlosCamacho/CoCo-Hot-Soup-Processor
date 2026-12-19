@@ -478,7 +478,7 @@ mmplay 0
   if gs>112 : gs=0-8
   repeat 4                          ; four bands of 7 rows, each 4 pixels further left: it leans with the letters
     t=gs*2-cnt*4 : y=cnt*7
-    gmode 2 : pos 4+t,32+y : gcopy 1,t-4,y,10,7
+    gmode 0 : pos 4+t,32+y : gcopy 1,t-4,y,10,7   ; (a plain copy: the menu's ground is black there, as entry 0 is)
     gmode 5 : pos 8+t,32+y : gcopy 1,t,y,6,7
   loop
   return
