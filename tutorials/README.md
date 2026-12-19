@@ -59,5 +59,7 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 41 | `41-sine-curves` | curves from a sine table: formations and swoops |
 | 42 | `42-pictures` | pictures: `buffer`, `picload`, `gmode`, `gcopy` |
 | 43 | `43-music` | music from MIDI files: `mmload`, `mmplay`, `mmstop` |
+| 44 | `44-music-devices` | music on sound cartridges: `mmplay id,device,slot` |
+| 45 | `45-modules` | `#module` / `#global`: code with its own variables |
 
 The whole game built from these lessons is `games/shooter/`.

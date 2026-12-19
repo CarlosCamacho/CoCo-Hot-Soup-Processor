@@ -144,6 +144,8 @@ export function tokenize(text) {
     if (isIdentStart(c)) {
       let j = i + 1;
       while (isIdent(source[j] ?? '')) j++;
+      // name@module names a module's variable or label; name@ (nothing after the @) the global one.
+      if (source[j] === '@') { j++; while (isIdent(source[j] ?? '')) j++; }
       const word = source.slice(i, j);
       i = j;
       emit('ident', word.toLowerCase(), start, { text: word });

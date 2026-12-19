@@ -14,6 +14,7 @@ import { addGraphics, compositeValue, gimeValue, nearestColor, screenSizes } fro
 import { readGif } from '../gfx/gif.js';
 import { addInput, keys as inputKeys, matrixKey } from './hsp-input.js';
 import { addIntrinsics } from './hsp-intrinsics.js';
+import { scopeModules } from './hsp-modules.js';
 import { addRealRoutines, realsAssembly } from './hsp-reals.js';
 import { inputAssembly } from './hsp-console.js';
 import { diskAssembly, DISK_CTX_SIZE } from './hsp-disk.js';
@@ -29,6 +30,8 @@ const gosubDepthPlain = 16;
 const gosubDepthRecursive = 32;
 const arithmetic = { '+': Op.ADD, '-': Op.SUB, '*': Op.MUL, '/': Op.SDIV, '\\': Op.SREM, '&': Op.AND, '|': Op.OR, '^': Op.XOR, '<<': Op.SHL, '>>': Op.ASHR };
 const comparisons = { '==': 'eq', '!=': 'ne', '<': 'slt', '<=': 'sle', '>': 'sgt', '>=': 'sge' };
+
+const symbolSafe = name => name.replace(/@/g, '_at_');   // module names (x@mod) in assembler symbols
 
 export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', readAsset = null, terrainPage = null } = {}) {
   // intBits 16 is a CoCo extension (#int16): every int, cnt and array element is 16-bit
@@ -127,7 +130,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     if (bytes > 0xfffe) throw new CompileError(`String array '${node.name}' needs ${bytes} bytes; the limit is 65534.`, node.token);
     sarrays.set(node.name, {
       sizes, cap, bytes, str: true,
-      global: module.addGlobal(new GlobalValue(`hsp_sarr_${sarrays.size}_${node.name}`, { size: bytes, linkage: 'internal' })),
+      global: module.addGlobal(new GlobalValue(`hsp_sarr_${sarrays.size}_${symbolSafe(node.name)}`, { size: bytes, linkage: 'internal' })),
     });
   }
   const findSdims = value => {
@@ -182,7 +185,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     if (old && old.real !== !!node.real) throw new CompileError(`Array '${node.name}' is dimensioned twice with different types.`, node.token);
     arrays.set(node.name, {
       sizes, bits, bytes, real: !!node.real,
-      global: module.addGlobal(new GlobalValue(`hsp_arr_${arrays.size}_${node.name}`, { size: bytes, linkage: 'internal' })),
+      global: module.addGlobal(new GlobalValue(`hsp_arr_${arrays.size}_${symbolSafe(node.name)}`, { size: bytes, linkage: 'internal' })),
     });
   }
   findDims(program);
@@ -199,6 +202,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2,
     double: 1, sin: 1, cos: 1, tan: 1, atan: -1, sqrt: 1, deg2rad: 1, rad2deg: 1, absf: 1, limitf: 3, powf: -1, expf: -1, logf: -1,
   };
+  scopeModules(program, { builtins: new Set([...Object.keys(builtins), ...Object.keys(intrinsics)]) });
   const realFunctions = new Set(['double', 'sin', 'cos', 'tan', 'atan', 'sqrt', 'deg2rad', 'rad2deg', 'absf', 'limitf', 'powf', 'expf', 'logf']);
   const isBuiltin = node => Object.hasOwn(builtins, node.name) && !arrays.has(node.name) && !sarrays.has(node.name);
   const peekWidths = { peek: 1, wpeek: 2, lpeek: 4 };
@@ -331,7 +335,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       const size = type === 'str' ? capacity : intBytes;
       variables.set(name, {
         type, capacity,
-        global: module.addGlobal(new GlobalValue(`hsp_var_${variables.size}_${name}`, { size, linkage: 'internal' })),
+        global: module.addGlobal(new GlobalValue(`hsp_var_${variables.size}_${symbolSafe(name)}`, { size, linkage: 'internal' })),
       });
     }
     return variables.get(name);
@@ -1821,7 +1825,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   }
 
   function labelOf(name, token) {
-    if (!labels.has(name)) labels.set(name, { block: main.createBlock('label_' + name), defined: false, token });
+    if (!labels.has(name)) labels.set(name, { block: main.createBlock('label_' + symbolSafe(name)), defined: false, token });
     return labels.get(name);
   }
 
@@ -1982,6 +1986,9 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   }
 
   nesting = -1;
+  // A function's parameters take their declared types first, so a body written before its first call (as in a #module at
+  // the top of a program) reads a str parameter as text.
+  for (const proc of procs.values()) for (const p of proc.params) declare(p.mangled, p.str ? 'str' : 'int');
   statements(program.body);
   finish();
   ir.ret();

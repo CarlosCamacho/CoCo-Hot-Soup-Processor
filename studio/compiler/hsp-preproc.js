@@ -15,13 +15,15 @@
 // another function that calls it back): the compiler then saves the caller's parameters and locals around each such call.
 // The body runs from the #deffunc line to
 // the next #deffunc or #defcfunc (or the end of the program), so put the main program first and end it with 'end'.
-// Not supported yet, with a named diagnostic: the %t tag macros of hspdef.as, var/array parameters and #module.
+//   #module [name] ... #global          a module: its variables, labels, #const and #define (without 'global') are its own;
+//                                        name@ is the global variable, name@module a module's. Execution skips over it.
+// Not supported yet, with a named diagnostic: the %t tag macros of hspdef.as, var/array parameters, #modfunc and newmod.
 import { CompileError, tokenize } from './hsp-lexer.js';
 
 const ignored = new Set(['pack', 'epack', 'packopt', 'cmpopt', 'runtime', 'bootopt', 'regcmd', 'cmd', 'usecom', 'ahtmodel', 'ahtman', 'aht', 'version', 'pragma']);
 const unsupported = {
   uselib: 'DLL imports are not supported (there are no DLLs on a CoCo).', func: 'DLL imports are not supported.', cfunc: 'DLL imports are not supported.',
-  comfunc: 'COM is not supported.', module: '#module is not supported yet.', global: '#global is not supported yet.',
+  comfunc: 'COM is not supported.',
   modfunc: '#modfunc is not supported yet.', modcfunc: '#modcfunc is not supported yet.', modinit: '#modinit is not supported yet.', modterm: '#modterm is not supported yet.',
 };
 const maxDepth = 32, maxOutput = 20000;
@@ -36,6 +38,11 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const cfunctions = new Map();   // #defcfunc name -> { label, params: [{ mangled, str }], vars }, handed to the parser
   const procs = new Map();        // every #deffunc / #defcfunc label -> { label, params, vars } (vars: parameters and locals)
   let renames = null;     // inside a #deffunc body: parameter and local names -> their own variable names
+  let module = null;      // the open #module's name
+  let moduleCount = 0;
+  // A macro defined in a module without 'global' is the module's own: it is kept as name@module.
+  const findMacro = name => (module && macros.get(`${name}@${module}`)) || macros.get(name);
+  const macroKey = (name, global) => (module && !global ? `${name}@${module}` : name);
   const fail = (message, token) => { throw new CompileError(message, token); };
 
   const push = token => {
@@ -93,7 +100,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
     const result = [];
     for (let i = 0; i < list.length; i++) {
       const t = list[i];
-      const macro = isIdentTok(t) && !guard.has(t.value) ? macros.get(t.value) : null;
+      const macro = isIdentTok(t) && !guard.has(t.value) ? findMacro(t.value) : null;
       if (!macro) { result.push(t); continue; }
       let produced;
       if (!macro.params) {
@@ -168,7 +175,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   function define(line, hash) {
     let k = 1;                                          // line[0] is the directive name
     const skipWord = w => { if (line[k] && isIdentTok(line[k]) && line[k].value === w) { k++; return true; } return false; };
-    skipWord('global');
+    const global = skipWord('global');
     const ctype = skipWord('ctype');
     const name = line[k++];
     if (!name || !isIdentTok(name)) fail('#define needs a name.', hash);
@@ -195,33 +202,34 @@ export function preprocess(tokens, { readFile = null } = {}) {
     }
     const body = line.slice(k);
     for (const t of body) if (t.type === 'tag') fail(`The macro tag %${t.value} is not supported yet.`, t);
-    macros.set(name.value, { body, params, ctype: ctype && params !== null });
+    macros.set(macroKey(name.value, global), { body, params, ctype: ctype && params !== null });
   }
 
   function constant(line, hash, counter) {
     let k = 1;
     const skip = w => { if (line[k] && isIdentTok(line[k]) && line[k].value === w) { k++; return true; } return false; };
-    skip('global');
+    const global = skip('global');
     if (skip('double')) fail('Real constants are not supported yet.', hash);
     skip('int');
     const name = line[k++];
     if (!name || !isIdentTok(name)) fail('#const needs a name.', hash);
     const expr = expand(line.slice(k));
     if (expr.some(t => t.type === 'string')) fail('A #const holds a number; use #define for text.', name);
-    macros.set(name.value, { body: [intToken(evaluate(expr, name), name)], params: null, ctype: false });
+    macros.set(macroKey(name.value, global), { body: [intToken(evaluate(expr, name), name)], params: null, ctype: false });
   }
 
   let enumNext = 0;
   function enumeration(line, hash) {
     let k = 1;
-    if (line[k] && isIdentTok(line[k]) && line[k].value === 'global') k++;
+    const global = line[k] && isIdentTok(line[k]) && line[k].value === 'global';
+    if (global) k++;
     const name = line[k++];
     if (!name || !isIdentTok(name)) fail('#enum needs a name.', hash);
     let value = enumNext;
     if (line[k] && isOpTok(line[k], '=')) value = evaluate(expand(line.slice(k + 1)), name);
     else if (k < line.length) fail("Expected '=' after the #enum name.", line[k]);
     enumNext = value + 1;
-    macros.set(name.value, { body: [intToken(value, name)], params: null, ctype: false });
+    macros.set(macroKey(name.value, global), { body: [intToken(value, name)], params: null, ctype: false });
   }
 
   // A function may be called before the line that defines it (as in HSP), so every #deffunc / #defcfunc is declared in a first
@@ -291,6 +299,35 @@ export function preprocess(tokens, { readFile = null } = {}) {
     push({ type: 'ident', value: info.label, text: info.label, line: hash.line, column: hash.column + 1, offset: hash.offset + 1, end: hash.offset + 1 + info.label.length });
   }
 
+  // Code between #module and #global is skipped when the program runs into it (as in HSP): '#module' writes a goto to
+  // a label that '#global' writes. A #deffunc body ends at #global too.
+  function emitLabel(at, name, jump) {
+    const p = { line: at.line, column: at.column, offset: at.offset };
+    if (jump) push({ type: 'ident', value: 'goto', text: 'goto', ...p, end: p.offset + 1 });
+    push({ type: 'op', value: '*', ...p, offset: p.offset + 2, end: p.offset + 3 });
+    push({ type: 'ident', value: name, text: name, ...p, offset: p.offset + 3, end: p.offset + 3 + name.length });
+    push({ type: 'nl', value: '', ...p, offset: p.offset + 3 + name.length, end: p.offset + 4 + name.length });
+  }
+  function openModule(line, hash) {
+    if (module) fail('#module inside a module: end the first one with #global.', hash);
+    const nameToken = line[1];
+    let name;
+    if (!nameToken) name = `_m${moduleCount + 1}`;
+    else if (isIdentTok(nameToken) && !nameToken.value.includes('@')) name = nameToken.value;
+    else if (nameToken.type === 'string' && /^[a-z_][a-z0-9_]*$/i.test(nameToken.value)) name = nameToken.value.toLowerCase();
+    else fail('#module needs a plain name: #module name.', nameToken);
+    if (line.length > 2) fail('Module variables (#module name v1,v2) belong to #modfunc and newmod, which are not supported yet.', line[2]);
+    moduleCount++;
+    module = name;
+    renames = null;
+    emitLabel(hash, `__module_end_${moduleCount}`, true);
+  }
+  function closeModule(at) {
+    module = null;
+    renames = null;
+    emitLabel(at, `__module_end_${moduleCount}`, false);
+  }
+
   function run(list, depth, files) {
     let atLineStart = true;
     for (let i = 0; i < list.length; i++) {
@@ -305,7 +342,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
       }
       if (t.type === 'hash') fail("'#' must be the first thing on a line.", t);
       if (t.type === 'nl') { atLineStart = true; push(t); continue; }
-      if (t.type === 'eof') { push(t); continue; }
+      if (t.type === 'eof') { if (depth === 0 && module) closeModule(t); push(t); continue; }
       atLineStart = false;
       if (!active()) continue;
       // Expand just this statement's worth of tokens, so a command macro sees the rest of its own line.
@@ -322,7 +359,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
       }
       const stray = statement.find(x => x.type === 'hash');
       if (stray) fail("'#' must be the first thing on a line.", stray);
-      for (const e of expand(statement)) push(e);
+      for (const e of expand(statement)) push(module && isIdentTok(e) ? { ...e, mod: module } : e);
       i = end - 1;
     }
   }
@@ -339,7 +376,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
         if (name === 'if') cond = evaluate(expand(line.slice(1)), nameToken) !== 0;
         else {
           if (!line[1] || !isIdentTok(line[1])) fail(`#${name} needs a name.`, nameToken);
-          cond = macros.has(line[1].value) === (name === 'ifdef');
+          cond = Boolean(findMacro(line[1].value)) === (name === 'ifdef');
         }
       }
       stack.push({ active: parent && cond, parent, taken: cond });
@@ -360,7 +397,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
     if (name === 'define') return define(line, hash);
     if (name === 'undef') {
       if (!line[1] || !isIdentTok(line[1])) fail('#undef needs a name.', nameToken);
-      macros.delete(line[1].value);
+      if (!macros.delete(macroKey(line[1].value, false))) macros.delete(line[1].value);
       return;
     }
     if (name === 'const') return constant(line, hash);
@@ -382,6 +419,11 @@ export function preprocess(tokens, { readFile = null } = {}) {
     if (ignored.has(name)) return;
     if (Object.hasOwn(unsupported, name)) fail(unsupported[name], nameToken);
     if (name === 'deffunc' || name === 'defcfunc') return definition(line, hash, name === 'defcfunc');
+    if (name === 'module') return openModule(line, hash);
+    if (name === 'global') {
+      if (!module) fail('#global without #module.', nameToken);
+      return closeModule(hash);
+    }
     fail(`Unknown preprocessor command '#${nameToken.text ?? name}'.`, nameToken);
   }
 

@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -167,8 +167,10 @@ test('unsupported string and gosub uses are diagnosed', () => {
   rejected('#deffunc\n', /needs a function name/);
   rejected('#deffunc f int a\n#deffunc f int b\n', /defined twice/);
   rejected('#uselib "user32"\n', /DLL imports/);
-  rejected('#module\n', /#module is not supported yet/);
-  rejected('#defcfunc f int a\nreturn a\n#global\n', /#global is not supported yet/);
+  rejected('#module a\n#module b\n#global\n', /#module inside a module/);
+  rejected('#defcfunc f int a\nreturn a\n#global\n', /#global without #module/);
+  rejected('#module m x,y\n#global\n', /#modfunc and newmod/);
+  rejected('#module m\n#modfunc f\nreturn\n#global\n', /#modfunc is not supported yet/);
   rejected('mes f(1,2)\nstop\n#defcfunc f int a\nreturn a\n', /takes 1 argument/);
   rejected('while f(1)\nwend\nstop\n#defcfunc f int a\nreturn a\n', /cannot be used here/);
   rejected('i=0\nfor i,0,f(3)\nnext\nstop\n#defcfunc f int a\nreturn a\n', /cannot be used here/);

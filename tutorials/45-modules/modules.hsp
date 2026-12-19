@@ -1,0 +1,43 @@
+; Lesson 45: modules. A module keeps its own variables, labels and constants,
+; so two pieces of code can both use 'total' or '*show' without clashing.
+
+#module score
+#const BONUS 5
+#deffunc addpoints int n
+  total += n
+  if n >= 10 : total += BONUS     ; a big hit earns a bonus
+  return
+#defcfunc points
+  return total
+#deffunc showscore
+  gosub *show
+  return
+*show
+  mes "score: " + total
+  return
+#global
+
+#module lives
+#deffunc loselife
+  if total = 0 : total = 3        ; this module's own 'total'
+  total--
+  mes "lives left: " + total
+  return
+#global
+
+total = 999                       ; the main program's 'total' is separate again
+addpoints 3
+addpoints 10
+showscore
+loselife
+loselife
+mes "points() = " + points()
+mes "total@score = " + total@score
+mes "total@lives = " + total@lives
+mes "main total = " + total
+gosub *show
+end
+
+*show
+  mes "this is the main program's *show"
+  return

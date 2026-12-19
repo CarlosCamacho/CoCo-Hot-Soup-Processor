@@ -1,0 +1,9 @@
+main
+show 3 (global x 5)
+show 7 (global x 5)
+x 5 t 1 getx 7 x@counter 7
+after poke 100
+hello coco
+hello hsp
+count@names 2 HEY
+global show

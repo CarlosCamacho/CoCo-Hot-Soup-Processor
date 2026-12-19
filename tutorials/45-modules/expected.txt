@@ -1,0 +1,8 @@
+score: 18
+lives left: 2
+lives left: 1
+points() = 18
+total@score = 18
+total@lives = 1
+main total = 999
+this is the main program's *show

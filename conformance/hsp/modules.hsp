@@ -1,0 +1,38 @@
+; #module / #global: module variables, labels and constants are the module's own.
+x = 5 : t = 1
+mes "main"
+#module counter
+#const STEP 10
+#deffunc bump int n
+  x += n : t = STEP
+  gosub *show
+  return
+*show
+  mes "show " + x + " (global x " + x@ + ")"
+  return
+#defcfunc getx
+  return x
+#global
+
+#module "names"
+#define GREETING "hello"
+#define global SHOUT "HEY"
+#deffunc greet str who, local s
+  s = GREETING + " " + who
+  count++
+  mes s
+  return
+#global
+
+bump 3
+bump 4
+mes "x " + x + " t " + t + " getx " + getx() + " x@counter " + x@counter
+x@counter = 100
+mes "after poke " + getx()
+greet "coco" : greet "hsp"
+mes "count@names " + count@names + " " + SHOUT
+gosub *show
+end
+*show
+mes "global show"
+return
