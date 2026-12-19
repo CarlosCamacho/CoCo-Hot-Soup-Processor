@@ -48,7 +48,7 @@ Pictures (mapped; tile-map screens only): `buffer id` (1-31), `picload "f.gif"` 
 
 ## Sound
 `sfx` **(extension)**: effects 0-7
-`mmload "f.mid",id[,mode]`, `mmplay id`, `mmstop` (mapped: a standard MIDI file is turned at build time into a pulse lead (PWM, vibrato), its chords as an arpeggio, a triangle bass and filtered drums, with repeats stored once; mode 1 loops; double-buffered screens only; WAV and other formats stop the build)
+`mmload "f.mid",id[,mode]`, `mmplay id[,device,slot]`, `mmstop` (mapped. **Extension:** `mmplay`'s device is 0 the DAC (the default), 1 CoCo PSG, 2 Speech/Sound Cartridge, 3 Orchestra-90, 4 Game Master Cartridge, and the slot the Multi-Pak slot 1-4 (0: none); `stat` is 0 playing, 1 the cartridge does not answer (nothing plays; PSG and SSC are detected, the Orchestra-90 and Game Master cannot be and count as there), 2 an unknown tune or device. Only the players a program can name are linked; the players are the Kit's `audio` package, checked against register models only. As before: a standard MIDI file is turned at build time into a pulse lead (PWM, vibrato), its chords as an arpeggio, a triangle bass and filtered drums, with repeats stored once; mode 1 loops; double-buffered screens only; WAV and other formats stop the build)
 
 ## Not supported yet (each stops the build with a clear message)
 `font`, `#module`, `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`

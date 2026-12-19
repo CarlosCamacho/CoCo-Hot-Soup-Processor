@@ -10,3 +10,6 @@ build/
 
 # Materialized from the Core host-module pin.
 /shared/core/
+
+# Materialized from the Kit package pin.
+/shared/kit/

@@ -3,7 +3,7 @@
 // (HSP's dynamic retyping is diagnosed). A string on the left of '+' converts
 // an int on the right to text (HSP's left operand decides the type; verified).
 // Strings are fixed-capacity buffers; see hsp-strings.js.
-import { parseMidi, midiToStream } from './hsp-music.js';
+import { parseMidi, midiToStream, DEVICES } from './hsp-music.js';
 import { CompileError } from './hsp-lexer.js';
 import { GlobalValue, IRBuilder, IRFunction, IRModule, IRType, Op, constInt } from '../../shared/core/sdk.js';
 import { createConsole } from './hsp-native.js';
@@ -209,7 +209,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   let usesMes = null;
   const spriteNodes = [];
   const pictureNodes = [];
-  const musicNodes = [];
+  const musicNodes = [], playNodes = [];
   const sprputIds = new Set();      // sprites drawn with sprput (the others are drawn only by objects)
   const objectNodes = [];
   const tileNodes = [];
@@ -256,6 +256,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       if (value.type === 'gfx' && value.name === 'sfx') usesSfx ??= value;
       if (value.type === 'gfx' && value.name === 'mmload') musicNodes.push(value);
       if (value.type === 'gfx' && (value.name === 'mmplay' || value.name === 'mmstop')) usesSfx ??= value;
+      if (value.type === 'gfx' && value.name === 'mmplay') playNodes.push(value);
       if (value.type === 'gfx' && ['buffer', 'picload', 'gsel', 'gmode', 'gcopy'].includes(value.name)) pictureNodes.push(value);
       if (value.type === 'mes') usesMes ??= value;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') findScreen(child);
@@ -278,6 +279,19 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     catch (error) { throw new CompileError(`Cannot read '${file.value}' as MIDI: ${error.message}`, file.token); }
   }
   if (music && !usesSfx) usesSfx = musicNodes[0];
+  // mmplay id[,device[,slot]] (CoCo extension): the device is Kit audio's (0 DAC, 1 CoCo PSG, 2 Speech/Sound Cartridge,
+  // 3 Orchestra-90, 4 Game Master Cartridge), the slot a Multi-Pak slot 1-4 (0: none). Only the players a program can
+  // ask for are linked: a constant device links that one, any other expression all five.
+  if (music) {
+    music.devices = new Set([0]);
+    for (const node of playNodes) {
+      const device = node.args[1];
+      if (!device) continue;
+      if (device.type !== 'int') { for (let d = 0; d < DEVICES.length; d++) music.devices.add(d); continue; }
+      if (device.value < 0 || device.value >= DEVICES.length) throw new CompileError(`'mmplay' devices are 0-${DEVICES.length - 1}: ${DEVICES.join(', ')}.`, device.token);
+      music.devices.add(device.value);
+    }
+  }
   if (screenNode) {
     const added = addGraphics(module, { width: screenNode.args[1].value, height: screenNode.args[2].value, virtual: screenNode.args[3]?.value ?? 0, pages: screenNode.args[4]?.value ?? 1, sound: !!usesSfx, music, exit, terrainPage: (screenNode.args[4]?.value ?? 1) === 2 ? terrainPage : null });
     if (usesSfx && (screenNode.args[4]?.value ?? 1) !== 2) throw new CompileError(usesSfx.name !== 'sfx' ? `'${usesSfx.name}' needs a double-buffered screen (screen 0,256,200,24,2): the music's events step once a 'redraw'.` : "'sfx' needs a double-buffered screen (screen 0,256,200,24,2): an effect steps once a 'redraw'.", usesSfx.token);
@@ -1201,7 +1215,13 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       case 'terrain': return;                                   // built up front; 'screen' fills both pages with it
       case 'buffer': case 'picload': case 'gsel': return;       // pictures are loaded at build time (loadPictures)
       case 'mmload': return;                                    // converted at build time
-      case 'mmplay': need(1, 1); return call('hsp_mmplay', [narrow(expression(args[0]))]);
+      case 'mmplay': {
+        // stat: 0 playing, 1 the device did not answer (nothing plays), 2 no such tune or device
+        need(1, 3);
+        const result = ir.call(I16, graphics.hsp_mmplay, [narrow(expression(args[0])), args[1] ? narrow(expression(args[1])) : k16(0), args[2] ? narrow(expression(args[2])) : k16(0)]);
+        ir.store(INT === I16 ? result : ir.convert(Op.SEXT, I32, result), bindTarget('stat', 'int', node.token).global);
+        return;
+      }
       case 'mmstop': need(0, 0); return call('hsp_mmstop', []);
       case 'gmode': if (graphics.hsp_gfx_gmode) ir.store(constInt(I8, args[0].value), graphics.hsp_gfx_gmode); return;
       case 'gcopy': return call('hsp_gcopy', [k16(args[0].value), ...args.slice(1).map(arg => narrow(expression(arg)))]);

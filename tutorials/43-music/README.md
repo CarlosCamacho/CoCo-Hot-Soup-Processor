@@ -22,7 +22,7 @@ passage that repeats is stored once and played again by reference, so a long tun
 the program 5,100 times a second and each time mixes one sample, so the music never breaks up, but it takes about half
 of the CPU: use it where the frame is light, like a menu. A sound effect (`sfx`) plays over it, and the music comes back
 when the effect ends. (The voices follow the owner's Kabomb title tune; the filter and the timer calibration, which keeps
-the pitch right on every GIME, follow his Gataga.)
+the pitch right on every GIME, follow the owner's Gataga.)
 
 The shooter's menu loops its intro tune, and the death tune plays when the last ship is lost.
 

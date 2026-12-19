@@ -158,10 +158,13 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     objects.push(runtime.object);
   }
   // When the program starts at hsp_boot (it takes the machine there), its variables (.data and .bss) live in low RAM
-  // ($0600 up, above any low-RAM data): the boot copies their first values there and clears the rest, so the image
-  // keeps only code (and those first values, dead once copied).
-  const lowFree = low ? low.address + low.bytes.length : 0x0600;
-  const linkOpts = (withBoot, origin = imageOrigin) => ({ origin, bankWindow: spriteBankWindow, ...(withBoot ? { highData: (lowFree + 0xFF) & ~0xFF } : {}) });
+  // (above any low-RAM data): the boot copies their first values there and clears the rest, so the image keeps only code
+  // (and those first values, dead once copied). Low RAM starts at $0600, or at $0100 when a page of BASIC's ROM copy
+  // ($3C-$3F) is overwritten: BASIC is gone then (BREAK and reset cold-start it), so its own page $01-$05 (vectors,
+  // keyboard and cassette variables, the text screen) is free too. $00xx stays clear.
+  const basicGone = () => objects.some(o => o.bank in spillStagePages);
+  const lowFree = () => (low ? low.address + low.bytes.length : basicGone() ? lowBasicGone : 0x0600);
+  const linkOpts = (withBoot, origin = imageOrigin) => ({ origin, bankWindow: spriteBankWindow, ...(withBoot ? { highData: (lowFree() + 0xFF) & ~0xFF } : {}) });
   let linked = link(objects, linkOpts(!!boot));
   // Each page holds 7,680 bytes. Sprites that still do not fit go back into the image.
   if (linked.errors.some(e => /^bank \$[0-9a-f]+ needs/.test(e))) {
@@ -248,6 +251,8 @@ const lowStagePage = 0x33;
 //   per staged block: LDA #page / STA $FFA4 / LDX #$8000 / LDU #dest / loop: LDD ,X++ / STD ,U++ / CMPX #end / BLO loop
 //   LDA #$3C / STA $FFA4 / JMP hsp_boot              BASIC's page back at $8000, then the usual start
 export const starterAt = 0x0e00;
+// Where low RAM starts once BASIC's ROM copy is overwritten (see compileNativeImage); the terrain's tiles use it too.
+export const lowBasicGone = 0x0100;
 function starter(pages, origin, length, boot) {
   const w = v => [(v >> 8) & 0xff, v & 0xff];
   const out = [0x1a, 0x50, 0xae, 0xe4, 0x10, 0xce, ...w(starterAt), 0x34, 0x10];

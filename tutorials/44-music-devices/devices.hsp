@@ -1,0 +1,21 @@
+#int16
+; Tutorial 44: music on a sound cartridge. 'mmplay id,device,slot' plays a tune on the CoCo's DAC (device 0), a CoCo PSG
+; (1), a Speech/Sound Cartridge (2), an Orchestra-90 (3) or a Game Master Cartridge (4), in Multi-Pak slot 1-4 (0: no
+; Multi-Pak). stat says what happened: 0 it plays, 1 that cartridge is not there, 2 no such tune or device.
+speed fast
+screen 0,160,200,24,2
+mmload "../../games/shooter/music/death.mid",1
+dev=1 : slot=1                  ; a CoCo PSG in slot 1
+mmplay 1,dev,slot
+found=stat
+color 0,170,0                   ; green: playing on the cartridge
+if found=1 {
+  color 255,0,0                 ; red: not there, so play it on the DAC instead
+  mmplay 1
+}
+repeat 30                       ; (the screen has two pages: draw the box on each)
+  boxf 40,80,119,119
+  redraw
+loop
+mmstop
+end

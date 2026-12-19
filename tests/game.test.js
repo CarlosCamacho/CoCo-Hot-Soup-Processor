@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
-import { loadMachine, runGraphics, readBuffer, gimeMachine, loadImage, readScreen } from './run-native.js';
+import { loadMachine, runGraphics, readBuffer, gimeMachine, loadImage, readScreen, installCartridges } from './run-native.js';
 import { fromDECB } from '../shared/core/src/driver/formats.js';
 import { readGif } from '../studio/gfx/gif.js';
 
@@ -25,14 +25,14 @@ const play = (source, keys, extra = {}, joystick = [32, 32, 32, 32], buttons = 0
   const r = build(source);
   const g = runGraphics(emu, r.linked, {
     maxCycles: 3_000_000_000,
-    setup: m => { m.keyboard = new Set(keys); m.joystick = [...joystick]; m.joyButtons = buttons; },
+    setup: m => { m.keyboard = new Set(keys); m.joystick = [...joystick]; m.joyButtons = buttons; if (extra.carts) installCartridges(m, extra.carts); },
   });
   const word = (name, index = 0) => {
     const key = [...r.linked.symbols.keys()].find(k => new RegExp(`^hsp_(var|arr)_\\d+_${name}$`).test(k));   // the program's variable, not a runtime label
     const a = r.linked.symbols.get(key) + 2 * index;
     return (g.machine.read8(a) << 8) | g.machine.read8(a + 1);
   };
-  return { r, g, word, ...extra };
+  return { r, g, word, ...extra, cartLog: g.machine.carts };
 };
 const frames = (n, source = original) => source.replace('maxframes = 0', `maxframes = ${n}`).replace('mode = 1', 'mode = 2').replace('vsync : vsync', '');
 // The same program started the way it really starts (on the menu, mode 1), so the real start-up path runs.
@@ -198,7 +198,7 @@ test('the game opens on the menu at once; fire on START begins the game', { skip
   const idle = play(fromStart(1), []);
   assert.equal(idle.word('mode'), 1, 'the first frame is the menu (no splash)');
   assert.ok(idle.g.screen.pixels.some(v => v === 6), 'and the title letters (white, entry 6) are on screen');
-  assert.equal(idle.word('n9'), 13, 'the stamped lines: START GAME 2, SOUND ON 2, RGB 1, CONTROLS 2, R STICK 2, MADE WITH COCO HSP 4');
+  assert.equal(idle.word('n9'), 16, 'the stamped lines: START GAME 2, SOUND ON 2, RGB 1, CONTROLS 2, R STICK 2, MUSIC 1, DAC 2, MADE WITH COCO HSP 4');
   // The menu stands on black: the stage-1 ground's colors (entries 7-9) are black until the game starts.
   for (const e of [7, 8, 9]) assert.equal(idle.g.machine.read8(0xffb0 + e) & 0x3f, 0, `entry ${e} is black on the menu`);
   const go = play(fromStart(12), [SPACE]);
@@ -260,11 +260,33 @@ test('menu: fire on SOUND toggles, on RGB switches colors, on CONTROLS picks the
   assert.equal(ctl.word('frame'), 8, 'and the menu keeps running');
   const kb = play(fromStart(8).replace('msel=0 : jlast=0', 'msel=3 : jlast=0').replace('ctl=0 :', 'ctl=1 :'), [SPACE]);
   assert.equal(kb.word('ctl'), 2, 'then keyboard');
-  assert.equal(kb.word('n9'), 13, 'KEYBOARD fits the same two areas as R STICK');
+  assert.equal(kb.word('n9'), 16, 'KEYBOARD fits the same two areas as R STICK');
   // START: the game begins with 3 lives and mode 2.
   const go = toMenu(10, [SPACE]);
   assert.equal(go.word('mode'), 2, 'fire on START GAME starts play');
   assert.equal(go.word('lives'), 3);
+});
+
+test('menu: MUSIC picks the device (fire) and the Multi-Pak slot (left/right); a cartridge that is not there says MISSING', { skip }, () => {
+  const on = (n, keys, tweak, carts) => play(tweak(fromStart(n).replace('msel=0 : jlast=0', 'msel=4 : jlast=0')), keys, { carts: carts ?? {} });
+  // fire: DAC to PSG. No PSG in slot 1: stat 1, MISSING, and the tune goes back to the DAC.
+  const none = on(8, [SPACE], s => s);
+  assert.equal(none.word('mdev'), 1, 'fire on MUSIC: the DAC to the CoCo PSG');
+  assert.equal(none.word('merr'), 1, 'no PSG: MISSING');
+  assert.equal(none.word('musd'), 0, 'the music back on the DAC');
+  assert.ok(none.g.machine.dac.length > 1000, 'which plays');
+  assert.equal(none.word('frame'), 8, 'and the menu keeps running');
+  // With a PSG in slot 2: right moves the slot from 1 to 2, and the tune plays on it.
+  const psg = on(8, [RIGHT], s => s.replace('mdev=0 :', 'mdev=1 :'), { psg: 2 });
+  assert.equal(psg.word('mslot'), 2);
+  assert.equal(psg.word('merr'), 0, 'found');
+  assert.equal(psg.word('musd'), 1);
+  assert.ok(psg.cartLog.log.some(w => w.addr === 0xff5e), 'its registers written');
+  // The longest MUSIC line (ORCH90, a slot and MISSING) with every other long line still fits its 20 areas.
+  const long = on(8, [], s => s.replace('mdev=0 : mslot=1 : musd=0 : merr=0', 'mdev=3 : mslot=4 : musd=0 : merr=1').replace('god=0 : glast=0', 'god=1 : glast=0')
+    .replace('tv=0 :', 'tv=1 :').replace('ctl=0 :', 'ctl=2 :'));
+  assert.equal(long.word('frame'), 8, 'the menu keeps running');
+  assert.ok(long.word('n9') <= 20, `${long.word('n9')} areas`);
 });
 
 test('two kinds of enemy: the talon is fast, fires a fan of three and is worth two', { skip }, () => {
@@ -518,11 +540,11 @@ test('G on the menu or in the game turns GOD mode on and off; in GOD mode bullet
   const on = play(menu(frames(20)), [G_KEY]);
   assert.equal(on.word('god'), 1, 'a press turns it on (holding it does not flip it back)');
   assert.equal(on.word('n6'), 0, 'no title letter objects: the logo is a picture and the menu lines are stamped');
-  assert.equal(on.word('n9'), 14, 'and the menu shows one more line: GOD');
+  assert.equal(on.word('n9'), 17, 'and the menu shows one more line: GOD');
   assert.equal(on.word('frame'), 20, 'and keeps running');
-  // The longest menu: COMPOSITE, KEYBOARD and GOD fill all 15 areas of group 9.
+  // The longest menu: COMPOSITE, KEYBOARD and GOD with the DAC: 18 of group 9's 20 areas (ORCH90 with MISSING takes the other two).
   const longest = play(menu(frames(20)).replace('tv=0 : ctl=0', 'tv=1 : ctl=2').replace('god=0 : glast=0', 'god=1 : glast=0'), []);
-  assert.equal(longest.word('n9'), 15);
+  assert.equal(longest.word('n9'), 18);
   assert.equal(longest.word('frame'), 20, 'the longest menu runs');
   assert.equal(play(frames(20), [G_KEY]).word('god'), 1, 'G works in the game too');
   // The right joystick button pulls row 0 low, G's row: it must not read as G (it used to switch GOD on from the menu).

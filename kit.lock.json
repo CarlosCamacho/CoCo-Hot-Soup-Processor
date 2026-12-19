@@ -1,0 +1,48 @@
+{
+  "repository": "https://github.com/CarlosCamacho/CoCo-Studio-Kit.git",
+  "commit": "8294333b585c3cf59fa3f942cd1226a6df567f5a",
+  "files": [
+    {
+      "path": "shared/kit/audio/LICENSE",
+      "source": "packages/audio/LICENSE",
+      "sha": "06d56b19f98078956c9e9fad9ac64f0992503f91",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/kit/audio/README.md",
+      "source": "packages/audio/README.md",
+      "sha": "c729a6cd7a658dc8cacb0bb3e2837c0bfcfca1aa",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/kit/audio/devices.js",
+      "source": "packages/audio/devices.js",
+      "sha": "7b31ea85221ca781896d29964a056eaa320181c9",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/kit/audio/engine.js",
+      "source": "packages/audio/engine.js",
+      "sha": "8476ce41a12c30f885029c0e3586397c6e70396b",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/kit/audio/index.js",
+      "source": "packages/audio/index.js",
+      "sha": "cb2f34c5d833749bd6bfa712eae4ad49372adbea",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/kit/audio/manifest.json",
+      "source": "packages/audio/manifest.json",
+      "sha": "ee6a3055ce70c817d3a9205e0d95fa8d3b766cb9",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/kit/audio/midi.js",
+      "source": "packages/audio/midi.js",
+      "sha": "761c0b13494f0c620ac166217897784679f0bd41",
+      "mode": "100644"
+    }
+  ]
+}

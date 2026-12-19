@@ -926,10 +926,12 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     // mapped, so they live there and cost the image nothing). hsp_mcN: copy B rows of N bytes from U (16 bytes a row) to X
     // (80 bytes a row), two rows a pass.
     const D = ['        SECTION .text', '        EXPORT  hsp_ttab', '        EXPORT  hsp_map', '        EXPORT  hsp_mc_tab', '        IMPORT  hsp_m_rows', 'hsp_ttab'];
-    // The terrain page holds the first tiles: 5,760 bytes of them (15 of 24 rows), less what a bigger map ring takes. More
-    // go to low RAM from $0600, which BASIC used during LOADM but the game does not: they are staged in a screen block
-    // and hsp_boot copies them there (hsp-native.js), with the program's variables above them, below $3000.
-    const inPage = Math.min(count, Math.floor((5760 - Math.max(0, ringRows * cells - 160) - 2 * Math.max(0, count - 15)) / tileBytes)), lowBase = 0x0600;
+    // The terrain page holds the first tiles: 5,860 bytes of them (15 of 24 rows; the page's other 1,820 are the copy loops,
+    // the tile table and the map ring), less what a bigger map ring or table takes. More
+    // go to low RAM from $0100, which BASIC used but the game does not (the terrain page overwrites BASIC's ROM copy, so
+    // BASIC is gone): they are staged in a screen block and hsp_boot copies them there (hsp-native.js), with the
+    // program's variables above them, below $3000.
+    const inPage = Math.min(count, Math.floor((5860 - Math.max(0, ringRows * cells - 160) - 2 * Math.max(0, count - 15)) / tileBytes)), lowBase = 0x0100;   // (hsp-native.js lowBasicGone)
     const lowRoom = 0x3000 - lowBase - 0x400;   // keep 1K for the variables at least
     if ((count - inPage) * tileBytes > lowRoom) throw new Error(`The tile map holds at most ${inPage + Math.floor(lowRoom / tileBytes)} tiles of ${tileH} rows (this program has ${count}).`);
     for (let k = 0; k < count; k++) D.push(k < inPage ? `        FDB     hsp_tiles+${k * tileBytes}` : `        FDB     $${(lowBase + (k - inPage) * tileBytes).toString(16).toUpperCase()}`);

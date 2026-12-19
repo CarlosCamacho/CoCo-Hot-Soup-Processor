@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { loadMachine, runGraphics, screenPng, heldKeys } from './run-native.js';
+import { loadMachine, runGraphics, screenPng, heldKeys, installCartridges } from './run-native.js';
 import { keys } from '../studio/compiler/hsp-input.js';
 import { nearestColor, palette } from '../studio/compiler/hsp-gime.js';
 
@@ -16,7 +16,8 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const draw = (source, options = {}) => {
   const r = buildHsp(source, { exit: 'return', ...options });
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
-  return runGraphics(emu, r.linked, { setup: options.held });
+  // (a machine with no sound cartridges: their addresses read as an empty slot does)
+  return runGraphics(emu, r.linked, { setup: m => { installCartridges(m); options.held?.(m); } });
 };
 const pixel = (g, x, y) => g.screen.pixels[y * g.screen.width + x];
 

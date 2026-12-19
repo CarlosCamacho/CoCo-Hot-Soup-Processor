@@ -56,6 +56,9 @@ export function loadImage(machine, linked) {
 export function gimeMachine(emu) {
   const machine = new emu.Machine({ mmu: true, physKB: 128 });
   emu.installRomShim(machine, { coco3: true });
+  // No BASIC TIMER: the shim makes $0112-$0113 tick as BASIC's IRQ would, but a graphics program runs with interrupts
+  // masked (and once BASIC's ROM copy is overwritten, its variables live from $0100, where that is plain RAM).
+  machine.basicTimer = false;
   for (let slot = 0; slot < 8; slot++) machine.write8(0xffa0 + slot, 0x38 + slot);
   machine.write8(0xff90, 0x40);
   installGimeTimer(machine);
@@ -197,4 +200,38 @@ export function heldKeys(text, keys) {
     return (key.col << 4) | key.row;
   });
   return machine => { machine.keyboard = new Set(codes); };
+}
+
+// Sound cartridges, modeled from the owner's Wulfenstein-3D and two emulators' notes (UNQUALIFIED: no cartridge has been
+// heard). carts: { psg: slot, ssc: slot, gmc: slot, orch: true } (slot 1-4 in a Multi-Pak, or 0 with none). Returns a log
+// of { addr, value, slow, scs } for every write to the cartridge area, slow being whether $FFD8 had slowed the CPU and
+// scs the Multi-Pak's $FF7F bits 1-0 (or null before any $FF7F write). The PSG reads back its 16 registers through
+// $FF5F when its slot is selected; the SSC's $FF7E bit 7 (BUSY*) goes low for 300 cycles after each write. A slot with
+// nothing in it reads $FF.
+export function installCartridges(machine, carts = {}) {
+  const mmu = machine.mmu, cpu = machine.cpu;
+  const read = mmu.read.bind(mmu), write = mmu.write.bind(mmu);
+  const s = { log: [], mpak: null, slow: false, sel: 0, psg: new Uint8Array(16), busyUntil: 0 };
+  const selected = slot => slot === 0 ? s.mpak === null : s.mpak !== null && (s.mpak & 3) === slot - 1;
+  machine.carts = s;
+  mmu.read = addr => {
+    addr &= 0xffff;
+    if (addr === 0xff5f) return carts.psg !== undefined && selected(carts.psg) ? s.psg[s.sel & 15] : 0xff;
+    if (addr === 0xff7e) return carts.ssc !== undefined ? (cpu.cycles < s.busyUntil ? 0x00 : 0x80) : 0xff;
+    if (addr === 0xff7f) return s.mpak ?? 0xff;
+    return read(addr);
+  };
+  mmu.write = (addr, v) => {
+    addr &= 0xffff;
+    if (addr === 0xffd8) s.slow = true;
+    if (addr === 0xffd9) s.slow = false;
+    if (addr === 0xff41 || (addr >= 0xff5d && addr <= 0xff5f) || (addr >= 0xff7a && addr <= 0xff7f))
+      s.log.push({ addr, value: v & 255, slow: s.slow, scs: s.mpak === null ? null : s.mpak & 3 });
+    if (addr === 0xff7f) s.mpak = v & 255;
+    if (addr === 0xff5e && carts.psg !== undefined && selected(carts.psg)) s.sel = v & 15;
+    if (addr === 0xff5f && carts.psg !== undefined && selected(carts.psg)) s.psg[s.sel & 15] = v & 255;
+    if (addr === 0xff7e && carts.ssc !== undefined) s.busyUntil = cpu.cycles + 300;
+    return write(addr, v);
+  };
+  return s;
 }
