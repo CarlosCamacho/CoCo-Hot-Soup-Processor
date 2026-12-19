@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/CarlosCamacho/CoCo-Studio-Kit.git",
-  "commit": "8294333b585c3cf59fa3f942cd1226a6df567f5a",
+  "commit": "31791ee0dc0343151934e3afe2ce95bbfdb3f58d",
   "files": [
     {
       "path": "shared/kit/audio/LICENSE",
@@ -17,7 +17,7 @@
     {
       "path": "shared/kit/audio/devices.js",
       "source": "packages/audio/devices.js",
-      "sha": "7b31ea85221ca781896d29964a056eaa320181c9",
+      "sha": "466bbc5508b54b390682d1bfaba7370475513666",
       "mode": "100644"
     },
     {
