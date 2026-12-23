@@ -176,3 +176,27 @@ test('line, circle and pos: diagnostics', () => {
   rejects('screen 0,256,200\npos\n', /takes 1 to 2/);
   rejects('screen 0,256,200\nline "a",2\n', /must be integers/);
 });
+
+// A coordinate far off the screen is clipped; it must not wrap (modulo 65536) back onto it. Both a constant and a run-time
+// value are tried, since a constant is clamped when the program is built and a variable is saturated when it runs.
+test('a coordinate outside 16 bits is clipped, not wrapped onto the screen', { skip }, () => {
+  const lit = source => {
+    const g = draw(`screen 0,256,200\ncls 4\npalcolor 11\n${source}\n`);
+    let count = 0;
+    g.screen.pixels.forEach(p => { if (p === 11) count++; });
+    return count;
+  };
+  for (const form of [value => value, value => `v`]) {
+    const set = value => (form(0) === 'v' ? `v = ${value}\n` : '');
+    const at = value => (form(0) === 'v' ? 'v' : String(value));
+    assert.equal(lit(`${set(65541)}pset ${at(65541)},5`), 0, 'pset x wraps');
+    assert.equal(lit(`${set(65541)}pset 5,${at(65541)}`), 0, 'pset y wraps');
+    assert.equal(lit(`${set(-65531)}pset ${at(-65531)},5`), 0, 'negative pset wraps');
+    assert.equal(lit(`${set(65536)}boxf ${at(65536)},0,${at(65536)},3`), 0, 'boxf wraps');
+    assert.equal(lit(`${set(65541)}boxf 0,0,${at(65541)},3`), 256 * 4, 'a box past the edge fills the rows');
+    assert.equal(lit(`${set(65541)}pos ${at(65541)},10 : mes "A"`), 0, 'pos + mes wraps');
+    assert.equal(lit(`${set(65536)}circle ${at(65536)},0,${at(65546)},10,1`), 0, 'circle wraps');
+    assert.equal(lit(`${set(65541)}line ${at(65541)},0,0,0`), 256, 'a line to a far point runs to the edge');
+  }
+  assert.equal(lit('pset 5,5'), 1, 'an ordinary pixel is still drawn');
+});

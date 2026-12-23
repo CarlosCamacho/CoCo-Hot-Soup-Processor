@@ -62,5 +62,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 44 | `44-music-devices` | music on sound cartridges: `mmplay id,device,slot` |
 | 45 | `45-modules` | `#module` / `#global`: code with its own variables |
 | 46 | `46-graphics-text` | `mes` on a graphics screen |
+| 47 | `47-predefined-constants` | `M_PI`, `celid_auto`, `ease_*`: constants every program has |
 
 The whole game built from these lessons is `games/shooter/`.

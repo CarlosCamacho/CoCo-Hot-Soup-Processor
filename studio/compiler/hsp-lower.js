@@ -53,6 +53,15 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   const restoreSpeed = () => { if (usesSpeed) ir.call(IRType.VOID, speedRoutines().slow, []); };
   const finish = () => { restoreSpeed(); if (graphics) ir.call(IRType.VOID, graphics.hsp_exit, []); };
 
+  // #module scopes first: every pass below (gosub analysis, sdim, dim, lowering) then sees the renamed name@module symbols.
+  const intrinsics = { rnd: 1, abs: 1, limit: 3 };
+  // String and memory functions. strmid, str and strf give strings; the rest give ints.
+  const builtins = {
+    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2,
+    double: 1, sin: 1, cos: 1, tan: 1, atan: -1, sqrt: 1, deg2rad: 1, rad2deg: 1, absf: 1, limitf: 3, powf: -1, expf: -1, logf: -1,
+  };
+  scopeModules(program, { builtins: new Set([...Object.keys(builtins), ...Object.keys(intrinsics)]) });
+
   const variables = new Map();
   const labels = new Map();
   const loops = [];            // repeat loops: break, continue and cnt
@@ -196,13 +205,6 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   let graphicsAdded = null;
   let inputRefs = null;
   let intrinsicRefs = null;
-  const intrinsics = { rnd: 1, abs: 1, limit: 3 };
-  // String and memory functions. strmid, str and strf give strings; the rest give ints.
-  const builtins = {
-    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2,
-    double: 1, sin: 1, cos: 1, tan: 1, atan: -1, sqrt: 1, deg2rad: 1, rad2deg: 1, absf: 1, limitf: 3, powf: -1, expf: -1, logf: -1,
-  };
-  scopeModules(program, { builtins: new Set([...Object.keys(builtins), ...Object.keys(intrinsics)]) });
   const realFunctions = new Set(['double', 'sin', 'cos', 'tan', 'atan', 'sqrt', 'deg2rad', 'rad2deg', 'absf', 'limitf', 'powf', 'expf', 'logf']);
   const isBuiltin = node => Object.hasOwn(builtins, node.name) && !arrays.has(node.name) && !sarrays.has(node.name);
   const peekWidths = { peek: 1, wpeek: 2, lpeek: 4 };
@@ -411,6 +413,16 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     return bad(`Unsupported expression '${node.type}'.`, node);
   }
   function bad(message, node) { throw new CompileError(message, node.token); }
+
+  // A graphics coordinate is a 32-bit HSP int, but the screen routines take 16 bits. A value outside that range is off the screen
+  // either way, so it saturates instead of wrapping back onto the screen (pset 65541,5 draws nothing, not a pixel at x=5).
+  // A constant is clamped when the program is built, so the usual pset 10,20 costs nothing extra.
+  function coord(arg) {
+    if (INT === I16 || typeOf(arg) !== 'int') return narrow(expression(arg));
+    if (arg.type === 'int') return k16(Math.max(-32768, Math.min(32767, arg.value)));
+    intrinsicRefs ??= addIntrinsics(module, INT);
+    return narrow(ir.call(INT, intrinsicRefs.hsp_limit, [expression(arg), imm(-32768), imm(32767)]));
+  }
 
   // rnd(n), abs(x), limit(x,lo,hi): see hsp-intrinsics.js (rnd is not HSP's generator).
   function intrinsic(node) {
@@ -1248,7 +1260,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       }
       case 'mmstop': need(0, 0); return call('hsp_mmstop', []);
       case 'gmode': if (graphics.hsp_gfx_gmode) ir.store(constInt(I8, args[0].value), graphics.hsp_gfx_gmode); return;
-      case 'gcopy': return call('hsp_gcopy', [k16(args[0].value), ...args.slice(1).map(arg => narrow(expression(arg)))]);
+      case 'gcopy': return call('hsp_gcopy', [k16(args[0].value), ...args.slice(1).map(coord)]);
       case 'terrmap': {
         if (graphicsAdded.geometry.width === 160) {
           // terrmap row,col,tile: put tile `tile` in column `col` (0-9) of map row `row` (the rows of the map are tile-high
@@ -1302,24 +1314,24 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         return call('hsp_color', [k16(nearestColor(args[0].value, args[1].value, args[2].value))]);
       }
       case 'palcolor': need(1, 1); return call('hsp_color', [narrow(expression(args[0]))]);
-      case 'pset': need(2, 2); return call('hsp_pset', args.map(arg => narrow(expression(arg))));
-      case 'boxf': need(4, 4); return call('hsp_boxf', args.map(arg => narrow(expression(arg))));
+      case 'pset': need(2, 2); return call('hsp_pset', args.map(coord));
+      case 'boxf': need(4, 4); return call('hsp_boxf', args.map(coord));
       case 'pos': {
         need(1, 2);
-        call('hsp_posx', [narrow(expression(args[0]))]);
-        if (args[1]) call('hsp_posy', [narrow(expression(args[1]))]);
+        call('hsp_posx', [coord(args[0])]);
+        if (args[1]) call('hsp_posy', [coord(args[1])]);
         return;
       }
       case 'line': {
         need(2, 4);
         if (args.length === 3) bad("'line' takes 2 arguments (to x,y) or 4 (to x,y from x,y).", node);
-        const values = args.map(arg => narrow(expression(arg)));
+        const values = args.map(coord);
         if (args.length === 4) { call('hsp_posx', [values[2]]); call('hsp_posy', [values[3]]); }
         return call('hsp_lineto', [values[0], values[1]]);
       }
       case 'circle': {
         need(4, 5);
-        const values = args.map(arg => narrow(expression(arg)));
+        const values = args.map(coord);
         return call('hsp_circle', [...values.slice(0, 4), values[4] ?? k16(1)]);
       }
     }

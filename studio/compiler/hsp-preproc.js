@@ -19,6 +19,7 @@
 //                                        name@ is the global variable, name@module a module's. Execution skips over it.
 // Not supported yet, with a named diagnostic: the %t tag macros of hspdef.as, var/array parameters, #modfunc and newmod.
 import { CompileError, tokenize } from './hsp-lexer.js';
+import { predefinedConstants } from './hsp-defs.js';
 
 const ignored = new Set(['pack', 'epack', 'packopt', 'cmpopt', 'runtime', 'bootopt', 'regcmd', 'cmd', 'usecom', 'ahtmodel', 'ahtman', 'aht', 'version', 'pragma']);
 const unsupported = {
@@ -33,6 +34,16 @@ const isOpTok = (t, v) => t.type === 'op' && t.value === v;
 
 export function preprocess(tokens, { readFile = null } = {}) {
   const macros = new Map();
+  // The constants HSP defines for every program (M_PI, celid_auto, the ease_* family ...). A real is a 16.16 fixed-point token.
+  for (const [name, value] of predefinedConstants) {
+    const site = { line: 0, column: 0, offset: 0, end: 1 };
+    const body = Number.isInteger(value) ? [{ type: 'int', value, ...site }] : [{ type: 'real', value: Math.round(value * 65536), ...site }];
+    macros.set(name, { body, params: null, ctype: false, predefined: true });
+  }
+  // HSP refuses to define a name twice ('symbol in use'); here that is also the answer for the constants it defines itself.
+  const claim = (name, key) => {
+    if (macros.get(key)?.predefined) fail(`'${name.text ?? name.value}' is a constant HSP already defines; it cannot be defined again.`, name);
+  };
   const out = [];
   const stack = [];       // open #if blocks: { active, parent, taken }
   const cfunctions = new Map();   // #defcfunc name -> { label, params: [{ mangled, str }], vars }, handed to the parser
@@ -202,6 +213,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
     }
     const body = line.slice(k);
     for (const t of body) if (t.type === 'tag') fail(`The macro tag %${t.value} is not supported yet.`, t);
+    claim(name, macroKey(name.value, global));
     macros.set(macroKey(name.value, global), { body, params, ctype: ctype && params !== null });
   }
 
@@ -215,6 +227,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
     if (!name || !isIdentTok(name)) fail('#const needs a name.', hash);
     const expr = expand(line.slice(k));
     if (expr.some(t => t.type === 'string')) fail('A #const holds a number; use #define for text.', name);
+    claim(name, macroKey(name.value, global));
     macros.set(macroKey(name.value, global), { body: [intToken(evaluate(expr, name), name)], params: null, ctype: false });
   }
 
@@ -229,6 +242,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
     if (line[k] && isOpTok(line[k], '=')) value = evaluate(expand(line.slice(k + 1)), name);
     else if (k < line.length) fail("Expected '=' after the #enum name.", line[k]);
     enumNext = value + 1;
+    claim(name, macroKey(name.value, global));
     macros.set(macroKey(name.value, global), { body: [intToken(value, name)], params: null, ctype: false });
   }
 

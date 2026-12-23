@@ -1,0 +1,12 @@
+pi in thousandths: 3141
+half a turn: 1570
+step 0: 0
+step 1: 70
+step 2: 100
+step 3: 70
+step 4: 0
+step 5: -70
+step 6: -100
+step 7: -70
+curve 11, loop flag 4096
+automatic id: -1

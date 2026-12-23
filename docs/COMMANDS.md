@@ -24,6 +24,8 @@ Reals: `double`, `sqrt`, `sin`, `cos`, `tan`, `atan` (1 or 2 arguments), `deg2ra
 ## Preprocessor
 `#define` (plain, command-style and `ctype`), `#undef`, `#const`, `#enum`, `#include`, `#addition`
 `#ifdef`, `#ifndef`, `#if`, `#else`, `#endif`, `#deffunc`, `#defcfunc`
+Predefined constants (as real HSP's `hspdef.as`): `M_PI`, `celid_auto`/`celid_reuse`, `screen_*`, `gmode_*`, `mesopt_*`, `font_*`, `objmode_*`, `gsquare_grad`, `ease_*`, `notefind_*`, `objlayer_*`, `varprop_*`; not case sensitive; defining one again is an error, as in HSP
+
 `#module [name]` / `#global`: a module's variables, labels, `#const` and `#define` (without `global`) are its own; its functions are global; `name@module` and `name@` (the global one); running into a module skips it. Not yet: `#module name v1,v2`, `#modfunc`, `#modcfunc`, `#modinit`, `#modterm`, `newmod`
 `#int16` **(extension)**
 
@@ -41,7 +43,7 @@ Names are `NAME.EXT[:drive]`; ints are saved as HSP's little-endian image. A mis
 `#int16`: all ints, `cnt` and arrays 16-bit. `#nocheck`: no ARRAY OVERFLOW check on variable subscripts (smaller, faster; an index out of range then reads or writes other memory).
 
 ## Graphics (CoCo 3 GIME, 16 colors)
-`screen`, `cls`, `color`, `palcolor`, `palrgb` **(extension)**, `palmode` **(extension)**: 0 RGB colors, 1 colors matched for a TV, `pset`, `boxf`, `line`, `circle`, `pos`, `redraw`, `scroll`
+`screen`, `cls`, `color`, `palcolor`, `palrgb` **(extension)**, `palmode` **(extension)**: 0 RGB colors, 1 colors matched for a TV, `pset`, `boxf`, `line`, `circle`, `pos`, `redraw`, `scroll`. A coordinate beyond -32768..32767 is off the screen and is clipped (it saturates; it never wraps back onto the screen)
 `sprload` (flags 0-31; 16 = half width, applied before the outline (4) so the outline is one wide pixel all round), `sprput`, `tileload`, `tilerow`, `terrain`, `terrmap`, `terrcell` (row,col or row,col,first row,end row), `terrback` (see-through tiles, terrain flag 8) and `terrfill` **(extensions)**
 Screens: 320 or 256 wide by 200 or 225; double buffered `screen 0,256,200,P,2`; tile map `screen 0,160,200,H,2` (16-wide tiles H rows high, `terrmap row,col,tile`). Object groups take up to 32 frames.
 `objdef`, `objput`, `objerase`, `objsync`, `objclear`, `objdraw`, `objstamp` **(extension)**: draw a frame with no erase record (double-buffered screens)

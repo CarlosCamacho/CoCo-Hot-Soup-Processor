@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -268,4 +268,13 @@ test('recursion: depth limit, #int16, big frames and calls inside expressions', 
   const recursive = buildHsp('mes sq(3)\nend\n#defcfunc sq int a1\n  if a1<2 : return 1\n  return a1*sq(a1-1)\n');
   assert.ok(plain.ok && recursive.ok);
   assert.ok(plain.linked.bytes.length + 200 < recursive.linked.bytes.length, `${plain.linked.bytes.length} vs ${recursive.linked.bytes.length}`);
+});
+
+test('the constants HSP defines (M_PI, celid_auto ...) cannot be defined again', { skip }, () => {
+  for (const source of ['#define M_PI 3\nmes 1\n', '#const celid_auto = 7\nmes 1\n', '#enum ease_loop = 5\nmes 1\n', '#define global gmode_add 1\nmes 1\n']) {
+    const r = buildHsp(source);
+    assert.equal(r.ok, false, source);
+    assert.match(r.diagnostics[0].message, /is a constant HSP already defines/, source);
+  }
+  assert.equal(buildHsp('#module m\n#define M_PI 3\n#global\nmes 1\n').ok, true, 'a module may use the name for its own macro');
 });

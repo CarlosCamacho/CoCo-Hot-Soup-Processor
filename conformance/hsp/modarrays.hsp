@@ -1,0 +1,20 @@
+#module m
+#deffunc fill
+  dim arr, 4
+  arr(0) = 5 : arr(3) = 7
+  sdim s, 16, 2
+  s(1) = "mod"
+  return
+#defcfunc total
+  return arr(0) + arr(3)
+#deffunc shows
+  mes s(1)
+  return
+#global
+dim arr, 2
+arr(0) = 100
+fill
+mes total()
+shows
+mes arr(0)
+mes arr@m(3)

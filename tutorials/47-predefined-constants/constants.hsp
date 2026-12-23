@@ -1,0 +1,15 @@
+; HSP gives every program some constants without an #include. M_PI is pi, celid_auto is -1,
+; and the ease_* family names the easing curves. A constant is just a name for a number.
+mes "pi in thousandths: " + int(M_PI * 1000)
+mes "half a turn: " + int(M_PI * 1000 / 2)
+
+; a sine table of 8 steps around a circle, scaled to -100..100
+repeat 8
+  angle = double(cnt) * 2.0 * M_PI / 8.0
+  mes "step " + cnt + ": " + int(sin(angle) * 100.0)
+loop
+
+; the names make a program easier to read than the bare numbers
+curve = ease_bounce_out
+mes "curve " + curve + ", loop flag " + ease_loop
+mes "automatic id: " + celid_auto

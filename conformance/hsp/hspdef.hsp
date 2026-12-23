@@ -1,0 +1,22 @@
+; a CoCo real keeps 16.16 bits, so pi is shown as a whole number of thousandths
+mes int(M_PI * 1000)
+mes int(M_PI * 2.0 * 1000)
+mes celid_auto
+mes ease_loop + ease_bounce_in
+mes gmode_add
+mes int(M_PI * 100)
+x = M_PI
+mes int(x * 1000)
+#if celid_auto < 0
+mes "neg"
+#endif
+switch 4
+case ease_cubic_in
+  mes "cubic"
+swbreak
+swend
+; names are not case sensitive, and a constant works as an array element
+mes int((m_pi + M_Pi) * 1000)
+dim tab, 3
+tab(0) = celid_reuse : tab(1) = gmode_sub : tab(2) = objlayer_multi
+mes tab(0) + tab(1) + tab(2)
