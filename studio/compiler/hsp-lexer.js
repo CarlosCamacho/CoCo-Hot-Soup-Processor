@@ -117,10 +117,13 @@ export function tokenize(text) {
       } else {
         const from = i;
         while (isDigit(source[i] ?? '')) i++;
-        const fraction = source[i] === '.' && isDigit(source[i + 1] ?? '');
+        // After v. (a dot touching a name) the number is an array index, so v.2.1 is the index 2 then 1, never the real 2.1.
+        const dot = tokens.at(-1), name = tokens.at(-2);
+        const indexPart = dot && dot.type === 'op' && dot.value === '.' && dot.end === start.offset && name && name.type === 'ident' && name.end === dot.offset;
+        const fraction = !indexPart && source[i] === '.' && isDigit(source[i + 1] ?? '');
         let end = i;
         if (fraction) { end++; while (isDigit(source[end] ?? '')) end++; }
-        const exponent = /^[eE][+-]?\d/.test(source.slice(end, end + 3));
+        const exponent = !indexPart && /^[eE][+-]?\d/.test(source.slice(end, end + 3));
         if (fraction || exponent) {
           // A real constant: stored as a 16.16 fixed-point number (see hsp-reals.js).
           i = end;

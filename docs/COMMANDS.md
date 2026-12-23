@@ -24,6 +24,7 @@ Reals: `double`, `sqrt`, `sin`, `cos`, `tan`, `atan` (1 or 2 arguments), `deg2ra
 ## Preprocessor
 `#define` (plain, command-style and `ctype`), `#undef`, `#const`, `#enum`, `#include`, `#addition`
 `#ifdef`, `#ifndef`, `#if`, `#else`, `#endif`, `#deffunc`, `#defcfunc`
+Array index `name.index` (`v.1`, `v.i`, `v.cnt`, `v.2.1`) is the same as `name(index)`, as a value and as an assignment target; `#module` names must be unique; `s += 5` appends "5" and `n += "2"` adds 2 (the variable on the left decides)
 Predefined constants (as real HSP's `hspdef.as`): `M_PI`, `celid_auto`/`celid_reuse`, `screen_*`, `gmode_*`, `mesopt_*`, `font_*`, `objmode_*`, `gsquare_grad`, `ease_*`, `notefind_*`, `objlayer_*`, `varprop_*`; not case sensitive; defining one again is an error, as in HSP
 
 `#module [name]` / `#global`: a module's variables, labels, `#const` and `#define` (without `global`) are its own; its functions are global; `name@module` and `name@` (the global one); running into a module skips it. Not yet: `#module name v1,v2`, `#modfunc`, `#modcfunc`, `#modinit`, `#modterm`, `newmod`

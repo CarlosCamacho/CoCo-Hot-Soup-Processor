@@ -51,6 +51,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   let renames = null;     // inside a #deffunc body: parameter and local names -> their own variable names
   let module = null;      // the open #module's name
   let moduleCount = 0;
+  const moduleNames = new Set();   // HSP refuses a second #module with the same name ('symbol in use')
   // A macro defined in a module without 'global' is the module's own: it is kept as name@module.
   const findMacro = name => (module && macros.get(`${name}@${module}`)) || macros.get(name);
   const macroKey = (name, global) => (module && !global ? `${name}@${module}` : name);
@@ -331,6 +332,8 @@ export function preprocess(tokens, { readFile = null } = {}) {
     else if (nameToken.type === 'string' && /^[a-z_][a-z0-9_]*$/i.test(nameToken.value)) name = nameToken.value.toLowerCase();
     else fail('#module needs a plain name: #module name.', nameToken);
     if (line.length > 2) fail('Module variables (#module name v1,v2) belong to #modfunc and newmod, which are not supported yet.', line[2]);
+    if (moduleNames.has(name)) fail(`Module '${name}' is defined twice.`, nameToken ?? hash);
+    moduleNames.add(name);
     moduleCount++;
     module = name;
     renames = null;

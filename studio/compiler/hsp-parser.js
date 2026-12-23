@@ -93,6 +93,7 @@ export function parse(text, options = {}) {
           return { type: 'call', name: token.value, args, token };
         }
         if (isOp(peek(), '(')) return { type: 'index', name: token.value, args: parseIndex(), token };
+        if (dotIndexAfter(token, peek())) return { type: 'index', name: token.value, args: parseDotIndex(), token };
         if (token.value === 'cnt') return { type: 'cnt', token };
         return { type: 'var', name: token.value, token };
       }
@@ -109,6 +110,22 @@ export function parse(text, options = {}) {
   }
 
   // '(' expression {',' expression} ')' for array subscripts.
+  // HSP also writes an array index as name.index: v.0 is v(0), v.i uses a variable, v.2.1 is v(2,1).
+  // The dot must touch the name, and each index is a number or a variable name.
+  function dotIndexAfter(name, dot) {
+    return isOp(dot, '.') && dot.offset === name.end;
+  }
+  function parseDotIndex() {
+    const args = [];
+    while (isOp(peek(), '.')) {
+      const dot = next();
+      const part = next();
+      if (part.offset !== dot.end || (part.type !== 'int' && part.type !== 'ident')) fail("A '.' index is a number or a variable name written right after the dot: v.0, v.i or v.2.1.", part);
+      args.push(part.type === 'int' ? { type: 'int', value: part.value, token: part } : part.value === 'cnt' ? { type: 'cnt', token: part } : { type: 'var', name: part.value, token: part });
+    }
+    return args;
+  }
+
   function parseIndex() {
     next();
     const args = [parseExpression()];
@@ -403,9 +420,9 @@ export function parse(text, options = {}) {
         fail(`'${word}' is not supported yet.`, token); break;
       case 'stop': case 'end': next(); return { type: 'end', token };
     }
-    if (isOp(peek(1), '(')) {
+    if (isOp(peek(1), '(') || dotIndexAfter(token, peek(1))) {
       next();
-      const args = parseIndex();
+      const args = isOp(peek(), '(') ? parseIndex() : parseDotIndex();
       const op = next();
       if (op.type !== 'op' || !assignOps.has(op.value)) fail(`Expected an assignment after '${token.text}(...)'.`, op);
       if (op.value === '++' || op.value === '--') {

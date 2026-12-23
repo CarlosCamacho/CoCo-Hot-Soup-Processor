@@ -1,0 +1,24 @@
+; HSP also writes an array index after a dot: v.1 is v(1).
+dim v, 4, 3
+v.0 = 10
+v.1 = 20
+mes "v.1 = " + v.1
+
+; the index can be a variable, and a table can have two dimensions: v.2.1 is v(2,1)
+i = 2
+v.i = 30
+v.2.1 = 99
+mes "v(2) = " + v(2) + ", v(2,1) = " + v(2, 1)
+
+; it works as the target of +=, and inside a loop with cnt
+v.0 += 5
+repeat 4
+  v.cnt = cnt * cnt
+loop
+mes "values: " + v.0 + " " + v.1 + " " + v.2 + " " + v.3
+
+; and on string arrays
+sdim name, 16, 3
+name.1 = "dot"
+name.1 += "ted"
+mes name.1

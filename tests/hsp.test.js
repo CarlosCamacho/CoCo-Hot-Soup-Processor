@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -286,4 +286,26 @@ test('-32768.0, the smallest real, is accepted; 32768.0 and a binary minus befor
     assert.equal(r.ok, false, source);
     assert.match(r.diagnostics[0].message, /real constant is too large/, source);
   }
+});
+
+test('two #module blocks with the same name are refused, as in HSP', { skip }, () => {
+  const twice = name2 => `#module "m"\n#deffunc f\n return\n#global\n#module ${name2}\n#deffunc g\n return\n#global\nf : g\nmes 1\n`;
+  for (const second of ['"m"', 'm', 'M']) {
+    const r = buildHsp(twice(second));
+    assert.equal(r.ok, false, second);
+    assert.match(r.diagnostics[0].message, /Module 'm' is defined twice/, second);
+  }
+  assert.equal(buildHsp(twice('"n"')).ok, true, 'different names are fine');
+  assert.equal(buildHsp('#module\n#deffunc f\n return\n#global\n#module\n#deffunc g\n return\n#global\nf : g\nmes 1\n').ok, true, 'two unnamed modules are fine');
+});
+
+test('an array that does not fit in memory gets one message naming it', { skip }, () => {
+  const huge = buildHsp('dim a,16000\na(15999) = 5\nmes a(15999)\n');
+  assert.equal(huge.ok, false);
+  assert.equal(huge.diagnostics.length, 1);
+  assert.match(huge.diagnostics[0].message, /variables do not fit in memory\. Array 'a' is the biggest, at 64000 bytes/);
+  assert.doesNotMatch(huge.diagnostics[0].message, /direct page|\$12c/);
+  const big = buildHsp('dim a,10,10,10,10\nmes a(0)\n');
+  assert.equal(big.ok, false);
+  assert.match(big.diagnostics[0].message, /Native image needs .* Array 'a' is the biggest, at 40000 bytes/);
 });

@@ -88,6 +88,12 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
   const pages = screenBytes <= 7 * 0x2000 ? spriteBankPages : [...spriteBankPages.filter(page => page !== 0x37), 0x3f];
   const banked = bank;
   const target = new Target({ machine: Machine.COCO3, cpu: Cpu.M6809, os: HostOS.RSDOS, ramKB: 128 });
+  // The program's biggest variable or array, for the messages that say it does not fit in memory.
+  const biggest = () => {
+    const pick = module.globals.filter(g => /^hsp_(arr|sarr|var)_\d+_/.test(g.symbolName)).sort((a, b) => b.size - a.size)[0];
+    const m = pick && /^hsp_(arr|sarr|var)_\d+_(.*)$/.exec(pick.symbolName);
+    return m ? { size: pick.size, text: `${{ arr: 'Array', sarr: 'String array', var: 'Variable' }[m[1]]} '${m[2].replaceAll('_at_', '@')}' is the biggest, at ${pick.size} bytes.` } : null;
+  };
   const program = compileIRToObject(module, target, { optLevel, verifyEachPass: true });
   if (!program.assembled?.ok || program.diags.hasErrors) {
     throw new CompileError('Core rejected the program: ' + program.diags.format());
@@ -185,6 +191,9 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     if (origin !== imageOrigin) linked = link(objects, linkOpts(true, origin));
   }
   const highData = linked.layout.highData ?? null;
+  if (linked.errors.some(e => /direct page/.test(e))) {
+    throw new CompileError(`The program's variables do not fit in memory. ${biggest()?.text ?? ''} Use smaller arrays, or dim16 or #int16 (half the bytes per element).`.replace('  ', ' '));
+  }
   if (linked.errors.length) throw new CompileError('Link failed: ' + linked.errors.join('; '));
   // With the variables in low RAM, the image ends with the direct page; their first values load after it and may run into
   // the stack's room, since hsp_boot copies them before anything but its own return address is pushed (at the very top).
@@ -198,8 +207,10 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     throw new CompileError(`Low RAM holds $${(low?.address ?? 0x600).toString(16)}-$${(imageOrigin - stackReserve - 1).toString(16)} (the stack is above it); the map tiles and variables need up to $${(linked.layout.highEnd - 1).toString(16)}.`);
   }
   if (!ignoreBudget && imageEnd > (highData !== null ? 0x8000 : imageLimit - stackReserve)) {
-    throw new CompileError(highData !== null ? `Native image needs $${imageEnd.toString(16)} but must end by $8000 (the drawing window).`
-      : `Native image needs $${imageEnd.toString(16)} but the budget ends at $${(imageLimit - stackReserve).toString(16)} (the last ${stackReserve} bytes below $${imageLimit.toString(16)} are the stack).`);
+    const big = biggest();
+    const hint = big && big.size >= 512 ? ` ${big.text}` : '';
+    throw new CompileError((highData !== null ? `Native image needs $${imageEnd.toString(16)} but must end by $8000 (the drawing window).`
+      : `Native image needs $${imageEnd.toString(16)} but the budget ends at $${(imageLimit - stackReserve).toString(16)} (the last ${stackReserve} bytes below $${imageLimit.toString(16)} are the stack).`) + hint);
   }
   // The program starts at hsp_boot when pages were staged; it jumps on to the normal entry.
   linked.exec = linked.symbols.get('hsp_boot') ?? linked.entry;
