@@ -128,6 +128,8 @@ export function tokenize(text) {
           if (isIdent(source[i] ?? '')) throw new CompileError('Malformed number.', start);
           const real = Number(source.slice(from, i));
           const raw = Math.round(real * 65536);
+          // 32768.0 is one past the largest real, but -32768.0 is the smallest: the parser takes the 'edge' value only under a minus.
+          if (raw === 2147483648) { emit('real', raw, start, { edge: true }); continue; }
           if (!(raw >= -2147483648 && raw <= 2147483647)) {
             throw new CompileError('This real constant is too large: a CoCo real holds about -32768 to 32767.99998.', start);
           }

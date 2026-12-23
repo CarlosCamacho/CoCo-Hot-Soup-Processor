@@ -61,6 +61,7 @@ export function parse(text, options = {}) {
     const token = peek();
     if (isOp(token, '-')) {
       next();
+      if (peek().type === 'real' && peek().edge) { const real = next(); return { type: 'real', value: -2147483648, token: real }; }   // -32768.0
       return { type: 'unary', op: '-', value: parseUnary(), token };
     }
     if (isOp(token, '+')) { next(); return parseUnary(); }
@@ -71,7 +72,9 @@ export function parse(text, options = {}) {
     const token = next();
     switch (token.type) {
       case 'int': return { type: 'int', value: token.value, token };
-      case 'real': return { type: 'real', value: token.value, token };
+      case 'real':
+        if (token.edge) throw new CompileError('This real constant is too large: a CoCo real holds about -32768 to 32767.99998.', token);
+        return { type: 'real', value: token.value, token };
       case 'string': return { type: 'str', value: token.value, token };
       case 'ident': {
         if (functions.has(token.value) && isOp(peek(), '(')) {

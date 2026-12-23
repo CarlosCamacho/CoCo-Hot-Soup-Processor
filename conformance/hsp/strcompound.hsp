@@ -1,0 +1,7 @@
+s = "abc" : s += 5 : mes s
+n = 5 : s += n : mes s
+n = 1 : n += "2" : mes n
+sdim t, 16, 2
+t(1) = "x" : t(1) += 7 : mes t(1)
+s += 2 * 3 : mes s
+n += "10" : mes n

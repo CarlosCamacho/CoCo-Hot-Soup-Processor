@@ -773,6 +773,14 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       case 'file': return fileStatement(node);
       case 'speed': return speedStatement(node);
       case 'assign': {
+        // In HSP the variable on the left decides the type: s += 5 appends "5" and n += "2" adds 2.
+        if (node.op === '+' && !arrays.has(node.name)) {
+          const known = sarrays.has(node.name) ? { type: 'str' } : (node.index ? null : variables.get(node.name));
+          const valueType = known ? typeOf(node.value) : null;
+          const convert = name => { node.value = { type: 'index', name, args: [node.value], token: node.value.token ?? node.token }; };
+          if (known?.type === 'str' && valueType !== 'str') convert('str');
+          else if (known?.type === 'int' && valueType === 'str') convert('int');
+        }
         if (sarrays.has(node.name)) return assignStringElement(node);
         if (node.index || arrays.has(node.name)) return assignElement(node);
         const valueType = typeOf(node.value);

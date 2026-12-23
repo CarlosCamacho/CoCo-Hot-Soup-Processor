@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -277,4 +277,13 @@ test('the constants HSP defines (M_PI, celid_auto ...) cannot be defined again',
     assert.match(r.diagnostics[0].message, /is a constant HSP already defines/, source);
   }
   assert.equal(buildHsp('#module m\n#define M_PI 3\n#global\nmes 1\n').ok, true, 'a module may use the name for its own macro');
+});
+
+test('-32768.0, the smallest real, is accepted; 32768.0 and a binary minus before it are not', { skip }, () => {
+  assert.equal(runs('mes -32768.0\nx = -32768.0\nmes x\nmes -32768.0 + 1.0\n'), '-32768.000000\n-32768.000000\n-32767.000000\n');
+  for (const source of ['mes 32768.0\n', 'x = 1.0\nmes x - 32768.0\n', 'x = 32768.0\n']) {
+    const r = buildHsp(source);
+    assert.equal(r.ok, false, source);
+    assert.match(r.diagnostics[0].message, /real constant is too large/, source);
+  }
 });
