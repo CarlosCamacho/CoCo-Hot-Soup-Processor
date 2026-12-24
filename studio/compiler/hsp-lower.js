@@ -198,6 +198,20 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     });
   }
   findDims(program);
+  // A variable that is never dimensioned but gets several values (q = 1,2,3) is an array of that many numbers, as in HSP.
+  const implicit = new Map();       // name -> the most values any such statement gives it
+  const findImplicit = value => {
+    if (Array.isArray(value)) value.forEach(findImplicit);
+    else if (value && typeof value === 'object') {
+      if (value.type === 'assign' && value.rest && !value.index && !arrays.has(value.name) && !sarrays.has(value.name)
+        && ![value.value, ...value.rest].some(v => v.type === 'str') && !sdimCaps.has(value.name)) {
+        implicit.set(value.name, { count: Math.max(value.rest.length + 1, implicit.get(value.name)?.count ?? 0), token: value.token });
+      }
+      for (const [key, child] of Object.entries(value)) if (key !== 'token') findImplicit(child);
+    }
+  };
+  findImplicit(program);
+  for (const [name, { count, token }] of implicit) defineArray({ type: 'dim', name, sizes: [{ type: 'int', value: count, token }], bits: 32, token });
 
   // The first 'screen' fixes the bitmap size for the whole program; graphics code is
   // generated for exactly that size. After a screen, mes draws on it (graphicsMes).
@@ -773,6 +787,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       case 'file': return fileStatement(node);
       case 'speed': return speedStatement(node);
       case 'assign': {
+        if (node.rest) return assignSeveral(node);
         // In HSP the variable on the left decides the type: s += 5 appends "5" and n += "2" adds 2.
         if (node.op === '+' && !arrays.has(node.name)) {
           const known = sarrays.has(node.name) ? { type: 'str' } : (node.index ? null : variables.get(node.name));
@@ -1831,6 +1846,20 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     if (node.op === '=') ir.store(k8(0), target);
     ir.call(IRType.VOID, strings().hsp_sappend, [target, source.pointer, k16(array.cap)]);
     if (source.temporary) release();
+  }
+
+  // a = 1,2,3: the values go to consecutive elements, counting up the first index (b(0,1) = 7,8 sets b(0,1) and b(1,1)).
+  function assignSeveral(node) {
+    const values = [node.value, ...node.rest];
+    const array = arrays.get(node.name) ?? sarrays.get(node.name);
+    if (!array) bad(`'${node.name} = ...,...' sets several elements, so '${node.name}' must be an array: ${typeOf(node.value) === 'str' ? `sdim ${node.name},size,${values.length}` : `dim ${node.name},${values.length}`} first.`, node);
+    const first = node.index ?? [];
+    const index = array.sizes.map((_, d) => first[d] ?? { type: 'int', value: 0, token: node.token });
+    if (index[0].type === 'int' && index[0].value + values.length > array.sizes[0]) {
+      bad(`${values.length} values from element ${index[0].value} do not fit in '${node.name}' (${array.sizes[0]} in its first dimension). HSP would grow the array; this compiler cannot, so dim it larger.`, node);
+    }
+    const at = k => (k === 0 ? index[0] : { type: 'binary', op: '+', left: index[0], right: { type: 'int', value: k, token: node.token }, token: node.token });
+    statementOf({ type: 'seq', body: values.map((value, k) => ({ type: 'assign', name: node.name, op: '=', index: [at(k), ...index.slice(1)], value, token: node.token })) });
   }
 
   function assignString(node) {

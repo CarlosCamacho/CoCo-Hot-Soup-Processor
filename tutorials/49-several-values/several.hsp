@@ -1,0 +1,20 @@
+; One assignment can fill several elements: the values go to consecutive elements.
+dim score, 5
+score = 10, 20, 30
+mes "" + score(0) + " " + score(1) + " " + score(2)
+
+; the first value goes to the element you name
+score(3) = 77, 88
+mes "" + score(2) + " " + score(3) + " " + score(4)
+
+; the values are expressions, and the same works for string arrays
+i = 2
+score(0) = i * 100, i * 200
+mes "" + score(0) + " " + score(1)
+sdim word, 8, 3
+word = "one", "two", "three"
+mes word(0) + "," + word(1) + "," + word(2)
+
+; a variable that was never dimensioned becomes an array of that many numbers
+level = 5, 6, 7
+mes "" + level(2) + " of " + level(0)

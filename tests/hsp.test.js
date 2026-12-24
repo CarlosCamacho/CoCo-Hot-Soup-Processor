@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -167,7 +167,6 @@ test('unsupported string and gosub uses are diagnosed', () => {
   rejected('#deffunc\n', /needs a function name/);
   rejected('#deffunc f int a\n#deffunc f int b\n', /defined twice/);
   rejected('#uselib "user32"\n', /DLL imports/);
-  rejected('dim a,3\na = 1,2,3\n', /several values at once/);
   rejected('#module a\n#module b\n#global\n', /#module inside a module/);
   rejected('#defcfunc f int a\nreturn a\n#global\n', /#global without #module/);
   rejected('#module m x,y\n#global\n', /#modfunc and newmod/);
@@ -308,4 +307,14 @@ test('an array that does not fit in memory gets one message naming it', { skip }
   const big = buildHsp('dim a,10,10,10,10\nmes a(0)\n');
   assert.equal(big.ok, false);
   assert.match(big.diagnostics[0].message, /Native image needs .* Array 'a' is the biggest, at 40000 bytes/);
+});
+
+test('several values in one assignment: the refusals and the 16-bit case', { skip }, () => {
+  const message = source => { const r = buildHsp(source); assert.equal(r.ok, false, source); return r.diagnostics[0].message; };
+  assert.match(message('dim a,3\na(1) = 1,2,3\n'), /3 values from element 1 do not fit in 'a' \(3 in its first dimension\).*dim it larger/);
+  assert.match(message('dim a,3\na += 1,2\n'), /takes one value; several values at once \(a = 1,2,3\) work only with '='/);
+  assert.match(message('t = "u","v"\nmes t\n'), /must be an array: sdim t,size,2 first/);
+  assert.match(message('sdim s,8\ns = "a","b"\n'), /must be an array/);
+  assert.equal(runs('dim16 w,4\nw = 100,200,300\nmes w(2)\nmes w(0)\n'), '300\n100\n');
+  assert.equal(runs('dim a,3\ni = 2\na(i) = 5\na(0) = 8,9\nmes a(0) + a(1) + a(2)\n'), '22\n');
 });

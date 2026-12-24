@@ -126,6 +126,15 @@ export function parse(text, options = {}) {
     return args;
   }
 
+  // a = 1,2,3 sets consecutive elements from the target (a(2) = 7,8 sets a(2) and a(3)). Only '=' takes several values, as in HSP.
+  function withMoreValues(node) {
+    if (!isOp(peek(), ',')) return node;
+    if (node.op !== '=') fail(`'${node.name}${node.op}=' takes one value; several values at once (a = 1,2,3) work only with '='.`, peek());
+    node.rest = [];
+    while (isOp(peek(), ',')) { next(); node.rest.push(parseExpression()); }
+    return node;
+  }
+
   function parseIndex() {
     next();
     const args = [parseExpression()];
@@ -428,7 +437,7 @@ export function parse(text, options = {}) {
       if (op.value === '++' || op.value === '--') {
         return { type: 'assign', name: word, index: args, op: op.value[0], value: { type: 'int', value: 1, token: op }, token };
       }
-      return { type: 'assign', name: word, index: args, op: op.value === '=' ? '=' : op.value[0], value: parseExpression(), token };
+      return withMoreValues({ type: 'assign', name: word, index: args, op: op.value === '=' ? '=' : op.value[0], value: parseExpression(), token });
     }
     const after = peek(1);
     if (after.type === 'op' && assignOps.has(after.value)) {
@@ -437,8 +446,7 @@ export function parse(text, options = {}) {
         return { type: 'assign', name: word, op: after.value[0], value: { type: 'int', value: 1, token: after }, token };
       }
       const value = parseExpression();
-      if (isOp(peek(), ',')) fail(`Assigning several values at once (${token.text} = 1,2,3) is not supported yet; assign each element: ${token.text}(0) = 1.`, peek());
-      return { type: 'assign', name: word, op: after.value === '=' ? '=' : after.value[0], value, token };
+      return withMoreValues({ type: 'assign', name: word, op: after.value === '=' ? '=' : after.value[0], value, token });
     }
     fail(`Command '${token.text}' is not supported yet.`, token);
   }
