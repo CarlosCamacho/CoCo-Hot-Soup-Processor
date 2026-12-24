@@ -10,12 +10,14 @@ Everything the CoCo HSP compiler accepts today. Anything else stops the build wi
 `and`, `or`, `xor`, `not`: HSP's words for `&`, `|`, `^` and `!` (not-equal), as in `hspdef.as`; they cannot be redefined
 
 ## Variables and arrays
+`length`, `length2`, `length3`, `length4` (the sizes the array was made with; constants)
 `dim`, `ddim` (reals), `dim16` **(extension: 16-bit elements)**, `sdim name,size` (text buffer, up to 2048), `sdim name,size,n1[,n2,n3,n4]` (string array; each element is its own buffer, text is cut off at size-1; no `peek`/`poke`/`bsave`/`bload`/`input`/`foreach` on it)
 `= += -= *= /= \= &= |= ^= ++ --`
 Operators: `+ - * / \ & | ^ << >> = ! < <= > >=`
 Numbers: whole numbers (32-bit; 16-bit with `#int16` **extension**), reals `1.5` (16.16 fixed point), text `"abc"`, `$hex`, `%binary`, `'c'`
 
 ## Text and numbers
+`strtrim(text[,mode[,char]])`, `strrep var,find,replace`, `getstr var,text,index[,delim]`, `split text,delim,v1,v2...`: written in HSP (`hsp-strlib.js`) and added only when a program uses one, unless it defines the name itself. Results follow OpenHSP (`strsize`, `stat`); checked in conformance `strtools`, `getstr`, `split`. Limits: texts are 63 characters; a reading past the end of the text is empty (HSP stops with an error); `strrep` with an empty search text does nothing. A `#defcfunc` may return text (its returns are all text or all numbers; the type is read from them) through the hidden variable `__rets`: conformance `textfunc`.
 `mes` / `print` (in text mode the CoCo's text screen; after `screen`, drawn at `pos` in the drawing color with Kit text's 5x7 font, 6 pixels a character, 8 rows a line, `"\n"` starts a line, clipped; only the glyphs a program can show are linked; about 2,400 cycles a character; about 6,000 on a scrolling screen or at an edge)
 `strlen`, `instr`, `strmid`, `str`, `int`, `strf` (`%d %i %u %x %X %o %c %s %f %%`)
 `peek`, `wpeek`, `lpeek`, `poke`, `wpoke`, `lpoke`

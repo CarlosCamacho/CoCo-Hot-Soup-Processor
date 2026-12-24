@@ -1,0 +1,28 @@
+a = "  hello world  "
+mes "[" + strtrim(a) + "]"
+mes "[" + strtrim(a, 1) + "]"
+xx = "xxabcxx"
+mes "[" + strtrim(xx, 0, 'x') + "]"
+mes "[" + strtrim(xx, 1, 'x') + "]"
+mes "[" + strtrim(xx, 2, 'x') + "]"
+e = ""
+mes "[" + strtrim(e) + "]"
+sp = "    "
+mes "[" + strtrim(sp) + "]"
+ab = "a b"
+mes "[" + strtrim(ab) + "]"
+b = "one two one three one"
+strrep b, "one", "1"
+mes b + " " + stat
+strrep b, "zzz", "y"
+mes b + " " + stat
+c = "aaa"
+strrep c, "a", "bb"
+mes c + " " + stat
+e2 = "hello"
+strrep e2, "l", ""
+mes e2 + " " + stat
+dim n, 3
+dim m, 2, 4
+sdim s, 8, 5
+mes "" + length(n) + " " + length(m) + " " + length2(m) + " " + length3(m) + " " + length(s) + " " + length2(s)

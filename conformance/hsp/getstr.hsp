@@ -1,0 +1,20 @@
+src = "alpha,beta,,gamma"
+sdim w, 32
+getstr w, src, 0, ','
+mes "[" + w + "] " + strsize + " " + stat
+getstr w, src, 6, ','
+mes "[" + w + "] " + strsize + " " + stat
+getstr w, src, 11, ','
+mes "[" + w + "] " + strsize + " " + stat
+getstr w, src, 12, ','
+mes "[" + w + "] " + strsize + " " + stat
+getstr w, src, 17, ','
+mes "[" + w + "] " + strsize + " " + stat
+t = "line1" + "\r" + "line2"
+getstr w, t, 0
+mes "[" + w + "] " + strsize + " " + stat + " " + strlen(t)
+getstr w, t, strsize
+mes "[" + w + "] " + strsize + " " + stat
+u = "a\rb"
+getstr w, u, 0
+mes "[" + w + "] " + strsize + " " + stat

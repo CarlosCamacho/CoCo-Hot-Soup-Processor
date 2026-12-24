@@ -1052,7 +1052,7 @@
  {
   "name": "getstr",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -1148,13 +1148,13 @@
  {
   "name": "split",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "strrep",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -1202,25 +1202,25 @@
  {
   "name": "length",
   "kind": "function",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "length2",
   "kind": "function",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "length3",
   "kind": "function",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "length4",
   "kind": "function",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {

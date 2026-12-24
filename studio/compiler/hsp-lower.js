@@ -65,7 +65,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   const intrinsics = { rnd: 1, abs: 1, limit: 3 };
   // String and memory functions. strmid, str and strf give strings; the rest give ints.
   const builtins = {
-    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2,
+    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2, length: 1, length2: 1, length3: 1, length4: 1,
     double: 1, sin: 1, cos: 1, tan: 1, atan: -1, sqrt: 1, deg2rad: 1, rad2deg: 1, absf: 1, limitf: 3, powf: -1, expf: -1, logf: -1,
   };
   scopeModules(program, { builtins: new Set([...Object.keys(builtins), ...Object.keys(intrinsics)]) });
@@ -103,6 +103,47 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   // Recursion: which function can call which. A call from F to G needs F's parameters and locals saved when G can get back
   // into F (G = F, or G calls F, directly or through others).
   const procs = program.procs ?? new Map();       // label -> { label, params, vars }, for #deffunc and #defcfunc
+
+  // A #defcfunc or #deffunc whose 'return' gives text hands it back through the string variable __rets (a number goes to stat).
+  // The type is found by reading the function's return statements: text literals, text functions, a + that starts with text, and
+  // variables the function itself sets to text or takes as str parameters.
+  const textFunctions = new Set();
+  {
+    const bodies = new Map();       // label -> { returns: [], assigns: [] }
+    let current = null;
+    const walk = value => {
+      if (Array.isArray(value)) { value.forEach(walk); return; }
+      if (!value || typeof value !== 'object') return;
+      if (value.type === 'label' && typeof value.name === 'string') {
+        if (value.name.startsWith('__f_')) { current = value.name; bodies.set(current, { returns: [], assigns: [] }); }
+        else if (value.name.startsWith('__module_end')) current = null;
+      }
+      if (current && value.type === 'return' && value.value) bodies.get(current).returns.push(value.value);
+      if (current && value.type === 'assign' && value.op && !value.rest) bodies.get(current).assigns.push(value);
+      for (const [key, child] of Object.entries(value)) if (key !== 'token') walk(child);
+    };
+    walk(program.body);
+    const strNames = ['str', 'strmid', 'strf', 'getpath', 'strtrim'];
+    for (let pass = 0; pass < 3; pass++) {
+      for (const [label, body] of bodies) {
+        const proc = (program.procs ?? new Map()).get(label);
+        const textVars = new Set((proc?.params ?? []).filter(p => p.str).map(p => p.mangled));
+        const looksText = node => {
+          switch (node?.type) {
+            case 'str': return true;
+            case 'var': return textVars.has(node.name);
+            case 'index': return strNames.includes(node.name);
+            case 'call': return textFunctions.has(functions.get(node.name)?.label);
+            case 'binary': return node.op === '+' && looksText(node.left);
+            default: return false;
+          }
+        };
+        for (let again = 0; again < 3; again++) for (const a of body.assigns) if (!a.index && looksText(a.value)) textVars.add(a.name);
+        if (body.returns.some(looksText)) textFunctions.add(label);
+      }
+    }
+  }
+
   const reach = new Map();
   {
     let current = null;
@@ -739,7 +780,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       if (value.args.length > fn.params.length) bad(`'${value.name}' takes ${fn.params.length} argument(s).`, value);
       callFunction(fn, value.args, value.token);
       const temp = `__call${callCount++}`;
-      statementOf({ type: 'assign', name: temp, op: '=', value: { type: 'var', name: 'stat', token: value.token }, token: value.token });
+      statementOf({ type: 'assign', name: temp, op: '=', value: { type: 'var', name: textFunctions.has(fn.label) ? '__rets' : 'stat', token: value.token }, token: value.token });
       for (const key of Object.keys(value)) delete value[key];
       Object.assign(value, { type: 'var', name: temp, token: node.token });
     };
@@ -935,9 +976,11 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       case 'gosub': return gosub(node);
       case 'return':
         if (node.value) {
-          if (typeOf(node.value) !== 'int') bad("'return' with a string value is not supported yet.", node);
-          // The value goes to the system variable stat, which the caller reads after its gosub.
-          statementOf({ type: 'assign', name: 'stat', op: '=', value: node.value, token: node.token });
+          const text = typeOf(node.value) === 'str';
+          if (text && !currentFn) bad("'return' with a string value is only supported inside a #deffunc or #defcfunc (a gosub subroutine returns numbers).", node);
+          if (text !== textFunctions.has(currentFn)) bad(text ? "'return' gives text here, but this function's other returns give numbers; a function returns one kind." : "'return' gives a number here, but this function's other returns give text; a function returns one kind.", node);
+          // A number goes to the system variable stat, text to __rets; the caller reads it after its gosub.
+          statementOf({ type: 'assign', name: text ? '__rets' : 'stat', op: '=', value: node.value, token: node.token });
         }
         if (nesting === 0) inSubroutine = false;
         returnBlock ??= main.createBlock('return');
@@ -1584,6 +1627,9 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     const want = (arg, kind) => { if (typeOf(arg) !== kind) bad(`'${node.name}' needs ${kind === 'str' ? 'a string' : 'an integer'} here.`, arg); };
     switch (node.name) {
       case 'strlen': want(node.args[0], 'str'); return 'int';
+      case 'length': case 'length2': case 'length3': case 'length4':
+        if (node.args[0].type !== 'var') bad(`'${node.name}' needs the name of an array: ${node.name}(a).`, node.args[0]);
+        return 'int';
       case 'instr': want(node.args[0], 'str'); want(node.args[1], 'int'); want(node.args[2], 'str'); return 'int';
       case 'strmid': want(node.args[0], 'str'); want(node.args[1], 'int'); want(node.args[2], 'int'); return 'str';
       case 'str': if (typeOf(node.args[0]) === 'str') bad("'str' needs a number here.", node.args[0]); return 'str';
@@ -1615,6 +1661,13 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   function builtinValue(node) {
     typeOf(node);
     switch (node.name) {
+      case 'length': case 'length2': case 'length3': case 'length4': {
+        // The sizes are fixed when the program is built, so this is a constant. A name that is not an array has one element.
+        const name = node.args[0].name;
+        const shape = arrays.get(name)?.sizes ?? sarrays.get(name)?.sizes ?? [1];
+        const at = Number(node.name.slice(6) || 1) - 1;
+        return imm(shape[at] ?? 0);
+      }
       case 'strlen': {
         const text = addressOf(node.args[0]);
         const length = ir.call(I16, strings().hsp_slen, [text.pointer]);
@@ -2125,6 +2178,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   // A function's parameters take their declared types first, so a body written before its first call (as in a #module at
   // the top of a program) reads a str parameter as text.
   for (const proc of procs.values()) for (const p of proc.params) declare(p.mangled, p.str ? 'str' : 'int');
+  if (textFunctions.size) declare('__rets', 'str');
   statements(program.body);
   finish();
   ir.ret();

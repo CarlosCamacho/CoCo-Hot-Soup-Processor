@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -144,7 +144,7 @@ test('unsupported string and gosub uses are diagnosed', () => {
   rejected('a="x"\nmes a*2\n', /on strings is not supported/);
   rejected('a=1\nmes 1+"x"\n', /string to an integer is not supported/);
   rejected('a="x"\na-="y"\n', /on strings is not supported/);
-  rejected('gosub *a\n*a\nreturn "x"\n', /'return' with a string/);
+  rejected('gosub *a\n*a\nreturn "x"\n', /'return' with a string value is only supported/);
   rejected('wend\n', /without a matching 'while'/);
   rejected('while 1\n', /without a matching 'wend'/);
   rejected('do\n', /without a matching 'until'/);
@@ -357,4 +357,22 @@ test('window event handlers are checked and never run; onerror is refused', { sk
   assert.match(message('onexit goto *missing\nmes 1\n'), /Label '\*missing' is not defined/);
   assert.match(message('onerror goto *e\n*e\nend\n'), /cannot be handled/);
   assert.match(message('onexit 1, 2\n'), /takes goto\/gosub and a label/);
+});
+
+test('string commands: the refusals, a program\'s own definitions win, and nothing is added when unused', { skip }, () => {
+  const message = source => { const r = buildHsp(source); assert.equal(r.ok, false, source); return r.diagnostics[0].message; };
+  assert.match(message('strrep a, "x"\n'), /strrep needs/);
+  assert.match(message('a = "x"\nstrrep a, "x", "y", "z"\n'), /takes three values/);
+  assert.match(message('getstr a, b\n'), /getstr needs/);
+  assert.match(message('split "a"\n'), /split needs/);
+  assert.match(message('x = length(3)\n'), /needs the name of an array/);
+  assert.match(message('#defcfunc f int a\n if a : return "x"\n return 3\n'), /returns one kind|one kind/);
+  // a program that defines its own strtrim keeps it
+  assert.equal(runs('mes strtrim("  hi  ")\nend\n#defcfunc strtrim str s\n return "mine"\n'), 'mine\n');
+  // not used: the same program size as without the library
+  const plain = buildHsp('mes "hi"\n');
+  assert.equal(plain.ok, true);
+  assert.equal(runs('sdim w,16\ns = "a,b"\nsplit s, ",", w\nmes w\n'), 'a\n');
+  assert.equal(runs('t = "  x "\nmes "[" + strtrim(t) + "]"\nu = "a-b-c"\nstrrep u, "-", "+"\nmes u + stat\n'), '[x]\na+b+c2\n');
+  assert.equal(runs('dim a,3,4\nmes length(a)\nmes length2(a)\n'), '3\n4\n');
 });

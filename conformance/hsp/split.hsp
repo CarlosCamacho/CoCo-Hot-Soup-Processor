@@ -1,0 +1,39 @@
+sdim x, 16
+sdim y, 16
+sdim z, 16
+s1 = "a,b,c"
+split s1, ",", x, y, z
+mes x + y + z + " " + stat
+s2 = "a,b"
+x = "q" : y = "q" : z = "q"
+split s2, ",", x, y, z
+mes "[" + x + "][" + y + "][" + z + "] " + stat
+s3 = "a,b,c,d"
+split s3, ",", x, y
+mes x + y + " " + stat
+s4 = "a,,c"
+split s4, ",", x, y, z
+mes "[" + x + "][" + y + "][" + z + "] " + stat
+s5 = "abc"
+split s5, ",", x
+mes "[" + x + "] " + stat
+s6 = ""
+x = "q" : y = "q"
+split s6, ",", x, y
+mes "[" + x + "][" + y + "] " + stat
+s7 = "a::b::c"
+split s7, "::", x, y, z
+mes x + y + z + " " + stat
+s8 = "a,b,"
+split s8, ",", x, y, z
+mes "[" + x + "][" + y + "][" + z + "] " + stat
+s9 = ",a"
+split s9, ",", x, y
+mes "[" + x + "][" + y + "] " + stat
+s10 = "a,b,c"
+split s10, "", x, y
+mes "[" + x + "][" + y + "] " + stat
+dim n, 4
+mes "" + length(n) + " " + length2(n)
+q = 1
+mes length(q)

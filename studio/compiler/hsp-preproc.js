@@ -20,6 +20,7 @@
 // Not supported yet, with a named diagnostic: the %t tag macros of hspdef.as, var/array parameters, module members that are arrays.
 import { CompileError, tokenize } from './hsp-lexer.js';
 import { predefinedConstants } from './hsp-defs.js';
+import { stringLibrary } from './hsp-strlib.js';
 
 const ignored = new Set(['pack', 'epack', 'packopt', 'cmpopt', 'runtime', 'bootopt', 'regcmd', 'cmd', 'usecom', 'ahtmodel', 'ahtman', 'aht', 'version', 'pragma']);
 const unsupported = {
@@ -58,6 +59,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   // Module objects (#module name member1,member2 ... #modfunc, newmod). Each member becomes an array indexed by an instance
   // handle (1..pool), a handle is what a module variable holds, and the instances of a module live in a fixed pool.
   const modules = new Map();       // module name -> { members: Set, pool, init, term, token }
+  const libraryUsed = [];          // string commands the program uses (hsp-strlib.js)
   let defaultPool = 16;            // #pragma modpool N
   const newmodTargets = new Map(); // variable that newmod fills -> its module (found in a first pass)
   const userDims = new Set();      // names the program dimensions itself
@@ -447,7 +449,8 @@ export function preprocess(tokens, { readFile = null } = {}) {
 
   // newmod var, module, args... and delmod var become calls to the module's generated routines (see generateModule).
   function rewriteModuleStatements(statement) {
-    if (!statement.some(x => isIdentTok(x) && (x.value === 'newmod' || x.value === 'delmod'))) return statement;
+    const heads = ['newmod', 'delmod', ...libraryUsed.filter(name => name !== 'strtrim')];
+    if (!statement.some(x => isIdentTok(x) && heads.includes(x.value))) return statement;
     const pieces = [[]];
     const colons = [];
     let depth = 0;
@@ -463,10 +466,41 @@ export function preprocess(tokens, { readFile = null } = {}) {
       let lead = 0;
       while (isOpTok(tokens[lead] ?? {}, '{')) lead++;
       const head = tokens[lead];
-      if (!head || !isIdentTok(head) || (head.value !== 'newmod' && head.value !== 'delmod')) { result.push(...tokens); return; }
-      result.push(...tokens.slice(0, lead), ...(head.value === 'newmod' ? newModule(tokens.slice(lead), head) : deleteModule(tokens.slice(lead), head)));
+      if (!head || !isIdentTok(head) || !heads.includes(head.value)) { result.push(...tokens); return; }
+      const rewritten = head.value === 'newmod' ? newModule(tokens.slice(lead), head) : head.value === 'delmod' ? deleteModule(tokens.slice(lead), head) : libraryStatement(head.value, tokens.slice(lead), head);
+      result.push(...tokens.slice(0, lead), ...rewritten);
     });
     return result;
+  }
+
+  // strrep, getstr and split are commands in HSP that write their results into variables. Here each becomes assignments from
+  // the routines of hsp-strlib.js, plus a call that sets stat the way HSP does.
+  function libraryStatement(name, tokens, site) {
+    const { args } = takeArgs(tokens, 1, false);
+    const colon = { ...site, type: 'colon', value: ':', text: ':' };
+    const comma = { ...site, type: 'op', value: ',', text: ',' };
+    const paren = (value) => ({ ...site, type: 'op', value, text: value });
+    const equals = { ...site, type: 'op', value: '=', text: '=' };
+    const group = (...lists) => [paren('('), ...joinWith(lists, comma), paren(')')];
+    const need = (count, usage) => { if (args.length < count || args.slice(0, count).some(a => !a.length)) fail(`${name} needs ${usage}.`, site); };
+    if (name === 'strrep') {
+      need(3, 'a variable, the text to find and the text to put in its place: strrep var, "find", "replace"');
+      if (args.length > 3) fail('strrep takes three values.', site);
+      return [...args[0], equals, ...piece('__strrep', site), ...group(args[0], args[1], args[2]), colon, ...piece('__strrep_stat', site)];
+    }
+    if (name === 'getstr') {
+      need(3, 'a variable, a text and a position: getstr var, text, index[, delimiter]');
+      if (args.length > 4) fail('getstr takes up to four values.', site);
+      return [...args[0], equals, ...piece('__getstr', site), ...group(args[1], args[2], args[3]?.length ? args[3] : piece('0', site)), colon,
+        ...piece('strsize = __gsize', site), colon, ...piece('__getstr_stat', site)];
+    }
+    need(3, 'a text, a delimiter and at least one variable: split text, ",", a, b');
+    const result = [...piece('__sp_s', site), equals, ...args[0], colon, ...piece('__sp_d', site), equals, ...args[1], colon];
+    args.slice(2).forEach((target, k) => {
+      if (!target.length) fail('split: a variable is missing.', site);
+      result.push(...target, equals, ...piece('__splitn(__sp_s, __sp_d,', site), ...piece(String(k), site), paren(')'), colon);
+    });
+    return [...result, ...piece('__splitcount __sp_s, __sp_d', site)];
   }
 
   function newModule(tokens, site) {
@@ -628,24 +662,39 @@ export function preprocess(tokens, { readFile = null } = {}) {
   }
 
   prescan(tokens);
+  // The string commands HSP has built in (strtrim, strrep, getstr, split) are added from hsp-strlib.js when the program uses
+  // one and does not define its own. They are ordinary HSP functions, declared now so a call may come before them.
+  const libraryText = [];
+  for (const name of Object.keys(stringLibrary)) {
+    if (!tokens.some(x => isIdentTok(x) && x.value === name) || declared.has(`__${name}`) || declared.has(name)) continue;
+    libraryUsed.push(name);
+    libraryText.push(stringLibrary[name]);
+  }
+  if (libraryUsed.includes('strtrim')) for (const x of tokens) if (isIdentTok(x) && x.value === 'strtrim') { x.value = '__strtrim'; x.text = '__strtrim'; }
+  const libraryTokens = tokenize(libraryText.join('\n') + '\n');
+  libraryTokens.pop();
+  prescan(libraryTokens);
   run(tokens, 0, []);
   if (stack.length) fail('#if without #endif.', tokens.at(-1));
   // At the end of the program every instance still alive gets its #modterm, in the order HSP uses: the module variables in
   // order of first appearance, each one's elements in order. (An instance no variable holds any more is not ended.)
   const ending = [...endList].filter(([, e]) => modules.get(e.module)?.term).sort((a, b) => a[1].order - b[1].order);
-  if (ending.length) {
+  if (ending.length || libraryUsed.length) {
     const site = { line: 0, column: 0, offset: 0, end: 1 };
     const last = out.at(-1)?.type === 'eof' ? out.pop() : null;
     emitLabel(site, '__module_end_all', true);
-    const lines = ['#deffunc __modend_all local i, local h'];
-    for (const [name, { module: m, size }] of ending) lines.push('  i = 0', `  while i < ${size}`, `    if ${name}(i) != 0 : h = ${name}(i) : ${name}(i) = 0 : __moddel_${m} h`, '    i++', '  wend');
-    lines.push('  return');
-    const generated = tokenize(lines.join('\n') + '\n');
-    generated.pop();
-    run(generated, 1, []);
+    if (ending.length) {
+      const lines = ['#deffunc __modend_all local i, local h'];
+      for (const [name, { module: m, size }] of ending) lines.push('  i = 0', `  while i < ${size}`, `    if ${name}(i) != 0 : h = ${name}(i) : ${name}(i) = 0 : __moddel_${m} h`, '    i++', '  wend');
+      lines.push('  return');
+      const generated = tokenize(lines.join('\n') + '\n');
+      generated.pop();
+      run(generated, 1, []);
+      moduleEnds.push('__f___modend_all');
+    }
+    run(libraryTokens, 1, []);
     emitLabel(site, '__module_end_all', false);
     if (last) out.push(last);
-    moduleEnds.push('__f___modend_all');
   }
   out.functions = cfunctions;
   out.procs = procs;

@@ -1,0 +1,17 @@
+show "bob"
+z = greet("al") + "!"
+mes z + " " + strlen(greet("x"))
+mes twice(4) + 1
+mes up("ab")
+end
+#defcfunc greet str who
+  return "hi " + who
+#defcfunc twice int x
+  return x * 2
+#defcfunc up str who
+  r = who
+  r += "!"
+  return r
+#deffunc show str who
+  mes greet(who) + " " + twice(4)
+  return

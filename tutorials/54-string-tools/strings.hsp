@@ -1,0 +1,26 @@
+; Cutting text up: split, getstr, strtrim, strrep, and a function that gives text back.
+csv = "  apple, banana,cherry  "
+sdim a, 16
+sdim b, 16
+sdim c, 16
+split csv, ",", a, b, c
+mes "pieces: " + stat
+mes "[" + strtrim(a) + "] [" + strtrim(b) + "] [" + strtrim(c) + "]"
+
+strrep csv, ",", ";"
+mes strtrim(csv) + " (" + stat + " changed)"
+
+sdim word, 16
+at = 0
+repeat
+  getstr word, csv, at, ';'
+  mes "word: [" + strtrim(word) + "]"
+  if stat = 0 : break
+  at += strsize
+loop
+
+mes shout("done")
+end
+
+#defcfunc shout str text
+  return text + "!"

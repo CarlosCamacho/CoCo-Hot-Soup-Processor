@@ -1,0 +1,7 @@
+pieces: 3
+[apple] [banana] [cherry]
+apple; banana;cherry (2 changed)
+word: [apple]
+word: [banana]
+word: [cherry]
+done!
