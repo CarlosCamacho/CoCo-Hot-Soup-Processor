@@ -1462,7 +1462,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     o('LEAU    -3,U', 'hsp_pc_next', `LEAU    ${pitch},U`, 'DEC     4,S', 'BNE     hsp_pc_row', 'LEAS    6,S', 'PULS    Y,U,PC', 'hsp_pc_nib', 'FCB     $00,$0F,$F0,$FF');
     objects.push({ name: 'hsp_pchar.asm', text: T.join('\n') + '\n', resident: true });
     refs.hsp_pchar_raw = module.addGlobal(new GlobalValue('hsp_pchar_raw', { isFunction: true }));
-    const { fn, ir, params: [text] } = declare('hsp_gmes', [PTR]);
+    const { fn, ir, params: [text, nocr] } = declare('hsp_gmes', [PTR, I16]);
     const p = ir.alloca(2, 'p'); const x = ir.alloca(2, 'x'); const y = ir.alloca(2, 'y');
     const glyph = ir.alloca(2, 'glyph'); const row = ir.alloca(2, 'row'); const col = ir.alloca(2, 'col'); const bits = ir.alloca(1, 'bits');
     ir.store(text, p);
@@ -1523,6 +1523,14 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     ir.store(ir.binary(Op.ADD, PTR, ir.load(PTR, p), k16(1)), p);
     ir.br(next);
     ir.setBlock(done);
+    // mes text,1 (mesopt_nocr): no line feed; the position stays after the last character, so the next mes continues the line.
+    const stay = fn.createBlock('stay'); const down = fn.createBlock('down');
+    ir.condbr(ir.icmp('ne', nocr, k16(0)), stay, down);
+    ir.setBlock(stay);
+    ir.store(ir.load(I16, x), posX);
+    ir.store(ir.load(I16, y), posY);
+    ir.ret();
+    ir.setBlock(down);
     ir.store(ir.binary(Op.ADD, I16, ir.load(I16, y), k16(FONT.line)), posY);
     ir.ret();
     return refs.hsp_gmes;

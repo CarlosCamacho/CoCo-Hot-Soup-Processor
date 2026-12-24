@@ -236,8 +236,14 @@ export function parse(text, options = {}) {
         next();
         const args = parseArgs();
         if (args.length === 0) fail("'mes' needs a value to print.", token);
-        if (args.length > 1) fail("'mes' options are not supported yet.", token);
-        return { type: 'mes', value: args[0], token };
+        if (args.length > 2) fail("'mes' takes a value and one option: mes text, mesopt_nocr.", token);
+        return { type: 'mes', value: args[0], opt: args[1] ?? null, token };
+      }
+      case 'font': {
+        next();
+        const args = parseArgs();
+        if (args.length < 1 || args.length > 3) fail("'font' takes a name, an optional size and an optional style: font \"MS Gothic\", 12, 1.", token);
+        return { type: 'font', args, token };
       }
       case 'if': return parseIf();
       case 'else': fail("'else' without a matching 'if'.", token); break;

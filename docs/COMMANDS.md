@@ -24,6 +24,7 @@ Reals: `double`, `sqrt`, `sin`, `cos`, `tan`, `atan` (1 or 2 arguments), `deg2ra
 ## Preprocessor
 `#define` (plain, command-style and `ctype`), `#undef`, `#const`, `#enum`, `#include`, `#addition`
 `#ifdef`, `#ifndef`, `#if`, `#else`, `#endif`, `#deffunc`, `#defcfunc`
+`mes text,option`: the option is a constant; `mesopt_nocr` (no line feed) works in text mode (any non-zero option, as in `hsp3cl`) and on graphics screens (bit 1 only); the decoration flags are accepted and have no effect. `font name[,size[,style]]` is accepted with its arguments checked and has no effect (one 5x7 font)
 Several values in one assignment: `a = 1,2,3` (consecutive elements from the target; a never-dimensioned name becomes a number array; only `=`; an array that is too small is an error here where HSP would grow it)
 Array index `name.index` (`v.1`, `v.i`, `v.cnt`, `v.2.1`) is the same as `name(index)`, as a value and as an assignment target; `#module` names must be unique; `s += 5` appends "5" and `n += "2"` adds 2 (the variable on the left decides)
 Predefined constants (as real HSP's `hspdef.as`): `M_PI`, `celid_auto`/`celid_reuse`, `screen_*`, `gmode_*`, `mesopt_*`, `font_*`, `objmode_*`, `gsquare_grad`, `ease_*`, `notefind_*`, `objlayer_*`, `varprop_*`; not case sensitive; defining one again is an error, as in HSP
@@ -56,4 +57,4 @@ Pictures (mapped; tile-map screens only): `buffer id` (1-31), `picload "f.gif"` 
 `mmload "f.mid",id[,mode]`, `mmplay id[,device,slot]`, `mmstop` (mapped. **Extension:** `mmplay`'s device is 0 the DAC (the default), 1 CoCo PSG, 2 Speech/Sound Cartridge, 3 Orchestra-90, 4 Game Master Cartridge, and the slot the Multi-Pak slot 1-4 (0: none); `stat` is 0 playing, 1 the cartridge does not answer (nothing plays; PSG and SSC are detected, the Orchestra-90 and Game Master cannot be and count as there), 2 an unknown tune or device. Only the players a program can name are linked; the players are the Kit's `audio` package, checked against register models only. As before: a standard MIDI file is turned at build time into a pulse lead (PWM, vibrato), its chords as an arpeggio, a triangle bass and filtered drums, with repeats stored once; mode 1 loops; double-buffered screens only; WAV and other formats stop the build)
 
 ## Not supported yet (each stops the build with a clear message)
-`font`, `mes` options (`mes x,1`), `#modfunc`/`newmod` (module objects), `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`
+`#modfunc`/`newmod` (module objects), `#uselib`, `onexit`, `onerror`, `onkey`, `oncmd`

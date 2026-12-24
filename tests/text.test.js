@@ -68,3 +68,29 @@ test('mes on a graphics screen links only the glyphs the program can show', { sk
   assert.ok(digits - few >= 10 * 7, `digits add their glyphs (${few} -> ${digits})`);
   assert.ok(all - few >= 90 * 7, `a string variable links the whole font (${few} -> ${all})`);
 });
+
+// mes text,1 (mesopt_nocr): no line feed, the next mes continues the line. 'font' has no effect on the CoCo's single font.
+const lit = g => { const set = new Set(); g.screen.pixels.forEach((p, i) => { if (p === 11) set.add(i); }); return set; };
+const same = (a, b) => a.size === b.size && [...a].every(i => b.has(i));
+const head = 'screen 0,256,200\ncls 4\npalcolor 11\npos 10,20\n';
+for (const [label, size] of [['256x200', '256,200'], ['320x225', '320,225']]) {
+  test(`mes with mesopt_nocr continues the line (${label})`, { skip }, () => {
+    const h = head.replace('256,200', size);
+    const joined = lit(draw(h + 'mes "ABCD"\n'));
+    assert.ok(same(lit(draw(h + 'mes "AB",1\nmes "CD"\n')), joined), 'mes "AB",1 then mes "CD" is the same pixels as one line');
+    assert.ok(same(lit(draw(h + 'mes "AB",mesopt_nocr\nmes "C",mesopt_nocr\nmes "D"\n')), joined), 'three pieces');
+    assert.ok(!same(lit(draw(h + 'mes "AB"\nmes "CD"\n')), joined), 'without the option the second mes starts a new line');
+  });
+}
+test('font changes nothing on a graphics screen; the other mes option bits only decorate', { skip }, () => {
+  const plain = lit(draw(head + 'mes "AB"\nmes "CD"\n'));
+  assert.ok(same(lit(draw(head + 'font "MS Gothic", 12, 1\nmes "AB", mesopt_shadow\nmes "CD", mesopt_outline\n')), plain));
+});
+test('mes options and font refuse what they cannot do', { skip }, () => {
+  const message = source => { const r = buildHsp(source); assert.equal(r.ok, false, source); return r.diagnostics[0].message; };
+  assert.match(message(head + 'o = 1\nmes "A", o\n'), /option must be a constant/);
+  assert.match(message(head + 'mes "A", 1, 2\n'), /takes a value and one option/);
+  assert.match(message(head + 'font 3\n'), /first argument of 'font' is the font's name/);
+  assert.match(message(head + 'font "x", "big"\n'), /size and style of 'font' are whole numbers/);
+  assert.match(message(head + 'font\n'), /'font' takes a name/);
+});

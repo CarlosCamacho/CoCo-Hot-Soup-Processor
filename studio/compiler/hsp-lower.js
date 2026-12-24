@@ -601,7 +601,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   // the glyphs the program can show are linked: the characters of its quoted texts, digits and signs for numbers, and
   // the whole font once a string variable or a string function is shown.
   let textCodes = null, gmes = null;
-  function graphicsMes(node) {
+  function graphicsMes(node, nocr) {
     if (!textCodes) { textCodes = new Set(); gmes = graphicsAdded.defineText(textCodes); }
     const add = text => { for (const ch of text) textCodes.add(ch.charCodeAt(0)); };
     for (const part of parts(node.value)) {
@@ -613,7 +613,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     const buffer = acquire();
     ir.store(k8(0), buffer);
     appendTo(buffer, node.value, scratchCapacity);
-    ir.call(IRType.VOID, gmes, [buffer]);
+    ir.call(IRType.VOID, gmes, [buffer, k16(nocr ? 1 : 0)]);
     release();
   }
 
@@ -743,7 +743,19 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     }
     switch (node.type) {
       case 'mes': {
-        if (graphicsAdded) { graphicsMes(node); return; }
+        // The option is a constant: only mesopt_nocr (1, no line feed) acts. The others (shadow, outline, light, gmode) only
+        // decorate text on a PC; the CoCo font is drawn plain, so they are accepted and have no effect.
+        const fold = n => {
+          if (n.type === 'int') return n.value;
+          if (n.type === 'binary' && (n.op === '|' || n.op === '+')) { const a = fold(n.left), b = fold(n.right); return a === null || b === null ? null : (n.op === '|' ? a | b : a + b); }
+          return null;
+        };
+        const option = node.opt ? fold(node.opt) : 0;
+        if (option === null) bad("The 'mes' option must be a constant, such as mesopt_nocr.", node.opt);
+        // Text mode follows the real console runtime (hsp3cl), where any non-zero option leaves out the line feed; a graphics
+        // screen follows HSP's documented bit, mesopt_nocr = 1 (hsp3cl has no graphics to check it against).
+        if (graphicsAdded) { graphicsMes(node, (option & 1) !== 0); return; }
+        const nocr = option !== 0;
         let pending = '';
         for (const part of parts(node.value)) {
           if (part.text !== undefined) { pending += part.text; continue; }
@@ -759,7 +771,13 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
             release();
           } else out.integer(wide(expression(part.value)));
         }
-        out.text(pending + '\r');
+        out.text(pending + (nocr ? '' : '\r'));
+        return;
+      }
+      case 'font': {
+        // The CoCo has one font (Kit text's 5x7), so a program's font choice has no effect; the arguments are still checked.
+        if (typeOf(node.args[0]) !== 'str') bad("The first argument of 'font' is the font's name, in quotes.", node.args[0]);
+        node.args.slice(1).forEach(arg => { if (typeOf(arg) !== 'int') bad("The size and style of 'font' are whole numbers.", arg); });
         return;
       }
       case 'dim': {

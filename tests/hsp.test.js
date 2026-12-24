@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -317,4 +317,8 @@ test('several values in one assignment: the refusals and the 16-bit case', { ski
   assert.match(message('sdim s,8\ns = "a","b"\n'), /must be an array/);
   assert.equal(runs('dim16 w,4\nw = 100,200,300\nmes w(2)\nmes w(0)\n'), '300\n100\n');
   assert.equal(runs('dim a,3\ni = 2\na(i) = 5\na(0) = 8,9\nmes a(0) + a(1) + a(2)\n'), '22\n');
+});
+
+test('font is accepted in a text program and prints nothing', { skip }, () => {
+  assert.equal(runs('font "MS Gothic", 12, 1\nmes "hi"\n'), 'hi\n');
 });

@@ -1,0 +1,13 @@
+; mes text, option: a non-zero option leaves out the line feed, so the next mes continues the line
+mes "abc", 1
+mes "def"
+mes "x", mesopt_nocr
+mes "y", 0
+mes "z", 1
+mes "w", 1
+mes "end"
+mes "a", 2
+mes "b"
+n = 42
+mes "n=" + n, mesopt_nocr
+mes " done"

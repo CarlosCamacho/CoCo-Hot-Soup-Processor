@@ -1,0 +1,15 @@
+; mes normally ends the line. A second value stops that, so the next mes continues it.
+mes "Score: ", 1
+score = 1250
+mes score
+
+; build a line out of pieces, one mes for each
+mes "[", mesopt_nocr
+repeat 5
+  mes "" + cnt, mesopt_nocr
+  if cnt < 4 : mes ",", mesopt_nocr
+loop
+mes "]"
+
+; the next mes starts a fresh line again
+mes "done"
