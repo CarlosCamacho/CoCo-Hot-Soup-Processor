@@ -17,7 +17,7 @@
 // the next #deffunc or #defcfunc (or the end of the program), so put the main program first and end it with 'end'.
 //   #module [name] ... #global          a module: its variables, labels, #const and #define (without 'global') are its own;
 //                                        name@ is the global variable, name@module a module's. Execution skips over it.
-// Not supported yet, with a named diagnostic: the %t tag macros of hspdef.as, var/array parameters, #modfunc and newmod.
+// Not supported yet, with a named diagnostic: the %t tag macros of hspdef.as, var/array parameters, module members that are arrays.
 import { CompileError, tokenize } from './hsp-lexer.js';
 import { predefinedConstants } from './hsp-defs.js';
 
@@ -25,7 +25,6 @@ const ignored = new Set(['pack', 'epack', 'packopt', 'cmpopt', 'runtime', 'booto
 const unsupported = {
   uselib: 'DLL imports are not supported (there are no DLLs on a CoCo).', func: 'DLL imports are not supported.', cfunc: 'DLL imports are not supported.',
   comfunc: 'COM is not supported.',
-  modfunc: '#modfunc is not supported yet.', modcfunc: '#modcfunc is not supported yet.', modinit: '#modinit is not supported yet.', modterm: '#modterm is not supported yet.',
 };
 const maxDepth = 32, maxOutput = 20000;
 
@@ -51,6 +50,17 @@ export function preprocess(tokens, { readFile = null } = {}) {
   let renames = null;     // inside a #deffunc body: parameter and local names -> their own variable names
   let module = null;      // the open #module's name
   let moduleCount = 0;
+  // Module objects (#module name member1,member2 ... #modfunc, newmod). Each member becomes an array indexed by an instance
+  // handle (1..pool), a handle is what a module variable holds, and the instances of a module live in a fixed pool.
+  const modules = new Map();       // module name -> { members: Set, pool, init, term, token }
+  let defaultPool = 16;            // #pragma modpool N
+  const newmodTargets = new Map(); // variable that newmod fills -> its module (found in a first pass)
+  const userDims = new Set();      // names the program dimensions itself
+  const implicitDims = new Map();  // handle array -> { pool, mod } to declare at the start of the program
+  const moduleEnds = [];           // the routine that ends every live instance when the program ends
+  const firstSeen = new Map();     // identifier -> where it first appears (HSP ends module variables in this order)
+  const userDimSizes = new Map();  // dim name, N written with a constant N
+  const endList = new Map();       // handle array (as written in the program) -> { module, size } for the routine above
   const moduleNames = new Set();   // HSP refuses a second #module with the same name ('symbol in use')
   // A macro defined in a module without 'global' is the module's own: it is kept as name@module.
   const findMacro = name => (module && macros.get(`${name}@${module}`)) || macros.get(name);
@@ -291,11 +301,34 @@ export function preprocess(tokens, { readFile = null } = {}) {
     return info;
   }
 
+  // The tokens of '#deffunc name int __this, rest...' for a module function: the instance is its first parameter.
+  function moduleFunctionLine(line, name, rest, template) {
+    const at = { line: template.line, column: template.column, offset: template.offset, end: template.end };
+    const word = (value, extra = {}) => ({ type: 'ident', value, text: value, ...at, ...extra });
+    const head = [word('deffunc'), name ?? word('?'), word('int'), word('__this')];
+    return rest.length ? [...head, { type: 'op', value: ',', ...at }, ...rest] : head;
+  }
+
   function prescan(list) {
     let atStart = true;
     for (let i = 0; i < list.length; i++) {
       const t = list[i];
+      if (isIdentTok(t) && t.value === 'newmod' && isIdentTok(list[i + 1] ?? {}) && isOpTok(list[i + 2] ?? {}, ',')) {
+        const m = list[i + 3];
+        if (m && (isIdentTok(m) || m.type === 'string')) newmodTargets.set(list[i + 1].value.replace(/@$/, ''), String(m.value).toLowerCase());
+      }
+      if (isIdentTok(t) && !firstSeen.has(t.value)) firstSeen.set(t.value, firstSeen.size);
+      if (isIdentTok(t) && ['dim', 'dim16', 'ddim', 'sdim'].includes(t.value) && isIdentTok(list[i + 1] ?? {})) {
+        userDims.add(list[i + 1].value);
+        if (t.value !== 'sdim' && isOpTok(list[i + 2] ?? {}, ',') && (list[i + 3] ?? {}).type === 'int' && !isOpTok(list[i + 4] ?? {}, ',')) userDimSizes.set(list[i + 1].value, list[i + 3].value);
+      }
       if (t.type === 'nl') { atStart = true; continue; }
+      if (atStart && t.type === 'hash' && list[i + 1] && isIdentTok(list[i + 1]) && (list[i + 1].value === 'modfunc' || list[i + 1].value === 'modcfunc')) {
+        let end = i + 1;
+        while (end < list.length && list[end].type !== 'nl' && list[end].type !== 'eof') end++;
+        const line = list.slice(i + 1, end);
+        if (line[1] && isIdentTok(line[1])) declare(moduleFunctionLine(line, line[1], line.slice(2), line[0]), t, line[0].value === 'modcfunc');
+      }
       if (atStart && t.type === 'hash' && list[i + 1] && isIdentTok(list[i + 1]) && (list[i + 1].value === 'deffunc' || list[i + 1].value === 'defcfunc')) {
         let end = i + 1;
         while (end < list.length && list[end].type !== 'nl' && list[end].type !== 'eof') end++;
@@ -312,6 +345,31 @@ export function preprocess(tokens, { readFile = null } = {}) {
     // The body starts with its label. (The label is written to the output here; the newline after the directive follows.)
     push({ type: 'op', value: '*', line: hash.line, column: hash.column, offset: hash.offset, end: hash.offset + 1 });
     push({ type: 'ident', value: info.label, text: info.label, line: hash.line, column: hash.column + 1, offset: hash.offset + 1, end: hash.offset + 1 + info.label.length });
+  }
+
+  // #modfunc / #modcfunc / #modinit / #modterm: a function whose first parameter is the instance (an int handle); inside it a
+  // member name means that member of the instance, and 'thismod' is the instance.
+  function moduleDefinition(kind, line, hash) {
+    if (!module) fail(`#${kind} is only used inside a #module.`, hash);
+    const info = modules.get(module);
+    let nameToken;
+    if (kind === 'modinit') { nameToken = { ...hash, type: 'ident', value: `__modinit_${module}`, text: `__modinit_${module}` }; info.init = true; }
+    else if (kind === 'modterm') {
+      if (line.length > 1) fail('#modterm takes no parameters.', line[1]);
+      nameToken = { ...hash, type: 'ident', value: `__modterm_${module}`, text: `__modterm_${module}` }; info.term = true;
+    } else {
+      nameToken = line[1];
+      if (!nameToken || !isIdentTok(nameToken)) fail(`#${kind} needs a function name.`, hash);
+    }
+    const rest = kind === 'modinit' ? line.slice(1) : line.slice(kind === 'modterm' ? 1 : 2);
+    const isC = kind === 'modcfunc';
+    const synthetic = moduleFunctionLine(line, nameToken, rest, hash);
+    const declaredAlready = declared.get(nameToken.value);
+    const fn = declaredAlready ?? declare(synthetic, hash, isC);
+    fn.names.set('thismod', fn.names.get('__this'));
+    renames = fn.names;
+    push({ type: 'op', value: '*', line: hash.line, column: hash.column, offset: hash.offset, end: hash.offset + 1 });
+    push({ type: 'ident', value: fn.label, text: fn.label, line: hash.line, column: hash.column + 1, offset: hash.offset + 1, end: hash.offset + 1 + fn.label.length });
   }
 
   // Code between #module and #global is skipped when the program runs into it (as in HSP): '#module' writes a goto to
@@ -331,18 +389,134 @@ export function preprocess(tokens, { readFile = null } = {}) {
     else if (isIdentTok(nameToken) && !nameToken.value.includes('@')) name = nameToken.value;
     else if (nameToken.type === 'string' && /^[a-z_][a-z0-9_]*$/i.test(nameToken.value)) name = nameToken.value.toLowerCase();
     else fail('#module needs a plain name: #module name.', nameToken);
-    if (line.length > 2) fail('Module variables (#module name v1,v2) belong to #modfunc and newmod, which are not supported yet.', line[2]);
+    const members = new Set();
+    for (let k = 2; k < line.length; k++) {
+      const m = line[k];
+      if (!isIdentTok(m) || (k > 2 && !isOpTok(line[k - 1], ','))) fail("A module's variables are plain names: #module name member1, member2 (no types).", m);
+      members.add(m.value);
+      if (line[k + 1]) { if (!isOpTok(line[k + 1], ',')) fail("A module's variables are plain names: #module name member1, member2 (no types).", line[k + 1]); k++; }
+    }
     if (moduleNames.has(name)) fail(`Module '${name}' is defined twice.`, nameToken ?? hash);
     moduleNames.add(name);
+    modules.set(name, { members, pool: defaultPool, init: false, term: false, token: nameToken ?? hash });
+    // The module's own routines are declared now, so a function inside the module can already use delmod (see generateModule).
+    const declarations = tokenize([`#deffunc __moddecl_${name}`, `#defcfunc __modnew_${name} local i`, `#deffunc __moddel_${name} int h`].join('\n') + '\n');
+    declarations.pop();
+    prescan(declarations);
     moduleCount++;
     module = name;
     renames = null;
     emitLabel(hash, `__module_end_${moduleCount}`, true);
   }
   function closeModule(at) {
+    if (module) generateModule(module);
     module = null;
     renames = null;
     emitLabel(at, `__module_end_${moduleCount}`, false);
+  }
+
+  // A name after '*' that starts a statement or follows goto, gosub, a comma or a colon is a label, not a parameter
+  // (x*x is a multiplication).
+  const isLabelName = (statement, at) => at > 0 && isOpTok(statement[at - 1], '*') && statement[at - 1].end === statement[at].offset
+    && (at === 1 || statement[at - 2].type === 'colon' || isOpTok(statement[at - 2], ',') || (isIdentTok(statement[at - 2]) && (statement[at - 2].value === 'goto' || statement[at - 2].value === 'gosub')));
+
+  // Inside a module function a member name is that member of the instance: x becomes x@module(instance).
+  function rewriteMembers(statement) {
+    const info = module && modules.get(module);
+    if (!info || !renames || !renames.has('__this') || !info.members.size) return statement;
+    const thisName = renames.get('__this');
+    const result = [];
+    statement.forEach((x, at) => {
+      if (!isIdentTok(x) || !info.members.has(x.value) || isLabelName(statement, at)) { result.push(x); return; }
+      if (isOpTok(statement[at + 1] ?? {}, '(')) fail(`'${x.text ?? x.value}' is a module variable; module variables that are arrays are not supported yet.`, x);
+      const pos = { line: x.line, column: x.column, offset: x.offset, end: x.end };
+      const qualified = `${x.value}@${module}`;
+      result.push({ ...x, value: qualified, text: qualified }, { type: 'op', value: '(', ...pos }, { type: 'ident', value: thisName, text: thisName, ...pos }, { type: 'op', value: ')', ...pos });
+    });
+    return result;
+  }
+
+  // Tokens for a piece of generated source, placed at 'site' so errors point at the statement that caused them.
+  const piece = (text, site) => tokenize(text).filter(x => x.type !== 'eof' && x.type !== 'nl').map(x => ({ ...x, line: site.line, column: site.column, offset: site.offset, end: site.end }));
+  const joinWith = (lists, separator) => lists.flatMap((list, k) => (k ? [separator, ...list] : list));
+
+  // newmod var, module, args... and delmod var become calls to the module's generated routines (see generateModule).
+  function rewriteModuleStatements(statement) {
+    if (!statement.some(x => isIdentTok(x) && (x.value === 'newmod' || x.value === 'delmod'))) return statement;
+    const pieces = [[]];
+    const colons = [];
+    let depth = 0;
+    for (const x of statement) {
+      if (isOpTok(x, '(')) depth++;
+      if (isOpTok(x, ')')) depth--;
+      if (x.type === 'colon' && depth === 0) { pieces.push([]); colons.push(x); continue; }
+      pieces.at(-1).push(x);
+    }
+    const result = [];
+    pieces.forEach((tokens, k) => {
+      if (k) result.push(colons[k - 1]);
+      let lead = 0;
+      while (isOpTok(tokens[lead] ?? {}, '{')) lead++;
+      const head = tokens[lead];
+      if (!head || !isIdentTok(head) || (head.value !== 'newmod' && head.value !== 'delmod')) { result.push(...tokens); return; }
+      result.push(...tokens.slice(0, lead), ...(head.value === 'newmod' ? newModule(tokens.slice(lead), head) : deleteModule(tokens.slice(lead), head)));
+    });
+    return result;
+  }
+
+  function newModule(tokens, site) {
+    const { args } = takeArgs(tokens, 1, false);
+    if (args.length < 2 || !args[0].length || !args[1].length) fail('newmod needs a variable and a module: newmod var, module[, arguments].', site);
+    const [target, named, ...extra] = args;
+    const nameToken = named[0];
+    const modName = String(nameToken.value).toLowerCase();
+    const info = modules.get(modName);
+    if (!info) fail(`newmod: module '${modName}' is not defined (a module comes before the code that makes its instances).`, nameToken);
+    if (extra.length && !info.init) fail(`Module '${modName}' has no #modinit, so newmod takes no arguments.`, site);
+    const handle = piece(`__mh = __modnew_${modName}()`, site);
+    const init = info.init ? [{ ...site, type: 'colon', value: ':', text: ':' }, ...piece(`__modinit_${modName} __mh`, site), ...(extra.length ? [{ ...site, type: 'op', value: ',', text: ',' }, ...joinWith(extra, { ...site, type: 'op', value: ',', text: ',' })] : [])] : [];
+    const colon = { ...site, type: 'colon', value: ':', text: ':' };
+    if (target.length === 1 && isIdentTok(target[0])) {
+      const written = target[0].value;
+      const plain = written.replace(/@$/, '');
+      // name@ is the program's own variable (from inside a module); a bare name in a module is the module's.
+      const qualified = written.endsWith('@') ? plain : written.includes('@') ? written : module ? `${written}@${module}` : written;
+      if (!userDims.has(plain)) implicitDims.set(qualified, { pool: info.pool, name: qualified });
+      if (!endList.has(qualified)) endList.set(qualified, { module: modName, size: userDims.has(plain) ? (userDimSizes.get(plain) ?? 1) : info.pool, order: firstSeen.get(plain) ?? 0 });
+      return [...handle, colon, ...piece('__mk = 0', site), colon, ...piece('while', site), ...target, ...piece('(__mk) != 0', site), colon, ...piece('__mk++', site), colon,
+        ...piece('wend', site), colon, ...target, ...piece('(__mk) = __mh', site), ...init];
+    }
+    return [...handle, colon, ...target, ...piece('= __mh', site), ...init];
+  }
+
+  function deleteModule(tokens, site) {
+    const { args } = takeArgs(tokens, 1, false);
+    if (args.length !== 1 || !args[0].length) fail('delmod needs one module variable: delmod var.', site);
+    const [target] = args;
+    const info = module && modules.get(module);
+    if (target.length === 1 && info && renames?.get('thismod') === target[0].value) return piece(`__moddel_${module} ${target[0].value}`, site);
+    if (!isIdentTok(target[0])) fail('delmod needs a module variable: delmod var or delmod var(index).', target[0]);
+    const modName = newmodTargets.get(target[0].value);
+    if (!modName) fail(`delmod ${target[0].text ?? target[0].value}: no 'newmod ${target[0].text ?? target[0].value}, module' tells which module it holds.`, target[0]);
+    if (!modules.has(modName)) fail(`delmod: module '${modName}' is not defined.`, target[0]);
+    return [...piece(`__moddel_${modName}`, site), ...target, { ...site, type: 'colon', value: ':', text: ':' }, ...target, ...piece('= 0', site)];
+  }
+
+  // The routines every module gets, as HSP source in the module's own scope: __modnew (a free instance, or an error),
+  // __moddel (run #modterm, free the instance) and, when the module has #modterm, __modend (end every live instance).
+  function generateModule(name) {
+    const info = modules.get(name);
+    const n = info.pool;
+    const alive = `__alive@${name}`;
+    const lines = [
+      `#deffunc __moddecl_${name}`, `  dim ${alive}, ${n + 1}`, '  return',
+      `#defcfunc __modnew_${name} local i`, '  i = 1', `  while i <= ${n}`, `    if ${alive}(i) = 0 : ${alive}(i) = 1 : return i`, '    i++', '  wend', '  __modfull', '  return 0',
+      `#deffunc __moddel_${name} int h`, '  if h < 1 : return', `  if h > ${n} : return`, `  if ${alive}(h) = 0 : return`, `  ${alive}(h) = 0`,
+      ...(info.term ? [`  __modterm_${name} h`] : []), '  return',
+    ];
+    const generated = tokenize(lines.join('\n') + '\n');
+    generated.pop();
+    run(generated, 1, []);
   }
 
   function run(list, depth, files) {
@@ -367,13 +541,10 @@ export function preprocess(tokens, { readFile = null } = {}) {
       while (end < list.length && list[end].type !== 'nl' && list[end].type !== 'eof') end++;
       let statement = list.slice(i, end);
       if (renames) {
-        // A name after '*' that starts a statement or follows goto, gosub, a comma or a colon is a label, not a parameter
-        // (x*x is a multiplication).
-        const isLabelName = at => at > 0 && isOpTok(statement[at - 1], '*') && statement[at - 1].end === statement[at].offset
-          && (at === 1 || statement[at - 2].type === 'colon' || isOpTok(statement[at - 2], ',') || (isIdentTok(statement[at - 2]) && (statement[at - 2].value === 'goto' || statement[at - 2].value === 'gosub')));
-        statement = statement.map((x, at) => (isIdentTok(x) && renames.has(x.value) && !isLabelName(at)
+        statement = statement.map((x, at) => (isIdentTok(x) && renames.has(x.value) && !isLabelName(statement, at)
           ? { ...x, value: renames.get(x.value), text: renames.get(x.value) } : x));
       }
+      statement = rewriteMembers(rewriteModuleStatements(statement));
       const stray = statement.find(x => x.type === 'hash');
       if (stray) fail("'#' must be the first thing on a line.", stray);
       for (const e of expand(statement)) push(module && isIdentTok(e) ? { ...e, mod: module } : e);
@@ -433,6 +604,13 @@ export function preprocess(tokens, { readFile = null } = {}) {
       run(inner, depth + 1, [...files, file.value]);
       return;
     }
+    if (name === 'pragma' && line[1] && isIdentTok(line[1]) && line[1].value === 'modpool') {
+      const size = line[2];
+      if (!size || size.type !== 'int' || size.value < 1 || size.value > 250) fail('#pragma modpool N sets how many instances each following module can have (1 to 250).', size ?? nameToken);
+      defaultPool = size.value;
+      return;
+    }
+    if (name === 'modfunc' || name === 'modcfunc' || name === 'modinit' || name === 'modterm') return moduleDefinition(name, line, hash);
     if (ignored.has(name)) return;
     if (Object.hasOwn(unsupported, name)) fail(unsupported[name], nameToken);
     if (name === 'deffunc' || name === 'defcfunc') return definition(line, hash, name === 'defcfunc');
@@ -447,7 +625,28 @@ export function preprocess(tokens, { readFile = null } = {}) {
   prescan(tokens);
   run(tokens, 0, []);
   if (stack.length) fail('#if without #endif.', tokens.at(-1));
+  // At the end of the program every instance still alive gets its #modterm, in the order HSP uses: the module variables in
+  // order of first appearance, each one's elements in order. (An instance no variable holds any more is not ended.)
+  const ending = [...endList].filter(([, e]) => modules.get(e.module)?.term).sort((a, b) => a[1].order - b[1].order);
+  if (ending.length) {
+    const site = { line: 0, column: 0, offset: 0, end: 1 };
+    const last = out.at(-1)?.type === 'eof' ? out.pop() : null;
+    emitLabel(site, '__module_end_all', true);
+    const lines = ['#deffunc __modend_all local i, local h'];
+    for (const [name, { module: m, size }] of ending) lines.push('  i = 0', `  while i < ${size}`, `    if ${name}(i) != 0 : h = ${name}(i) : ${name}(i) = 0 : __moddel_${m} h`, '    i++', '  wend');
+    lines.push('  return');
+    const generated = tokenize(lines.join('\n') + '\n');
+    generated.pop();
+    run(generated, 1, []);
+    emitLabel(site, '__module_end_all', false);
+    if (last) out.push(last);
+    moduleEnds.push('__f___modend_all');
+  }
   out.functions = cfunctions;
   out.procs = procs;
+  // The arrays of handles that newmod fills are declared at the very start of the program (they hold zero until then).
+  const prelude = [...implicitDims.values()].flatMap(({ pool, name }) => piece(`dim ${name}, ${pool}`, { line: 0, column: 0, offset: 0, end: 1 }).concat([{ type: 'nl', value: '', line: 0, column: 0, offset: 0, end: 1 }]));
+  out.unshift(...prelude);
+  out.modules = { members: new Map([...modules].flatMap(([name, info]) => [...info.members].map(member => [`${member}@${name}`, info.pool + 1]))), ends: moduleEnds };
   return out;
 }

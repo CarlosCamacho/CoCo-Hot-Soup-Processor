@@ -1,0 +1,21 @@
+#module A v
+#modinit int n
+  v = n
+  return
+#modterm
+  mes "A" + v
+  return
+#global
+#module B w
+#modterm
+  mes "B"
+  return
+#global
+newmod z, A, 3
+newmod x, A, 1
+newmod y, B
+newmod x, A, 2
+delmod x(0)
+newmod x, A, 4
+mes "running"
+

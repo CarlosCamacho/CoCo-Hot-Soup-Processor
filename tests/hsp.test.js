@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -169,8 +169,9 @@ test('unsupported string and gosub uses are diagnosed', () => {
   rejected('#uselib "user32"\n', /DLL imports/);
   rejected('#module a\n#module b\n#global\n', /#module inside a module/);
   rejected('#defcfunc f int a\nreturn a\n#global\n', /#global without #module/);
-  rejected('#module m x,y\n#global\n', /#modfunc and newmod/);
-  rejected('#module m\n#modfunc f\nreturn\n#global\n', /#modfunc is not supported yet/);
+  rejected('#module m int x\n#global\n', /plain names/);
+  rejected('#modfunc f\nreturn\n', /only used inside a #module/);
+  rejected('#module m\n#modterm x\nreturn\n#global\n', /takes no parameters/);
   rejected('mes f(1,2)\nstop\n#defcfunc f int a\nreturn a\n', /takes 1 argument/);
   rejected('while f(1)\nwend\nstop\n#defcfunc f int a\nreturn a\n', /cannot be used here/);
   rejected('i=0\nfor i,0,f(3)\nnext\nstop\n#defcfunc f int a\nreturn a\n', /cannot be used here/);
@@ -321,4 +322,30 @@ test('several values in one assignment: the refusals and the 16-bit case', { ski
 
 test('font is accepted in a text program and prints nothing', { skip }, () => {
   assert.equal(runs('font "MS Gothic", 12, 1\nmes "hi"\n'), 'hi\n');
+});
+
+test('module objects: pools, the full-pool stop, delmod, thismod and the end-of-program #modterm', { skip }, () => {
+  const mod = '#module Cell hp\n#modinit int h\n hp = h\n return\n#modcfunc health\n return hp\n#modfunc hurt int d\n hp -= d\n if hp <= 0 : delmod thismod\n return\n#modterm\n mes "bye " + hp\n return\n#global\n';
+  assert.equal(runs(mod + 'newmod c, Cell, 5\nhurt c, 2\nmes health(c)\n'), '3\nbye 3\n');
+  // a freed slot is used again; delmod runs #modterm at once and the program end does not repeat it
+  assert.equal(runs(mod + 'newmod c, Cell, 5\nnewmod c, Cell, 6\ndelmod c(0)\nnewmod c, Cell, 7\nmes "" + health(c(0)) + " " + health(c(1))\n'), 'bye 5\n7 6\nbye 7\nbye 6\n');
+  // thismod deletes the instance from inside its own function
+  assert.equal(runs(mod + 'newmod c, Cell, 1\nhurt c, 5\nmes "after"\n'), 'bye -4\nafter\n');
+  // #pragma modpool N sets the pool; one more instance than the pool holds stops the program
+  const small = '#pragma modpool 2\n' + mod;
+  const full = runs(small + 'newmod a, Cell, 1\nnewmod b, Cell, 2\nmes "two"\nnewmod c, Cell, 3\nmes "three"\n');
+  assert.match(full, /^two\n/);
+  assert.doesNotMatch(full, /three/);
+  assert.match(full, /MODULE POOL FULL/);
+});
+
+test('module objects: members take the type of their first value; refusals are named', { skip }, () => {
+  const run2 = source => runs('#module M name, ratio, n\n#modinit str s\n name = s : ratio = 1.5 : n = 3\n return\n#modfunc show\n mes name + " " + int(ratio * 10.0) + " " + n\n return\n#global\n' + source);
+  assert.equal(run2('newmod m, M, "ab"\nshow m\n'), 'ab 15 3\n');
+  const message = source => { const r = buildHsp(source); assert.equal(r.ok, false, source); return r.diagnostics[0].message; };
+  assert.match(message('#module M\n#global\nnewmod m, Nope\n'), /module 'nope' is not defined/);
+  assert.match(message('#module M\n#modfunc f\n return\n#global\nnewmod m, M, 1\n'), /has no #modinit, so newmod takes no arguments/);
+  assert.match(message('#module M a\n#modfunc f\n a(2) = 1\n return\n#global\n'), /module variables that are arrays are not supported yet/);
+  assert.match(message('#pragma modpool 0\n'), /1 to 250/);
+  assert.match(message('x = 1\ndelmod x\n'), /no 'newmod x, module' tells which module/);
 });

@@ -1,0 +1,8 @@
+Alpha 10, Bravo 10
+Alpha 6
+Bravo is destroyed
+Bravo leaves the field
+slot 1 is now 10
+the program ends
+Alpha leaves the field
+Charlie leaves the field

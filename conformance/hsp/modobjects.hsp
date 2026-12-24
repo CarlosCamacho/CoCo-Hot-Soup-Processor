@@ -1,0 +1,46 @@
+#module Cell tag, hp, speed
+#modinit str t, int h
+  tag = t : hp = h : speed = 1.5
+  return
+#modfunc faster int d
+  speed += d
+  return
+#modcfunc health
+  return hp
+#modcfunc fast
+  return int(speed * 10.0)
+#modfunc show
+  mes tag + ":" + hp + " " + int(speed * 100.0)
+  return
+#modterm
+  mes "bye " + tag
+  return
+#global
+#module Pool total
+#modinit
+  total = 0
+  return
+#modfunc spawn str name, int hp
+  newmod cells@, Cell, name, hp
+  total++
+  return
+#modcfunc count
+  return total
+#global
+newmod pool1, Pool
+repeat 3
+  spawn pool1, "c" + cnt, 10 * (cnt + 1)
+loop
+mes "" + count(pool1) + " spawned"
+repeat 3
+  show cells(cnt)
+loop
+faster cells(1), 2
+show cells(1)
+mes "" + health(cells(2)) + " " + fast(cells(1))
+if 1 : delmod cells(0) : mes "deleted first"
+newmod cells, Cell, "late", 7
+show cells(0)
+newmod other, Cell, "solo", 1
+mes "end soon"
+end

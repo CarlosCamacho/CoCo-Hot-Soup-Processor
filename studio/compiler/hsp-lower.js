@@ -51,7 +51,15 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   const narrow = value => (INT === I16 ? value : ir.convert(Op.TRUNC, I16, value));
   // A program that uses 'speed' hands the machine back at the normal speed, however it ends (BASIC and the disk ROM expect it).
   const restoreSpeed = () => { if (usesSpeed) ir.call(IRType.VOID, speedRoutines().slow, []); };
-  const finish = () => { restoreSpeed(); if (graphics) ir.call(IRType.VOID, graphics.hsp_exit, []); };
+  // The program ends: every module instance still alive gets its #modterm first (as in HSP), then the machine is handed back.
+  const finish = () => {
+    for (const label of program.modules?.ends ?? []) {
+      const site = { line: 0, column: 0, offset: 0, end: 1 };
+      statementOf({ type: 'fcall', label: { name: label, token: site }, args: [], token: site });
+    }
+    restoreSpeed();
+    if (graphics) ir.call(IRType.VOID, graphics.hsp_exit, []);
+  };
 
   // #module scopes first: every pass below (gosub analysis, sdim, dim, lowering) then sees the renamed name@module symbols.
   const intrinsics = { rnd: 1, abs: 1, limit: 3 };
@@ -211,6 +219,45 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     }
   };
   findImplicit(program);
+  // Module variables (#module name a,b): each member is an array with one element per instance of the module's pool. A member
+  // has the type of the first value assigned to it, as variables do; one never assigned is a number.
+  {
+    const strParams = new Set();
+    for (const proc of (program.procs ?? new Map()).values()) for (const p of proc.params) if (p.str) strParams.add(p.mangled);
+    const memberTypes = new Map();
+    const strFunctions = new Set(['str', 'strmid', 'strf']);
+    const realNames = new Set(['double', 'sin', 'cos', 'tan', 'atan', 'sqrt', 'deg2rad', 'rad2deg', 'absf', 'limitf', 'powf', 'expf', 'logf']);
+    const infer = node => {
+      switch (node.type) {
+        case 'str': return 'str';
+        case 'real': return 'dbl';
+        case 'var': return strParams.has(node.name) ? 'str' : (memberTypes.get(node.name) ?? 'int');
+        case 'index': return memberTypes.get(node.name) ?? (strFunctions.has(node.name) ? 'str' : realNames.has(node.name) ? 'dbl' : 'int');
+        case 'unary': return infer(node.value);
+        case 'binary': { const left = infer(node.left); return left === 'str' && node.op === '+' ? 'str' : left === 'dbl' && '+-*/'.includes(node.op) ? 'dbl' : 'int'; }   // the left operand decides, as in HSP
+        default: return 'int';
+      }
+    };
+    const members = program.modules?.members ?? new Map();
+    for (let pass = 0; pass < 2; pass++) {
+      const scan = value => {
+        if (Array.isArray(value)) value.forEach(scan);
+        else if (value && typeof value === 'object') {
+          if (value.type === 'assign' && members.has(value.name) && value.op === '=' && !memberTypes.has(value.name)) memberTypes.set(value.name, infer(value.value));
+          else if (value.type === 'assign' && members.has(value.name) && !memberTypes.has(value.name) && pass === 1) memberTypes.set(value.name, 'int');
+          for (const [key, child] of Object.entries(value)) if (key !== 'token') scan(child);
+        }
+      };
+      scan(program.body);
+    }
+    for (const [name, size] of members) {
+      const type = memberTypes.get(name) ?? 'int';
+      const token = program.body?.[0]?.token ?? { line: 0, column: 0, offset: 0, end: 1 };
+      const sizeNode = { type: 'int', value: size, token };
+      if (type === 'str') defineStringArray({ name, size: { type: 'int', value: stringCapacity, token }, dims: [sizeNode], token });
+      else defineArray({ type: 'dim', name, sizes: [sizeNode], bits: 32, real: type === 'dbl', token });
+    }
+  }
   for (const [name, { count, token }] of implicit) defineArray({ type: 'dim', name, sizes: [{ type: 'int', value: count, token }], bits: 32, token });
 
   // The first 'screen' fixes the bitmap size for the whole program; graphics code is
@@ -897,6 +944,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         return jump(returnBlock);
       case 'goto': return jump(labelOf(node.label.name, node.label.token).block);
       case 'end': if (nesting === 0) inSubroutine = false; finish(); ir.ret(); dead(); return;
+      case 'modfull': ir.br(fatal('MODULE POOL FULL')); dead(); return;
       case 'gfx': return graphic(node);
       case 'input': return input(node);
       case 'sys': return sys(node);

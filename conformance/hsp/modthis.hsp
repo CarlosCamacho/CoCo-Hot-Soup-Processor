@@ -1,0 +1,13 @@
+#module Net name, hp
+#modinit str n
+  name = n : hp = 10
+  return
+#modfunc hit int d
+  hp -= d
+  if hp <= 0 : mes name + " dies" : delmod thismod
+  return
+#global
+newmod e, Net, "orc"
+hit e, 4
+hit e, 7
+mes "stat"

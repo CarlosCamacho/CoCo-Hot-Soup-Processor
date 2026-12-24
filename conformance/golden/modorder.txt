@@ -1,0 +1,6 @@
+A1
+running
+A3
+A4
+A2
+B

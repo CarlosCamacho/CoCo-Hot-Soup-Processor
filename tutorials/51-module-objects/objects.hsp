@@ -1,0 +1,25 @@
+; Module objects: a module with variables is a kind of thing you can make many of.
+#module Ship hp, name
+#modinit str n
+  name = n : hp = 10
+  return
+#modfunc hit int dmg
+  hp -= dmg
+  if hp <= 0 : mes name + " is destroyed" : delmod thismod
+  return
+#modcfunc health
+  return hp
+#modterm
+  mes name + " leaves the field"
+  return
+#global
+
+newmod fleet, Ship, "Alpha"
+newmod fleet, Ship, "Bravo"
+mes "Alpha " + health(fleet(0)) + ", Bravo " + health(fleet(1))
+hit fleet(0), 4
+mes "Alpha " + health(fleet(0))
+hit fleet(1), 12
+newmod fleet, Ship, "Charlie"
+mes "slot 1 is now " + health(fleet(1))
+mes "the program ends"

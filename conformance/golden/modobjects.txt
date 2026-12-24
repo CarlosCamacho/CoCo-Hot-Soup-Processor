@@ -1,0 +1,14 @@
+3 spawned
+c0:10 150
+c1:20 150
+c2:30 150
+c1:20 350
+30 35
+bye c0
+deleted first
+late:7 150
+end soon
+bye late
+bye c1
+bye c2
+bye solo

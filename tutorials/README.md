@@ -66,5 +66,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 48 | `48-dot-index` | `v.1`, `v.i`, `v.2.1`: the dot form of an array index |
 | 49 | `49-several-values` | `a = 1,2,3`: one assignment fills several elements |
 | 50 | `50-mes-options` | `mes text,1` (no line feed) and `font` |
+| 51 | `51-module-objects` | `#module name members`, `newmod`, `delmod`, `thismod`, `#modinit`/`#modterm` and the fixed instance pool |
 
 The whole game built from these lessons is `games/shooter/`.
