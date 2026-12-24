@@ -1,0 +1,12 @@
+; Programs written for a PC often start with a window-close handler.
+; On a CoCo there is no window to close, so the handler is accepted and never runs.
+onexit goto *finish
+mes "playing"
+onexit 0              ; switch it off
+onexit goto *finish   ; and on again
+mes "still playing"
+end
+
+*finish
+mes "closing"
+end

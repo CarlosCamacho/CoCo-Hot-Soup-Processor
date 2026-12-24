@@ -67,5 +67,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 49 | `49-several-values` | `a = 1,2,3`: one assignment fills several elements |
 | 50 | `50-mes-options` | `mes text,1` (no line feed) and `font` |
 | 51 | `51-module-objects` | `#module name members`, `newmod`, `delmod`, `thismod`, `#modinit`/`#modterm` and the fixed instance pool |
+| 52 | `52-window-events` | `onexit`, `onkey`, `onclick`, `oncmd`: checked, never run on a CoCo; why `onerror` is refused |
 
 The whole game built from these lessons is `games/shooter/`.

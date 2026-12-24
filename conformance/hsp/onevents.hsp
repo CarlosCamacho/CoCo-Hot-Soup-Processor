@@ -1,0 +1,11 @@
+onexit goto *bye
+mes "a"
+onexit 0
+onkey gosub *bye
+onclick goto *bye
+oncmd goto *bye,0x111
+mes "b"
+end
+*bye
+mes "bye"
+end

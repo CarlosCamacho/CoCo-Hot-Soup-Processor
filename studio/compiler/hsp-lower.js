@@ -944,6 +944,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         return jump(returnBlock);
       case 'goto': return jump(labelOf(node.label.name, node.label.token).block);
       case 'end': if (nesting === 0) inSubroutine = false; finish(); ir.ret(); dead(); return;
+      case 'onevent': if (node.label) labelOf(node.label.name, node.label.token); return;
       case 'modfull': ir.br(fatal('MODULE POOL FULL')); dead(); return;
       case 'gfx': return graphic(node);
       case 'input': return input(node);
