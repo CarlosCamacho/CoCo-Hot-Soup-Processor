@@ -1,0 +1,2348 @@
+[
+ {
+  "name": "await",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "exec",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "there is no operating system to start other programs or send it commands"
+ },
+ {
+  "name": "end",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "gosub",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "goto",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "if",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "loop",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "onexit",
+  "kind": "command",
+  "status": "mapped",
+  "note": "accepted; window events never happen on a CoCo, so it never fires"
+ },
+ {
+  "name": "return",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "run",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "there is no operating system to start other programs or send it commands"
+ },
+ {
+  "name": "stop",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "wait",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "repeat",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "break",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "continue",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "onkey",
+  "kind": "command",
+  "status": "mapped",
+  "note": "accepted; never fires"
+ },
+ {
+  "name": "onclick",
+  "kind": "command",
+  "status": "mapped",
+  "note": "accepted; never fires"
+ },
+ {
+  "name": "onerror",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "exgoto",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "on",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "while",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "wend",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "until",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "do",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "for",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "next",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "switch",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "swend",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "default",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "case",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "swbreak",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "_continue",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "_break",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "foreach",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "oncmd",
+  "kind": "command",
+  "status": "mapped",
+  "note": "accepted; never fires"
+ },
+ {
+  "name": "else",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#define",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#func",
+  "kind": "directive",
+  "status": "not applicable",
+  "note": "DLL imports are not supported"
+ },
+ {
+  "name": "#cfunc",
+  "kind": "directive",
+  "status": "not applicable",
+  "note": "DLL imports are not supported"
+ },
+ {
+  "name": "#include",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#addition",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#use",
+  "kind": "directive",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "#uselib",
+  "kind": "directive",
+  "status": "not applicable",
+  "note": "DLL imports are not supported (there are no DLLs on a CoCo)"
+ },
+ {
+  "name": "#global",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#module",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#deffunc",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#defcfunc",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#pack",
+  "kind": "directive",
+  "status": "mapped",
+  "note": "accepted and ignored"
+ },
+ {
+  "name": "#epack",
+  "kind": "directive",
+  "status": "mapped",
+  "note": "accepted and ignored"
+ },
+ {
+  "name": "#packdir",
+  "kind": "directive",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "#epackdir",
+  "kind": "directive",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "#packopt",
+  "kind": "directive",
+  "status": "mapped",
+  "note": "accepted and ignored"
+ },
+ {
+  "name": "#const",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#undef",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#if",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#ifdef",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#ifndef",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#else",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#endif",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#modfunc",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#modcfunc",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#modinit",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#modterm",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#regcmd",
+  "kind": "directive",
+  "status": "mapped",
+  "note": "accepted and ignored"
+ },
+ {
+  "name": "#cmd",
+  "kind": "directive",
+  "status": "mapped",
+  "note": "accepted and ignored"
+ },
+ {
+  "name": "#usecom",
+  "kind": "directive",
+  "status": "mapped",
+  "note": "accepted and ignored"
+ },
+ {
+  "name": "#comfunc",
+  "kind": "directive",
+  "status": "not applicable",
+  "note": "COM is not supported"
+ },
+ {
+  "name": "#enum",
+  "kind": "directive",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "#runtime",
+  "kind": "directive",
+  "status": "mapped",
+  "note": "accepted and ignored"
+ },
+ {
+  "name": "#cmpopt",
+  "kind": "directive",
+  "status": "mapped",
+  "note": "accepted and ignored"
+ },
+ {
+  "name": "#bootopt",
+  "kind": "directive",
+  "status": "mapped",
+  "note": "accepted and ignored"
+ },
+ {
+  "name": "#aht",
+  "kind": "directive",
+  "status": "mapped",
+  "note": "accepted and ignored"
+ },
+ {
+  "name": "#ahtmes",
+  "kind": "directive",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "#var",
+  "kind": "directive",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "#varint",
+  "kind": "directive",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "#varstr",
+  "kind": "directive",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "#vardouble",
+  "kind": "directive",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "#varlabel",
+  "kind": "directive",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "getkey",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "mouse",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "the CoCo has no mouse position in this runtime; use stick and getkey"
+ },
+ {
+  "name": "randomize",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "stick",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "logmes",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "logmesv",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "logmesva",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "assert",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "mcall",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "setease",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "sortval",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "sortstr",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "sortnote",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "sortget",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "varprop",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "bcopy",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "chdir",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "RS-DOS disks have no folders"
+ },
+ {
+  "name": "delete",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "dirlist",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "RS-DOS disks have no folders"
+ },
+ {
+  "name": "exist",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "mkdir",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "RS-DOS disks have no folders"
+ },
+ {
+  "name": "bload",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "bsave",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "memfile",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "chdpm",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "RS-DOS disks have no folders"
+ },
+ {
+  "name": "cls",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "mes",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "print",
+  "kind": "command",
+  "status": "mapped",
+  "note": "same as mes"
+ },
+ {
+  "name": "title",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "there is no window, title bar, dialog or display-mode change"
+ },
+ {
+  "name": "dialog",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "there is no window, title bar, dialog or display-mode change"
+ },
+ {
+  "name": "bgscr",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "there is no window, title bar, dialog or display-mode change"
+ },
+ {
+  "name": "bmpsave",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "there is no window, title bar, dialog or display-mode change"
+ },
+ {
+  "name": "boxf",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "buffer",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "chgdisp",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "there is no window, title bar, dialog or display-mode change"
+ },
+ {
+  "name": "color",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "font",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "gcopy",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "gmode",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "gsel",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "gzoom",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "palcolor",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "palette",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "pget",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "picload",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "pos",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "pset",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "redraw",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "screen",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "width",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "sysfont",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "there is no window, title bar, dialog or display-mode change"
+ },
+ {
+  "name": "line",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "circle",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "syscolor",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "there is no window, title bar, dialog or display-mode change"
+ },
+ {
+  "name": "hsvcolor",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "rgbcolor",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "grect",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "grotate",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "gsquare",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "objinfo",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "axobj",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "winobj",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "sendmsg",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "there is no operating system to start other programs or send it commands"
+ },
+ {
+  "name": "groll",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "gradf",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "celload",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "celdiv",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "celput",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "button",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "chkbox",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "clrobj",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "combox",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "input",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "listbox",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "mesbox",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "objprm",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "objsize",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "objsel",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "objmode",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "objcolor",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "objenable",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "objskip",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "objimage",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "layerobj",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "memexpand",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "newmod",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "delmod",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "ldim",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "newlab",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "mci",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "there is no operating system to start other programs or send it commands"
+ },
+ {
+  "name": "mmplay",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "mmload",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "mmstop",
+  "kind": "command",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "mmvol",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "mmpan",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "mmstat",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "getstr",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "noteadd",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "notedel",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "noteget",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "noteinfo",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "notesel",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "noteunsel",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "strmid",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "instr",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "notesave",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "noteload",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "getpath",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "strf",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "cnvwtos",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "cnvstow",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "strtrim",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "split",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "strrep",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "notefind",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "cnvatos",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "cnvstoa",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "strexchange",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "int",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "rnd",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "strlen",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "length",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "length2",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "length3",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "length4",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "vartype",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "varptr",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "varsize",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "gettime",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "str",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "dirinfo",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "double",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "sin",
+  "kind": "function",
+  "status": "mapped",
+  "note": "16.16 fixed point"
+ },
+ {
+  "name": "cos",
+  "kind": "function",
+  "status": "mapped",
+  "note": "16.16 fixed point"
+ },
+ {
+  "name": "tan",
+  "kind": "function",
+  "status": "mapped",
+  "note": "16.16 fixed point"
+ },
+ {
+  "name": "atan",
+  "kind": "function",
+  "status": "mapped",
+  "note": "16.16 fixed point"
+ },
+ {
+  "name": "sqrt",
+  "kind": "function",
+  "status": "mapped",
+  "note": "16.16 fixed point"
+ },
+ {
+  "name": "sysinfo",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "peek",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "wpeek",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "lpeek",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "callfunc",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "absf",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "abs",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "logf",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "expf",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "limit",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "limitf",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "varuse",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "libptr",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "comevdisp",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "powf",
+  "kind": "function",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "getease",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "geteasef",
+  "kind": "function",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "bmppalette",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "there is no window, title bar, dialog or display-mode change"
+ },
+ {
+  "name": "gettimestr",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "getdatestr",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "text",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "textmode",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "emes",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "gfade",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "statictext",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "statictext_set",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "scrollbar",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "progbar",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "progbar_set",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "progbar_step",
+  "kind": "command",
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
+ },
+ {
+  "name": "note2array",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "array2note",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "arraysave",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "arrayload",
+  "kind": "command",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "hspstat",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "hspver",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "cnt",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "err",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "stat",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "mousex",
+  "kind": "variable",
+  "status": "not applicable",
+  "note": "there is no window or Windows message here"
+ },
+ {
+  "name": "mousey",
+  "kind": "variable",
+  "status": "not applicable",
+  "note": "there is no window or Windows message here"
+ },
+ {
+  "name": "mousew",
+  "kind": "variable",
+  "status": "not applicable",
+  "note": "there is no window or Windows message here"
+ },
+ {
+  "name": "strsize",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "refstr",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "looplev",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "sublev",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "iparam",
+  "kind": "variable",
+  "status": "not applicable",
+  "note": "there is no window or Windows message here"
+ },
+ {
+  "name": "wparam",
+  "kind": "variable",
+  "status": "not applicable",
+  "note": "there is no window or Windows message here"
+ },
+ {
+  "name": "lparam",
+  "kind": "variable",
+  "status": "not applicable",
+  "note": "there is no window or Windows message here"
+ },
+ {
+  "name": "hwnd",
+  "kind": "variable",
+  "status": "not applicable",
+  "note": "there is no window or Windows message here"
+ },
+ {
+  "name": "hdc",
+  "kind": "variable",
+  "status": "not applicable",
+  "note": "there is no window or Windows message here"
+ },
+ {
+  "name": "hinstance",
+  "kind": "variable",
+  "status": "not applicable",
+  "note": "there is no window or Windows message here"
+ },
+ {
+  "name": "refdval",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "thismod",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "notemax",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "notesize",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_mx",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_my",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_act",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_sel",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_wx1",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_wy1",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_wx2",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_wy2",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_vx",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_vy",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_sizex",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_sizey",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_winx",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_winy",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_sx",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_sy",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_mesx",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_mesy",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_r",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_g",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_b",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_paluse",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_dispx",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_dispy",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_cx",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_cy",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_intid",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_newid",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_accelx",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_accely",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_accelz",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_gyrox",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_gyroy",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "ginfo_gyroz",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "dir_cur",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "dir_exe",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "dir_win",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "dir_sys",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "dir_cmdline",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "dir_desktop",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "dir_mydoc",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "dir_tv",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "gmode_sub",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "gmode_add",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "gmode_gdi",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "gmode_rgb0",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "gmode_mem",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "gmode_alpha",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "gmode_rgb0alpha",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "gmode_pixela",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "objinfo_mode",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "objinfo_bmscr",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "objinfo_hwnd",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "screen_normal",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "screen_palette",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "screen_hide",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "screen_fixedsize",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "screen_tool",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "screen_frame",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "font_normal",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "font_bold",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "font_italic",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "font_underline",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "font_strikeout",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "font_antialias",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "objmode_normal",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "objmode_guifont",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "objmode_usefont",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "objmode_usecolor",
+  "kind": "variable",
+  "status": "supported",
+  "note": "a constant HSP defines"
+ },
+ {
+  "name": "msgothic",
+  "kind": "variable",
+  "status": "not applicable",
+  "note": "Windows font names; the CoCo has one font"
+ },
+ {
+  "name": "msmincho",
+  "kind": "variable",
+  "status": "not applicable",
+  "note": "Windows font names; the CoCo has one font"
+ },
+ {
+  "name": "and",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "or",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "xor",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "not",
+  "kind": "variable",
+  "status": "supported",
+  "note": ""
+ },
+ {
+  "name": "M_PI",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "rad2deg",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "deg2rad",
+  "kind": "variable",
+  "status": "not yet",
+  "note": ""
+ },
+ {
+  "name": "M_LOG2E",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "M_LOG10E",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "M_LN2",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "M_LN10",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "M_E",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "M_SQRTPI",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "M_SQRT2",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "M_SQRT3",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "DBL_DIG",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "DBL_EPSILON",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "DBL_MANT_DIG",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "DBL_MAX",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "DBL_MAX_10_EXP",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "DBL_MAX_EXP",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "DBL_MIN",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "DBL_MIN_10_EXP",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "DBL_MIN_EXP",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "INT_DIGIT",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "INT_DIGIT10",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "INT_MAX",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "INT_MIN",
+  "kind": "variable",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "pow",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "log10",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "log2",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "asin",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "acos",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "sinh",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "cosh",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "tanh",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "asinh",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "acosh",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "atanh",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "isfinite",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "isnan",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "round",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "sgn",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "intf",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "floor",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "ceil",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "fmod",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ },
+ {
+  "name": "distance2",
+  "kind": "command",
+  "status": "not yet",
+  "note": "part of hspmath.as, not built"
+ }
+]

@@ -1,12 +1,13 @@
 # Supported commands
 
-Everything the CoCo HSP compiler accepts today. Anything else stops the build with a message naming it. Lines marked **(extension)** are CoCo additions that real HSP does not have.
+Everything the CoCo HSP compiler accepts today. Anything else stops the build with a message naming it. **[DISPOSITIONS.md](DISPOSITIONS.md) lists every standard HSP command with its status (supported, mapped, not yet, not applicable); it is generated and tested against the compiler.** Lines marked **(extension)** are CoCo additions that real HSP does not have.
 
 ## Program flow
 `goto`, `gosub`, `return` (with a value: read it back as `stat`), `on n goto|gosub`, `stop`, `end`, labels `*name`
 `if` / `else` (one line or block), `repeat` / `loop` / `break` / `continue` (`cnt`), `foreach`
 `while` / `wend`, `do` / `until`, `for` / `next`, `_break`, `_continue`
 `switch` / `case` / `default` / `swbreak` / `swend`
+`and`, `or`, `xor`, `not`: HSP's words for `&`, `|`, `^` and `!` (not-equal), as in `hspdef.as`; they cannot be redefined
 
 ## Variables and arrays
 `dim`, `ddim` (reals), `dim16` **(extension: 16-bit elements)**, `sdim name,size` (text buffer, up to 2048), `sdim name,size,n1[,n2,n3,n4]` (string array; each element is its own buffer, text is cut off at size-1; no `peek`/`poke`/`bsave`/`bload`/`input`/`foreach` on it)

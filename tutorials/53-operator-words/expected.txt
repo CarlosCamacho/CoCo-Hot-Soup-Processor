@@ -1,0 +1,5 @@
+bit 2 is set
+bit 1 is clear
+or:  7
+xor: 5
+not: 0 1

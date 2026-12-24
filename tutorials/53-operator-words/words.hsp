@@ -1,0 +1,7 @@
+; HSP lets you write the operators & | ^ ! as the words and, or, xor, not.
+flags = 6
+if flags and 2 : mes "bit 2 is set"
+if (flags and 1) = 0 : mes "bit 1 is clear"
+mes "or:  " + (flags or 1)
+mes "xor: " + (flags xor 3)
+mes "not: " + (flags not 6) + " " + (flags not 5)

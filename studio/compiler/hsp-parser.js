@@ -2,6 +2,7 @@
 // while/wend, do/until, for/next), switch/case, goto/gosub/return (with a value), on goto/gosub, labels, end/stop.
 // In real HSP while, for, do and switch are macros from hspdef.as; here they are built in with the same behavior
 // (tutorial 20). Everything else is recognized and rejected with a named diagnostic.
+import { notApplicableMessage } from './hsp-dispositions.js';
 import { CompileError, tokenize } from './hsp-lexer.js';
 import { preprocess } from './hsp-preproc.js';
 
@@ -469,7 +470,7 @@ export function parse(text, options = {}) {
       const value = parseExpression();
       return withMoreValues({ type: 'assign', name: word, op: after.value === '=' ? '=' : after.value[0], value, token });
     }
-    fail(`Command '${token.text}' is not supported yet.`, token);
+    fail(notApplicableMessage(word) ?? `Command '${token.text}' is not supported yet.`, token);
   }
 
   const body = parseList(() => false);

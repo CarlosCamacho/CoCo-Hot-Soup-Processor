@@ -39,6 +39,11 @@ export function preprocess(tokens, { readFile = null } = {}) {
     const body = Number.isInteger(value) ? [{ type: 'int', value, ...site }] : [{ type: 'real', value: Math.round(value * 65536), ...site }];
     macros.set(name, { body, params: null, ctype: false, predefined: true });
   }
+  // hspdef.as also defines the words and, or, xor and not as the operators & | ^ and !.
+  for (const [name, op] of [['and', '&'], ['or', '|'], ['xor', '^'], ['not', '!']]) {
+    const site = { line: 0, column: 0, offset: 0, end: 1 };
+    macros.set(name, { body: [{ type: 'op', value: op, text: op, ...site }], params: null, ctype: false, predefined: true });
+  }
   // HSP refuses to define a name twice ('symbol in use'); here that is also the answer for the constants it defines itself.
   const claim = (name, key) => {
     if (macros.get(key)?.predefined) fail(`'${name.text ?? name.value}' is a constant HSP already defines; it cannot be defined again.`, name);

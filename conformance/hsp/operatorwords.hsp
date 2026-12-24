@@ -1,0 +1,16 @@
+a = 5 : b = 3
+mes a and b
+mes a or b
+mes a xor b
+mes 1 + a and 4
+mes 6 or 1 + 1
+mes 2 * 3 and 3
+if a and 4 : mes "t1"
+if (a and 2) = 0 : mes "t2"
+if 1 and 1 : mes "t3"
+x = a and b or 8
+mes x
+mes 1 ! 2
+mes 2 ! 2
+mes a not 5
+mes a not 4
