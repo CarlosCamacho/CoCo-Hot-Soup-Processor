@@ -1,0 +1,6 @@
+2 to the 10th = 1024
+round 2.5 = 2, round 3.5 = 4, round -2.6 = -3
+sgn of -7 is -1, of 0 is 0
+log2 of 8 is about 3
+pi is about 314 hundredths
+the largest int is 2147483647

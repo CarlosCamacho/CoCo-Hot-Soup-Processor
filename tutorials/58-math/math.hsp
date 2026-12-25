@@ -1,0 +1,8 @@
+; #include "hspmath.as" adds the math names HSP programs expect: pow, round, sgn, log2, asin and more.
+#include "hspmath.as"
+mes "2 to the 10th = " + int(pow(2, 10))
+mes "round 2.5 = " + int(round(2.5)) + ", round 3.5 = " + int(round(3.5)) + ", round -2.6 = " + int(round(-2.6))
+mes "sgn of -7 is " + sgn(-7) + ", of 0 is " + sgn(0)
+mes "log2 of 8 is about " + int(log2(8) * 100 + 0.5) / 100
+mes "pi is about " + int(M_PI * 100 + 0.5) + " hundredths"
+mes "the largest int is " + INT_MAX

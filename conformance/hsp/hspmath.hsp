@@ -1,0 +1,30 @@
+#include "hspmath.as"
+mes int(pow(2, 10))
+mes int(pow(2.0, 0.5) * 100 + 0.5)
+mes round(2.5)
+mes round(3.5)
+mes round(-2.5)
+mes round(0.4)
+mes round(-0.6)
+mes round(7)
+mes intf(2.7)
+mes intf(-2.7)
+mes sgn(5)
+mes sgn(-2.5)
+mes sgn(0)
+mes int(log2(8) * 100 + 0.5)
+mes int(log10(1000) * 100 + 0.5)
+mes int(sinh(1) * 100 + 0.5)
+mes int(cosh(1) * 100 + 0.5)
+mes int(tanh(0.5) * 100 + 0.5)
+mes int(asin(0.5) * 100 + 0.5)
+mes int(acos(0.5) * 100 + 0.5)
+mes int(asinh(1) * 100 + 0.5)
+mes int(atanh(0.5) * 100 + 0.5)
+mes int(M_E * 100 + 0.5)
+mes int(M_SQRT2 * 100 + 0.5)
+mes int(M_LN10 * 100 + 0.5)
+mes INT_MAX
+mes INT_MIN
+mes INT_DIGIT
+mes INT_DIGIT10

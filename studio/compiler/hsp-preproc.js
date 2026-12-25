@@ -20,6 +20,7 @@
 // Not supported yet, with a named diagnostic: the %t tag macros of hspdef.as, var/array parameters, module members that are arrays.
 import { CompileError, tokenize } from './hsp-lexer.js';
 import { predefinedConstants, ginfoNames } from './hsp-defs.js';
+import { mathLibrary } from './hsp-math.js';
 import { stringLibrary, sortRoutine, sortHeader } from './hsp-strlib.js';
 
 const ignored = new Set(['pack', 'epack', 'packopt', 'cmpopt', 'runtime', 'bootopt', 'regcmd', 'cmd', 'usecom', 'ahtmodel', 'ahtman', 'aht', 'version', 'pragma']);
@@ -64,6 +65,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   // handle (1..pool), a handle is what a module variable holds, and the instances of a module live in a fixed pool.
   const modules = new Map();       // module name -> { members: Set, pool, init, term, token }
   let noteCapacity = 64;
+  let mathIncluded = false;
   const libraryUsed = [];          // string commands the program uses (hsp-strlib.js)
   const noteStatements = ['notesel', 'noteunsel', 'noteadd', 'notedel', 'noteget'];
   const noteBuffers = new Map();   // qualified variable name -> id, for every notesel (the buffer __nsel selects)
@@ -701,9 +703,12 @@ export function preprocess(tokens, { readFile = null } = {}) {
       if (!file || file.type !== 'string') fail(`#${name} needs a file name in quotes.`, nameToken);
       if (depth >= 16) fail('#include is nested too deeply.', file);
       if (files.includes(file.value)) fail(`#include "${file.value}" includes itself.`, file);
-      if (!readFile) fail(`#include needs a way to read files (build through tools/hsp.js).`, file);
       let text;
-      try { text = readFile(file.value); } catch (error) { fail(`Cannot read '${file.value}': ${error.message}`, file); }
+      if (file.value.toLowerCase().replace(/^.*[\\/]/, '') === 'hspmath.as') { text = mathLibrary; mathIncluded = true; }       // the math names, written for 16.16 reals (hsp-math.js)
+      else {
+        if (!readFile) fail(`#include needs a way to read files (build through tools/hsp.js).`, file);
+        try { text = readFile(file.value); } catch (error) { fail(`Cannot read '${file.value}': ${error.message}`, file); }
+      }
       const inner = tokenize(String(text));
       inner.pop();                                        // the included file's end marker
       prescan(inner);
@@ -801,6 +806,11 @@ export function preprocess(tokens, { readFile = null } = {}) {
   // The arrays of handles that newmod fills are declared at the very start of the program (they hold zero until then).
   const sortSize = Math.max(1, ...[...sortArrays.values()].map(a => a.n));
   const noteDims = [...(libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, '__nsel = 0'] : []), ...(['sortval', 'sortstr', 'sortget'].some(n => libraryUsed.includes(n)) ? [`dim __sidx, ${sortSize}`] : [])];
+  if (mathIncluded) {
+    for (const x of out) {
+      if (isIdentTok(x) && (/^DBL_/i.test(x.value) || x.value.toLowerCase() === 'distance2')) fail(`'${x.value}' of hspmath.as is not provided: ${x.value.toLowerCase() === 'distance2' ? 'it takes a pair of arrays' : 'a 16.16 real has no 64-bit double limits'}.`, x);
+    }
+  }
   const preludeSite = { line: 0, column: 0, offset: 0, end: 1 };
   const prelude = [...noteDims, ...[...implicitDims.values()].map(({ pool, name }) => `dim ${name}, ${pool}`)].flatMap(text => piece(text, preludeSite).concat([{ type: 'nl', value: '', ...preludeSite }]));
   out.unshift(...prelude);

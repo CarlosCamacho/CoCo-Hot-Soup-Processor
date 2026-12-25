@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting', 'hspmath'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -400,4 +400,16 @@ test('sorting: refusals, two arrays, and a program whose own names match the lib
   assert.equal(runs('dim a,3\ndim b,3\na(0)=3,1,2\nb(0)=9,8,7\nsortval a,0\nsortval b,1\nmes ""+a(0)+a(1)+a(2)+b(0)+b(1)+b(2)\n'), '123987\n');
   // the library's locals are __-prefixed, so a program's i, j, v, c, x and mode are its own
   assert.equal(runs('dim v,3\nv(0)=3,1,2\ni=7:j=8:c=9:x=5:mode=4\nsortval v,0\nmes ""+v(0)+v(1)+v(2)+i+j+c+x+mode\n'), '12378954\n');
+});
+
+test('hspmath.as: names the stock OpenHSP file gets wrong, and what is left out', { skip }, () => {
+  // OpenHSP's own floor, ceil, fmod (on a real), isfinite and isnan stop with 'Type mismatch' in the runtime used as oracle,
+  // so these are checked here only: the documented meaning of each name.
+  assert.equal(runs('#include "hspmath.as"\nmes int(floor(2.5))\nmes int(floor(-2.5))\nmes int(floor(-3.0))\nmes int(ceil(2.5))\nmes int(ceil(-2.5))\nmes int(ceil(4.0))\n'), '2\n-3\n-3\n3\n-2\n4\n');
+  assert.equal(runs('#include "hspmath.as"\nmes fmod(7.5,2)\nmes fmod(-7.5,2)\nmes isfinite(3.5)\nmes isnan(3.5)\nmes int(intf(-2.7))\n'), '1.500000\n-1.500000\n1\n0\n-2\n');
+  const r = buildHsp('#include "hspmath.as"\nmes DBL_MAX\n');
+  assert.equal(r.ok, false);
+  // without the include the names are not there; a program's own definitions of them still work
+  assert.equal(buildHsp('mes pow(2,3)\n').ok, false);
+  assert.equal(runs('#include "hspmath.as"\n#undef round\n#define ctype round(%1) (%1+1)\nmes round(2)\n'), '3\n');
 });
