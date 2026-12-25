@@ -1,0 +1,25 @@
+empty: 0 0
+max 3 size 14 info 3 14
+[two]
+[one]
+[]
+max 6
+0:zero
+1:rep
+2:ins
+3:two
+4:three
+5:end
+after del: 4 18
+0:rep
+1:ins
+2:two
+3:three
+find 2 -1 2 -1 2 -1 -1
+mixed: 4
+[gamma]
+[delta]
+other 2
+y
+back 4
+end

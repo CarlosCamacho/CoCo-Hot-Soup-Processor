@@ -1,0 +1,7 @@
+items: 4
+  1. bread
+  2. apples
+  3. oat milk
+  4. eggs
+eggs are line 3
+after buying them: 3 items

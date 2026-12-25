@@ -59,7 +59,11 @@ export function preprocess(tokens, { readFile = null } = {}) {
   // Module objects (#module name member1,member2 ... #modfunc, newmod). Each member becomes an array indexed by an instance
   // handle (1..pool), a handle is what a module variable holds, and the instances of a module live in a fixed pool.
   const modules = new Map();       // module name -> { members: Set, pool, init, term, token }
+  let noteCapacity = 64;
   const libraryUsed = [];          // string commands the program uses (hsp-strlib.js)
+  const noteStatements = ['notesel', 'noteunsel', 'noteadd', 'notedel', 'noteget'];
+  const noteBuffers = new Map();   // qualified variable name -> id, for every notesel (the buffer __nsel selects)
+  const sdimCaps = new Map();      // sdim name -> capacity, to size the note buffer
   let defaultPool = 16;            // #pragma modpool N
   const newmodTargets = new Map(); // variable that newmod fills -> its module (found in a first pass)
   const userDims = new Set();      // names the program dimensions itself
@@ -325,6 +329,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
         if (m && (isIdentTok(m) || m.type === 'string')) newmodTargets.set(list[i + 1].value.replace(/@$/, ''), String(m.value).toLowerCase());
       }
       if (isIdentTok(t) && !firstSeen.has(t.value)) firstSeen.set(t.value, firstSeen.size);
+      if (isIdentTok(t) && t.value === 'sdim' && isIdentTok(list[i + 1] ?? {}) && isOpTok(list[i + 2] ?? {}, ',') && (list[i + 3] ?? {}).type === 'int') sdimCaps.set(list[i + 1].value, list[i + 3].value);
       if (isIdentTok(t) && ['dim', 'dim16', 'ddim', 'sdim'].includes(t.value) && isIdentTok(list[i + 1] ?? {})) {
         userDims.add(list[i + 1].value);
         if (t.value !== 'sdim' && isOpTok(list[i + 2] ?? {}, ',') && (list[i + 3] ?? {}).type === 'int' && !isOpTok(list[i + 4] ?? {}, ',')) userDimSizes.set(list[i + 1].value, list[i + 3].value);
@@ -449,7 +454,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
 
   // newmod var, module, args... and delmod var become calls to the module's generated routines (see generateModule).
   function rewriteModuleStatements(statement) {
-    const heads = ['newmod', 'delmod', ...libraryUsed.filter(name => name !== 'strtrim')];
+    const heads = ['newmod', 'delmod', ...libraryUsed.filter(name => name !== 'strtrim' && name !== 'notes'), ...(libraryUsed.includes('notes') ? noteStatements : [])];
     if (!statement.some(x => isIdentTok(x) && heads.includes(x.value))) return statement;
     const pieces = [[]];
     const colons = [];
@@ -483,6 +488,32 @@ export function preprocess(tokens, { readFile = null } = {}) {
     const equals = { ...site, type: 'op', value: '=', text: '=' };
     const group = (...lists) => [paren('('), ...joinWith(lists, comma), paren(')')];
     const need = (count, usage) => { if (args.length < count || args.slice(0, count).some(a => !a.length)) fail(`${name} needs ${usage}.`, site); };
+    if (noteStatements.includes(name)) {
+      if (name === 'notesel') {
+        need(1, 'a string variable: notesel buf');
+        if (args.length > 1 || args[0].length !== 1 || !isIdentTok(args[0][0])) fail('notesel needs the name of a string variable: notesel buf.', site);
+        const written = args[0][0].value;
+        const qualified = written.includes('@') || !module ? written : `${written}@${module}`;
+        if (!noteBuffers.has(qualified)) noteBuffers.set(qualified, { id: noteBuffers.size + 1, cap: sdimCaps.get(written.replace(/@.*$/, '')) ?? 64, token: args[0][0] });
+        return piece(`__nsel = ${noteBuffers.get(qualified).id}`, site);
+      }
+      if (name === 'noteunsel') return piece('__nsel = 0', site);
+      const load = [...piece('__note_load', site), colon];
+      const store = [colon, ...piece('__note_store', site)];
+      if (name === 'noteadd') {
+        need(1, 'a text: noteadd "text"[, line[, 1]]');
+        if (args.length > 3) fail('noteadd takes a text, a line number and a mode.', site);
+        return [...load, ...piece('__noteadd', site), ...joinWith([args[0], args[1]?.length ? args[1] : piece('-1', site), args[2]?.length ? args[2] : piece('0', site)], comma), ...store];
+      }
+      if (name === 'notedel') {
+        need(1, 'a line number: notedel 3');
+        if (args.length > 1) fail('notedel takes one line number.', site);
+        return [...load, ...piece('__notedel', site), ...args[0], ...store];
+      }
+      need(2, 'a variable and a line number: noteget text, 2');
+      if (args.length > 2) fail('noteget takes a variable and a line number.', site);
+      return [...args[0], equals, ...piece('__noteget', site), ...group(args[1])];
+    }
     if (name === 'strrep') {
       need(3, 'a variable, the text to find and the text to put in its place: strrep var, "find", "replace"');
       if (args.length > 3) fail('strrep takes three values.', site);
@@ -665,10 +696,29 @@ export function preprocess(tokens, { readFile = null } = {}) {
   // The string commands HSP has built in (strtrim, strrep, getstr, split) are added from hsp-strlib.js when the program uses
   // one and does not define its own. They are ordinary HSP functions, declared now so a call may come before them.
   const libraryText = [];
+  const noteWords = [...noteStatements, 'notemax', 'notesize', 'noteinfo', 'notefind'];
   for (const name of Object.keys(stringLibrary)) {
-    if (!tokens.some(x => isIdentTok(x) && x.value === name) || declared.has(`__${name}`) || declared.has(name)) continue;
+    const words = name === 'notes' ? noteWords : [name];
+    if (!tokens.some(x => isIdentTok(x) && words.includes(x.value)) || words.some(w => declared.has(w)) || declared.has(`__${name}`)) continue;
     libraryUsed.push(name);
     libraryText.push(stringLibrary[name]);
+  }
+  if (libraryUsed.includes('notes')) {
+    // The note variables read like HSP's: notemax and notesize are values, noteinfo and notefind are functions.
+    const parenSite = x => ({ line: x.line, column: x.column, offset: x.offset, end: x.end });
+    for (let k = 0; k < tokens.length; k++) {
+      const x = tokens[k];
+      if (!isIdentTok(x)) continue;
+      if (x.value === 'notemax' || x.value === 'notesize') {
+        const call = [{ ...x, value: `__${x.value}`, text: `__${x.value}` }, { type: 'op', value: '(', text: '(', ...parenSite(x) }, { type: 'op', value: ')', text: ')', ...parenSite(x) }];
+        tokens.splice(k, 1, ...call);
+        k += 2;
+      } else if (x.value === 'noteinfo' || x.value === 'notefind') { x.value = `__${x.value}`; x.text = `__${x.value}`; }
+    }
+    // __note_load and __note_store are declared now and written at the end, when every notesel variable is known.
+    const stubs = tokenize('#deffunc __note_load\n#deffunc __note_store\n');
+    stubs.pop();
+    prescan(stubs);
   }
   if (libraryUsed.includes('strtrim')) for (const x of tokens) if (isIdentTok(x) && x.value === 'strtrim') { x.value = '__strtrim'; x.text = '__strtrim'; }
   const libraryTokens = tokenize(libraryText.join('\n') + '\n');
@@ -683,6 +733,15 @@ export function preprocess(tokens, { readFile = null } = {}) {
     const site = { line: 0, column: 0, offset: 0, end: 1 };
     const last = out.at(-1)?.type === 'eof' ? out.pop() : null;
     emitLabel(site, '__module_end_all', true);
+    if (libraryUsed.includes('notes')) {
+      const buffers = [...noteBuffers];
+      const lines = ['#deffunc __note_load', ...buffers.map(([name, b]) => `  if __nsel = ${b.id} : __note = ${name}`), '  return',
+        '#deffunc __note_store', ...buffers.map(([name, b]) => `  if __nsel = ${b.id} : ${name} = __note`), '  return'];
+      const generated = tokenize(lines.join('\n') + '\n');
+      generated.pop();
+      run(generated, 1, []);
+      noteCapacity = Math.min(2048, Math.max(64, ...buffers.map(([, b]) => b.cap)));
+    }
     if (ending.length) {
       const lines = ['#deffunc __modend_all local i, local h'];
       for (const [name, { module: m, size }] of ending) lines.push('  i = 0', `  while i < ${size}`, `    if ${name}(i) != 0 : h = ${name}(i) : ${name}(i) = 0 : __moddel_${m} h`, '    i++', '  wend');
@@ -699,7 +758,9 @@ export function preprocess(tokens, { readFile = null } = {}) {
   out.functions = cfunctions;
   out.procs = procs;
   // The arrays of handles that newmod fills are declared at the very start of the program (they hold zero until then).
-  const prelude = [...implicitDims.values()].flatMap(({ pool, name }) => piece(`dim ${name}, ${pool}`, { line: 0, column: 0, offset: 0, end: 1 }).concat([{ type: 'nl', value: '', line: 0, column: 0, offset: 0, end: 1 }]));
+  const noteDims = libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, '__nsel = 0'] : [];
+  const preludeSite = { line: 0, column: 0, offset: 0, end: 1 };
+  const prelude = [...noteDims, ...[...implicitDims.values()].map(({ pool, name }) => `dim ${name}, ${pool}`)].flatMap(text => piece(text, preludeSite).concat([{ type: 'nl', value: '', ...preludeSite }]));
   out.unshift(...prelude);
   out.modules = { members: new Map([...modules].flatMap(([name, info]) => [...info.members].map(member => [`${member}@${name}`, info.pool + 1]))), ends: moduleEnds };
   return out;

@@ -1,0 +1,51 @@
+sdim buf, 256
+sdim a, 64
+notesel buf
+mes "empty: " + notemax + " " + notesize
+noteadd "one"
+noteadd "two"
+noteadd "three"
+mes "max " + notemax + " size " + notesize + " info " + noteinfo(0) + " " + noteinfo(1)
+noteget a, 1
+mes "[" + a + "]"
+noteget a, 0
+mes "[" + a + "]"
+noteget a, 9
+mes "[" + a + "]"
+noteadd "zero", 0
+noteadd "ins", 2, 0
+noteadd "rep", 1, 1
+noteadd "far", 99
+noteadd "end", 5
+mes "max " + notemax
+repeat notemax
+  noteget a, cnt
+  mes "" + cnt + ":" + a
+loop
+notedel 0
+notedel 4
+notedel 50
+mes "after del: " + notemax + " " + notesize
+repeat notemax
+  noteget a, cnt
+  mes "" + cnt + ":" + a
+loop
+mes "find " + notefind("two", 0) + " " + notefind("tw", 0) + " " + notefind("tw", 1) + " " + notefind("wo", 1) + " " + notefind("wo", 2) + " " + notefind("zzz", 2) + " " + notefind("", 0)
+text = "alpha" + strf("%c", 10) + "beta" + strf("%c", 13) + "gamma" + strf("%c", 13) + strf("%c", 10) + "delta" + strf("%c", 10)
+buf = text
+notesel buf
+mes "mixed: " + notemax
+noteget a, 2
+mes "[" + a + "]"
+noteget a, 3
+mes "[" + a + "]"
+sdim other, 64
+other = "x" + strf("%c", 10) + "y" + strf("%c", 10)
+notesel other
+mes "other " + notemax
+noteget a, 1
+mes a
+notesel buf
+mes "back " + notemax
+noteunsel
+mes "end"

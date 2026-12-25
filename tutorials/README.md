@@ -70,5 +70,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 52 | `52-window-events` | `onexit`, `onkey`, `onclick`, `oncmd`: checked, never run on a CoCo; why `onerror` is refused |
 | 53 | `53-operator-words` | `and`, `or`, `xor`, `not` as HSP defines them; the dispositions table |
 | 54 | `54-string-tools` | `split`, `getstr`, `strtrim`, `strrep`, `length` and functions that give text back |
+| 55 | `55-notes` | `notesel`, `noteadd`, `noteget`, `notedel`, `notefind` and the note counts |
 
 The whole game built from these lessons is `games/shooter/`.

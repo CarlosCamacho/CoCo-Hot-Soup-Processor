@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -375,4 +375,17 @@ test('string commands: the refusals, a program\'s own definitions win, and nothi
   assert.equal(runs('sdim w,16\ns = "a,b"\nsplit s, ",", w\nmes w\n'), 'a\n');
   assert.equal(runs('t = "  x "\nmes "[" + strtrim(t) + "]"\nu = "a-b-c"\nstrrep u, "-", "+"\nmes u + stat\n'), '[x]\na+b+c2\n');
   assert.equal(runs('dim a,3,4\nmes length(a)\nmes length2(a)\n'), '3\n4\n');
+});
+
+test('note commands: refusals and a program that uses two note variables', { skip }, () => {
+  const message = source => { const r = buildHsp(source); assert.equal(r.ok, false, source); return r.diagnostics[0].message; };
+  assert.match(message('notesel 3\n'), /name of a string variable/);
+  assert.match(message('sdim a,8\nnotesel a, 2\n'), /name of a string variable/);
+  assert.match(message('noteadd\n'), /noteadd needs/);
+  assert.match(message('noteget a\n'), /noteget needs/);
+  assert.equal(runs('sdim a,32\nsdim b,32\nnotesel a\nnoteadd "x"\nnotesel b\nnoteadd "y"\nnoteadd "z"\nnotesel a\nmes notemax\nnotesel b\nmes notemax\nn = notefind("z", 0)\nmes n\n'), '1\n2\n1\n');
+  // a note command used inside a #deffunc and a module
+  assert.equal(runs('#module m\n#deffunc fill\n sdim s,40\n notesel s\n noteadd "p"\n noteadd "q"\n mes notemax\n noteunsel\n return\n#global\nfill\n'), '2\n');
+  // a program's own note names are left alone, and nothing is added when unused
+  assert.equal(runs('mes "ok"\nend\n#deffunc notedel int a\n return\n'), 'ok\n');
 });

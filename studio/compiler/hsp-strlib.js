@@ -98,4 +98,112 @@ export const stringLibrary = {
   wend
   return n
 `,
+  // The note commands work on one string variable chosen by notesel. A routine cannot take a variable here, so the
+  // chosen buffer is copied into __note, changed, and copied back (__note_load and __note_store are written at the end of
+  // the program, once every notesel variable is known). Lines end at LF, CR or CRLF; noteadd ends its line with LF.
+  notes: `
+#defcfunc __nnext int p, local n, local c
+  n = strlen(__note)
+  while p < n
+    c = peek(__note, p)
+    p++
+    if c = 13 {
+      if p < n : if peek(__note, p) = 10 : p++
+      return p
+    }
+    if c = 10 : return p
+  wend
+  return p
+#defcfunc __nstart int idx, local p, local k, local n
+  n = strlen(__note)
+  p = 0
+  k = 0
+  while k < idx
+    if p >= n : return -1
+    p = __nnext(p)
+    k++
+  wend
+  return p
+#defcfunc __nlineend int p, local e, local n, local c
+  n = strlen(__note)
+  e = p
+  while e < n
+    c = peek(__note, e)
+    if c = 13 | c = 10 : _break
+    e++
+  wend
+  return e
+#defcfunc __notemax local p, local k, local n
+  __note_load
+  n = strlen(__note)
+  p = 0
+  k = 0
+  while p < n
+    p = __nnext(p)
+    k++
+  wend
+  return k
+#defcfunc __notesize
+  __note_load
+  return strlen(__note)
+#defcfunc __noteinfo int mode
+  if mode = 0 : return __notemax()
+  return __notesize()
+#defcfunc __noteget int idx, local p, local e
+  __note_load
+  p = __nstart(idx)
+  if p < 0 : return ""
+  e = __nlineend(p)
+  return strmid(__note, p, e - p)
+#deffunc __noteadd str t, int i, int m, local p, local e, local n, local c
+  n = strlen(__note)
+  if i < 0 {
+    if n > 0 {
+      c = peek(__note, n - 1)
+      if c != 10 & c != 13 : __note = __note + strf("%c", 10)
+    }
+    __note = __note + t + strf("%c", 10)
+    return
+  }
+  p = __nstart(i)
+  if p < 0 : return
+  if m = 0 {
+    __note = strmid(__note, 0, p) + t + strf("%c", 10) + strmid(__note, p, n - p)
+    return
+  }
+  if p >= n : return
+  e = __nlineend(p)
+  __note = strmid(__note, 0, p) + t + strmid(__note, e, n - e)
+  return
+#deffunc __notedel int i, local p, local e, local n
+  n = strlen(__note)
+  p = __nstart(i)
+  if p < 0 : return
+  if p >= n : return
+  e = __nnext(p)
+  __note = strmid(__note, 0, p) + strmid(__note, e, n - e)
+  return
+#defcfunc __notefind str t, int m, local k, local p, local n, local e, local lt, local ln, local hit, local ln2
+  __note_load
+  lt = strlen(t)
+  if lt = 0 : return -1
+  n = strlen(__note)
+  p = 0
+  k = 0
+  while p < n
+    e = __nlineend(p)
+    ln = e - p
+    ln2 = strmid(__note, p, ln)
+    hit = 0
+    if m = 0 {
+      if ln = lt : if ln2 = t : hit = 1
+    }
+    if m = 1 : if instr(ln2, 0, t) = 0 : hit = 1
+    if m >= 2 : if instr(ln2, 0, t) >= 0 : hit = 1
+    if hit : return k
+    p = __nnext(p)
+    k++
+  wend
+  return -1
+`,
 };

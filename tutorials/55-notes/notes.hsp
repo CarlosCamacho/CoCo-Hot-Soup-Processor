@@ -1,0 +1,19 @@
+; A note is a text variable used as a list of lines: one line per item.
+sdim list, 200
+sdim item, 32
+notesel list
+noteadd "bread"
+noteadd "milk"
+noteadd "eggs"
+noteadd "apples", 1       ; insert before line 1
+noteadd "oat milk", 2, 1  ; replace line 2
+mes "items: " + notemax
+repeat notemax
+  noteget item, cnt
+  mes "  " + (cnt + 1) + ". " + item
+loop
+n = notefind("eggs", 0)
+mes "eggs are line " + n
+notedel n
+mes "after buying them: " + notemax + " items"
+noteunsel
