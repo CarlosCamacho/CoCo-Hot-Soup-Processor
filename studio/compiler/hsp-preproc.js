@@ -20,7 +20,7 @@
 // Not supported yet, with a named diagnostic: the %t tag macros of hspdef.as, var/array parameters, module members that are arrays.
 import { CompileError, tokenize } from './hsp-lexer.js';
 import { predefinedConstants } from './hsp-defs.js';
-import { stringLibrary } from './hsp-strlib.js';
+import { stringLibrary, sortRoutine, sortHeader } from './hsp-strlib.js';
 
 const ignored = new Set(['pack', 'epack', 'packopt', 'cmpopt', 'runtime', 'bootopt', 'regcmd', 'cmd', 'usecom', 'ahtmodel', 'ahtman', 'aht', 'version', 'pragma']);
 const unsupported = {
@@ -64,6 +64,8 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const noteStatements = ['notesel', 'noteunsel', 'noteadd', 'notedel', 'noteget'];
   const noteBuffers = new Map();   // qualified variable name -> id, for every notesel (the buffer __nsel selects)
   const sdimCaps = new Map();      // sdim name -> capacity, to size the note buffer
+  const sdimCounts = new Map();    // sdim name,cap,N -> N
+  const sortArrays = new Map();    // array a program sorts -> { kind, n }; one routine is written for each
   let defaultPool = 16;            // #pragma modpool N
   const newmodTargets = new Map(); // variable that newmod fills -> its module (found in a first pass)
   const userDims = new Set();      // names the program dimensions itself
@@ -329,7 +331,10 @@ export function preprocess(tokens, { readFile = null } = {}) {
         if (m && (isIdentTok(m) || m.type === 'string')) newmodTargets.set(list[i + 1].value.replace(/@$/, ''), String(m.value).toLowerCase());
       }
       if (isIdentTok(t) && !firstSeen.has(t.value)) firstSeen.set(t.value, firstSeen.size);
-      if (isIdentTok(t) && t.value === 'sdim' && isIdentTok(list[i + 1] ?? {}) && isOpTok(list[i + 2] ?? {}, ',') && (list[i + 3] ?? {}).type === 'int') sdimCaps.set(list[i + 1].value, list[i + 3].value);
+      if (isIdentTok(t) && t.value === 'sdim' && isIdentTok(list[i + 1] ?? {}) && isOpTok(list[i + 2] ?? {}, ',') && (list[i + 3] ?? {}).type === 'int') {
+        sdimCaps.set(list[i + 1].value, list[i + 3].value);
+        if (isOpTok(list[i + 4] ?? {}, ',') && (list[i + 5] ?? {}).type === 'int' && !isOpTok(list[i + 6] ?? {}, ',')) sdimCounts.set(list[i + 1].value, list[i + 5].value);
+      }
       if (isIdentTok(t) && ['dim', 'dim16', 'ddim', 'sdim'].includes(t.value) && isIdentTok(list[i + 1] ?? {})) {
         userDims.add(list[i + 1].value);
         if (t.value !== 'sdim' && isOpTok(list[i + 2] ?? {}, ',') && (list[i + 3] ?? {}).type === 'int' && !isOpTok(list[i + 4] ?? {}, ',')) userDimSizes.set(list[i + 1].value, list[i + 3].value);
@@ -480,6 +485,13 @@ export function preprocess(tokens, { readFile = null } = {}) {
 
   // strrep, getstr and split are commands in HSP that write their results into variables. Here each becomes assignments from
   // the routines of hsp-strlib.js, plus a call that sets stat the way HSP does.
+  // A routine written while the program is being read: declared now so the call that needs it can be expanded, defined at the end.
+  function lateDeclare(text) {
+    const stub = tokenize(text);
+    stub.pop();
+    prescan(stub);
+  }
+
   function libraryStatement(name, tokens, site) {
     const { args } = takeArgs(tokens, 1, false);
     const colon = { ...site, type: 'colon', value: ':', text: ':' };
@@ -513,6 +525,26 @@ export function preprocess(tokens, { readFile = null } = {}) {
       need(2, 'a variable and a line number: noteget text, 2');
       if (args.length > 2) fail('noteget takes a variable and a line number.', site);
       return [...args[0], equals, ...piece('__noteget', site), ...group(args[1])];
+    }
+    if (name === 'sortval' || name === 'sortstr') {
+      need(2, `an array and a direction: ${name} array, 0`);
+      if (args.length > 2) fail(`${name} takes an array and 0 (ascending) or 1 (descending).`, site);
+      if (args[0].length !== 1 || !isIdentTok(args[0][0])) fail(`${name} needs the name of an array: ${name} scores, 0.`, site);
+      const array = args[0][0].value;
+      const kind = name === 'sortval' ? 'val' : 'str';
+      const n = kind === 'val' ? userDimSizes.get(array) : sdimCounts.get(array);
+      if (!n) fail(`${name}: '${array}' must be a one-dimensional array made with ${kind === 'val' ? 'dim array, N' : 'sdim array, size, N'} (a constant N) before it is sorted.`, args[0][0]);
+      if (sortArrays.has(array)) { if (sortArrays.get(array).kind !== kind) fail(`${array} cannot be sorted by both sortval and sortstr.`, site); }
+      else {
+        sortArrays.set(array, { kind, n });
+        lateDeclare(`${sortHeader(array)}\n`);
+      }
+      return [...piece(`__sort_${array}`, site), ...args[1]];
+    }
+    if (name === 'sortget') {
+      need(2, 'a variable and a position: sortget index, 0');
+      if (args.length > 2) fail('sortget takes a variable and a position.', site);
+      return [...args[0], equals, ...piece('__sortget', site), ...group(args[1])];
     }
     if (name === 'strrep') {
       need(3, 'a variable, the text to find and the text to put in its place: strrep var, "find", "replace"');
@@ -751,6 +783,11 @@ export function preprocess(tokens, { readFile = null } = {}) {
       run(generated, 1, []);
       moduleEnds.push('__f___modend_all');
     }
+    for (const [array, { kind, n }] of sortArrays) {
+      const generated = tokenize(sortRoutine(array, n, kind));
+      generated.pop();
+      run(generated, 1, []);
+    }
     run(libraryTokens, 1, []);
     emitLabel(site, '__module_end_all', false);
     if (last) out.push(last);
@@ -758,7 +795,8 @@ export function preprocess(tokens, { readFile = null } = {}) {
   out.functions = cfunctions;
   out.procs = procs;
   // The arrays of handles that newmod fills are declared at the very start of the program (they hold zero until then).
-  const noteDims = libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, '__nsel = 0'] : [];
+  const sortSize = Math.max(1, ...[...sortArrays.values()].map(a => a.n));
+  const noteDims = [...(libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, '__nsel = 0'] : []), ...(['sortval', 'sortstr', 'sortget'].some(n => libraryUsed.includes(n)) ? [`dim __sidx, ${sortSize}`] : [])];
   const preludeSite = { line: 0, column: 0, offset: 0, end: 1 };
   const prelude = [...noteDims, ...[...implicitDims.values()].map(({ pool, name }) => `dim ${name}, ${pool}`)].flatMap(text => piece(text, preludeSite).concat([{ type: 'nl', value: '', ...preludeSite }]));
   out.unshift(...prelude);

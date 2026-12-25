@@ -1,0 +1,14 @@
+; A high-score table: sort the scores, then use sortget to find who made each one.
+sdim names, 8, 5
+dim scores, 5
+names(0) = "ANN", "BOB", "CAT", "DEV", "EVE"
+scores(0) = 120, 450, 300, 450, 80
+
+sortval scores, 1               ; 1 = largest first
+repeat 5
+  sortget who, cnt              ; which entry (before sorting) is now in place cnt?
+  mes "" + (cnt + 1) + ". " + names(who) + " " + scores(cnt)
+loop
+
+sortstr names, 0                ; 0 = A to Z
+mes "alphabetical: " + names(0) + " " + names(1) + " " + names(2) + " " + names(3) + " " + names(4)

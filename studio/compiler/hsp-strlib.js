@@ -1,7 +1,7 @@
 // String commands written in HSP itself. The preprocessor adds only the routines a program uses (see hsp-preproc.js), so a
 // program that never calls them pays nothing. Results follow OpenHSP: getstr sets strsize (bytes read) and stat (the
 // delimiter's code, or 0 at the end); split sets stat to the number of pieces; strrep sets stat to the number of changes.
-export const stringLibrary = {
+const rawLibrary = {
   strtrim: `
 #defcfunc __strtrim str s, int mode, int ch, local c, local i, local j
   c = ch
@@ -206,4 +206,72 @@ export const stringLibrary = {
   wend
   return -1
 `,
+  // sortval and sortstr sort an array in place (a stable insertion sort) and remember where each element came from, for sortget.
+  // A routine cannot take an array here, so the preprocessor writes one routine for each array a program sorts (sortRoutine).
+  sortval: '',
+  sortstr: `
+#defcfunc __scmp str a, str b, local i, local x, local y
+  i = 0
+  while 1
+    x = peek(a, i)
+    y = peek(b, i)
+    if x < y : return -1
+    if x > y : return 1
+    if x = 0 : return 0
+    i++
+  wend
+  return 0
+`,
+  sortget: `
+#defcfunc __sortget int k
+  return __sidx(k)
+`,
 };
+
+// Every parameter and local of the library's routines gets a leading '__', so a program's own variables and arrays (a, i, c,
+// text...) can never be taken for them: '#defcfunc f int p, local k' becomes '#defcfunc f int __p, local __k'.
+function prefixed(text) {
+  const parts = text.split(/(#def(?:c)?func[^\n]*)/);
+  let names = [];
+  return parts.map(part => {
+    if (/^#def(?:c)?func/.test(part)) {
+      names = [...part.matchAll(/(?:\b(?:int|str|local)\s+)([A-Za-z_][A-Za-z0-9_]*)/g)].map(m => m[1]);
+      return part.replace(/((?:\bint|\bstr|\blocal)\s+)([A-Za-z_][A-Za-z0-9_]*)/g, '$1__$2');
+    }
+    return part.split(/("[^"]*")/).map((piece, k) => (k % 2 ? piece : piece.replace(/(?<![A-Za-z0-9_@$.])([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])/g, (m, id) => (names.includes(id) ? `__${id}` : m)))).join('');
+  }).join('');
+}
+export const stringLibrary = Object.fromEntries(Object.entries(rawLibrary).map(([name, text]) => [name, prefixed(text)]));
+
+
+// The routine that sorts array 'name' of n elements: kind 'val' (numbers) or 'str' (text).
+export const sortHeader = name => `#deffunc __sort_${name} int __mode, local __i, local __j, local __v, local __x, local __c`;
+export function sortRoutine(name, n, kind) {
+  const keep = kind === 'val'
+    ? 'if __mode = 0 { if @A(__j) <= __v : _break } else { if @A(__j) >= __v : _break }'
+    : '__c = __scmp(@A(__j), __v)\n      if __mode = 0 { if __c <= 0 : _break } else { if __c >= 0 : _break }';
+  return `
+${sortHeader(name)}
+  __i = 0
+  while __i < ${n}
+    __sidx(__i) = __i
+    __i++
+  wend
+  __i = 1
+  while __i < ${n}
+    __v = ${name}(__i)
+    __x = __sidx(__i)
+    __j = __i - 1
+    while __j >= 0
+      ${keep.replaceAll('@A', name)}
+      ${name}(__j + 1) = ${name}(__j)
+      __sidx(__j + 1) = __sidx(__j)
+      __j--
+    wend
+    ${name}(__j + 1) = __v
+    __sidx(__j + 1) = __x
+    __i++
+  wend
+  return
+`;
+}

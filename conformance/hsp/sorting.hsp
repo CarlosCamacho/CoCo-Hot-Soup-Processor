@@ -1,0 +1,34 @@
+dim a, 6
+a(0) = 5, 3, 9, 3, 1, 7
+sortval a, 0
+repeat 6 : mes "" + a(cnt) : loop
+mes "--"
+sortval a, 1
+repeat 6 : mes "" + a(cnt) : loop
+mes "--"
+dim b, 6
+b(0) = 5, 3, 9, 3, 1, 7
+sortval b, 0
+sortget i, 0
+mes "orig idx of smallest: " + i
+repeat 6
+  sortget i, cnt
+  mes "" + cnt + " <- " + i
+loop
+mes "--"
+sdim s, 8, 5
+s(0) = "pear", "apple", "fig", "Apple", "banana"
+sortstr s, 0
+repeat 5 : mes s(cnt) : loop
+sortget i, 0
+mes "first from " + i
+sortstr s, 1
+repeat 5 : mes s(cnt) : loop
+mes "--"
+dim c, 4
+c(0) = 2, 1, 2, 1
+sortval c, 0
+repeat 4
+  sortget i, cnt
+  mes "" + c(cnt) + " from " + i
+loop

@@ -1,0 +1,6 @@
+1. BOB 450
+2. DEV 450
+3. CAT 300
+4. ANN 120
+5. EVE 80
+alphabetical: ANN BOB CAT DEV EVE

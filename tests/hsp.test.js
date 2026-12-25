@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -388,4 +388,16 @@ test('note commands: refusals and a program that uses two note variables', { ski
   assert.equal(runs('#module m\n#deffunc fill\n sdim s,40\n notesel s\n noteadd "p"\n noteadd "q"\n mes notemax\n noteunsel\n return\n#global\nfill\n'), '2\n');
   // a program's own note names are left alone, and nothing is added when unused
   assert.equal(runs('mes "ok"\nend\n#deffunc notedel int a\n return\n'), 'ok\n');
+});
+
+test('sorting: refusals, two arrays, and a program whose own names match the library locals', { skip }, () => {
+  const message = source => { const r = buildHsp(source); assert.equal(r.ok, false, source); return r.diagnostics[0].message; };
+  assert.match(message('sortval 3, 0\n'), /needs the name of an array/);
+  assert.match(message('sortval q, 0\n'), /must be a one-dimensional array/);
+  assert.match(message('dim a,4\nsortstr a, 0\n'), /must be a one-dimensional array made with sdim/);
+  assert.match(message('dim a,4\nsortval a\n'), /sortval needs/);
+  assert.match(message('dim a,4\nsortval a,0,1\n'), /takes an array and 0/);
+  assert.equal(runs('dim a,3\ndim b,3\na(0)=3,1,2\nb(0)=9,8,7\nsortval a,0\nsortval b,1\nmes ""+a(0)+a(1)+a(2)+b(0)+b(1)+b(2)\n'), '123987\n');
+  // the library's locals are __-prefixed, so a program's i, j, v, c, x and mode are its own
+  assert.equal(runs('dim v,3\nv(0)=3,1,2\ni=7:j=8:c=9:x=5:mode=4\nsortval v,0\nmes ""+v(0)+v(1)+v(2)+i+j+c+x+mode\n'), '12378954\n');
 });
