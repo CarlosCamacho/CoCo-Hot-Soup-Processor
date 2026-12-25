@@ -3,6 +3,11 @@
 // conformance/hsp/hspdef.hsp). Each is a macro, so a program pays nothing for the ones it does not use.
 // A constant for a feature that has no CoCo meaning (a window style, a font flag) is still defined: the command that would
 // take it reports the unsupported feature, and a program that only passes it along keeps its value.
+// hspdef.as also defines the ginfo_* names as macros for ginfo(n).
+export const ginfoNames = {
+  mx: 0, my: 1, act: 2, sel: 3, wx1: 4, wy1: 5, wx2: 6, wy2: 7, vx: 8, vy: 9, sizex: 10, sizey: 11, winx: 12, winy: 13, mesx: 14, mesy: 15,
+  r: 16, g: 17, b: 18, paluse: 19, dispx: 20, dispy: 21, cx: 22, cy: 23, intid: 24, newid: 25, sx: 26, sy: 27,
+};
 export const predefinedConstants = [
   ['screen_normal', 0], ['screen_palette', 1], ['screen_hide', 2], ['screen_fixedsize', 4], ['screen_tool', 8], ['screen_frame', 16],
   ['celid_auto', -1], ['celid_reuse', -2],

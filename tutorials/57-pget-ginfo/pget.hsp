@@ -1,0 +1,13 @@
+; pget reads a pixel and makes its color the drawing color. ginfo tells you about the screen.
+screen 0,256,200
+cls 4
+repeat 8                       ; a strip of eight palette entries
+  palcolor cnt + 4
+  boxf cnt * 16, 0, cnt * 16 + 15, 15
+loop
+pget 5 * 16 + 3, 8             ; pick the color of the sixth swatch...
+boxf 0, 40, ginfo_sizex - 1, 60   ; ...and paint a bar the width of the screen with it
+pos 8, 80
+palcolor 6
+mes "SCREEN " + ginfo_sizex + "X" + ginfo_sizey
+mes "PICKED " + ginfo_r + " " + ginfo_g + " " + ginfo_b

@@ -722,13 +722,13 @@
  {
   "name": "palette",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "pget",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -806,7 +806,7 @@
  {
   "name": "ginfo",
   "kind": "function",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {

@@ -19,7 +19,7 @@
 //                                        name@ is the global variable, name@module a module's. Execution skips over it.
 // Not supported yet, with a named diagnostic: the %t tag macros of hspdef.as, var/array parameters, module members that are arrays.
 import { CompileError, tokenize } from './hsp-lexer.js';
-import { predefinedConstants } from './hsp-defs.js';
+import { predefinedConstants, ginfoNames } from './hsp-defs.js';
 import { stringLibrary, sortRoutine, sortHeader } from './hsp-strlib.js';
 
 const ignored = new Set(['pack', 'epack', 'packopt', 'cmpopt', 'runtime', 'bootopt', 'regcmd', 'cmd', 'usecom', 'ahtmodel', 'ahtman', 'aht', 'version', 'pragma']);
@@ -39,6 +39,10 @@ export function preprocess(tokens, { readFile = null } = {}) {
     const site = { line: 0, column: 0, offset: 0, end: 1 };
     const body = Number.isInteger(value) ? [{ type: 'int', value, ...site }] : [{ type: 'real', value: Math.round(value * 65536), ...site }];
     macros.set(name, { body, params: null, ctype: false, predefined: true });
+  }
+  for (const [name, n] of Object.entries(ginfoNames)) {
+    const site = { line: 0, column: 0, offset: 0, end: 1 };
+    macros.set(`ginfo_${name}`, { body: [{ type: 'ident', value: 'ginfo', text: 'ginfo', ...site }, { type: 'op', value: '(', text: '(', ...site }, { type: 'int', value: n, ...site }, { type: 'op', value: ')', text: ')', ...site }], params: null, ctype: false, predefined: true });
   }
   // hspdef.as also defines the words and, or, xor and not as the operators & | ^ and !.
   for (const [name, op] of [['and', '&'], ['or', '|'], ['xor', '^'], ['not', '!']]) {

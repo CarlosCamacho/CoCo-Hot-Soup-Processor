@@ -10,7 +10,7 @@ import { createConsole } from './hsp-native.js';
 import { addStringRoutines } from './hsp-strings.js';
 import { addZeroRoutine } from './hsp-arrays.js';
 import { addFrameRoutines } from './hsp-frames.js';
-import { addGraphics, compositeValue, gimeValue, nearestColor, screenSizes } from './hsp-gime.js';
+import { addGraphics, compositeValue, gimeValue, nearestColor, paletteRGB, screenSizes } from './hsp-gime.js';
 import { readGif } from '../gfx/gif.js';
 import { addInput, keys as inputKeys, matrixKey } from './hsp-input.js';
 import { addIntrinsics } from './hsp-intrinsics.js';
@@ -65,7 +65,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   const intrinsics = { rnd: 1, abs: 1, limit: 3 };
   // String and memory functions. strmid, str and strf give strings; the rest give ints.
   const builtins = {
-    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2, length: 1, length2: 1, length3: 1, length4: 1,
+    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2, length: 1, length2: 1, length3: 1, length4: 1, ginfo: 1,
     double: 1, sin: 1, cos: 1, tan: 1, atan: -1, sqrt: 1, deg2rad: 1, rad2deg: 1, absf: 1, limitf: 3, powf: -1, expf: -1, logf: -1,
   };
   scopeModules(program, { builtins: new Set([...Object.keys(builtins), ...Object.keys(intrinsics)]) });
@@ -305,6 +305,8 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   // generated for exactly that size. After a screen, mes draws on it (graphicsMes).
   let graphics = null;
   let graphicsAdded = null;
+  let paletteChanged = false;   // palrgb / palette used: ginfo_r/g/b would no longer be the standard colors
+  let paletteInfoUsed = false;
   let inputRefs = null;
   let intrinsicRefs = null;
   const realFunctions = new Set(['double', 'sin', 'cos', 'tan', 'atan', 'sqrt', 'deg2rad', 'rad2deg', 'absf', 'limitf', 'powf', 'expf', 'logf']);
@@ -1372,9 +1374,29 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       }
       case 'palrgb': {
         need(4, 4);
+        if (paletteInfoUsed) bad("'palrgb' changes the palette after 'ginfo_r/g/b' reported the standard one.", node);
+        paletteChanged = true;
         if (args.some(arg => arg.type !== 'int')) bad("'palrgb' needs constant numbers: entry 0-15 and red, green, blue 0-255.", node);
         if (args[0].value < 0 || args[0].value > 15 || args.slice(1).some(arg => arg.value < 0 || arg.value > 255)) bad("'palrgb' takes an entry 0-15 and red, green, blue 0-255.", node);
         return call('hsp_palrgb', [k16(args[0].value), k16(gimeValue([args[1].value, args[2].value, args[3].value])), k16(compositeValue([args[1].value, args[2].value, args[3].value]))]);
+      }
+      case 'pget': {
+        // pget x,y makes the pixel's palette entry the drawing color; with no arguments it reads the 'pos' position.
+        need(0, 2);
+        if (args.length === 1) bad("'pget' takes x,y or nothing (the 'pos' position).", node);
+        if (!graphics.hsp_pget) bad("'pget' needs a graphics screen: use 'screen' first.", node);
+        const [px, py] = args.length ? args.map(coord) : [ir.load(I16, graphics.hsp_gfx_posx), ir.load(I16, graphics.hsp_gfx_posy)];
+        return call('hsp_pget', [px, py]);
+      }
+      case 'palette': {
+        // palette n,r,g,b[,update]: palrgb for the CoCo's 16 entries; the screen follows at once, so the update switch does nothing.
+        need(4, 5);
+        if (args[0].type === 'unary' && args[0].op === '-' && args[0].value.type === 'int') return;   // HSP ignores a negative entry
+        if (args.slice(0, 4).some(arg => arg.type !== 'int')) bad("'palette' needs constant numbers: entry 0-15 and red, green, blue 0-255.", node);
+        if (args[0].value > 15 || args.slice(1, 4).some(arg => arg.value < 0 || arg.value > 255)) bad("'palette' takes an entry 0-15 and red, green, blue 0-255.", node);
+        if (paletteInfoUsed) bad("'palette' changes the palette after 'ginfo_r/g/b' reported the standard one.", node);
+        paletteChanged = true;
+        return call('hsp_palrgb', [k16(args[0].value), k16(gimeValue(args.slice(1, 4).map(a => a.value))), k16(compositeValue(args.slice(1, 4).map(a => a.value)))]);
       }
       case 'palmode': {
         // palmode n (CoCo extension): 0 = colors for an RGB monitor (the start), 1 = colors matched for a TV (composite).
@@ -1627,6 +1649,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     const want = (arg, kind) => { if (typeOf(arg) !== kind) bad(`'${node.name}' needs ${kind === 'str' ? 'a string' : 'an integer'} here.`, arg); };
     switch (node.name) {
       case 'strlen': want(node.args[0], 'str'); return 'int';
+      case 'ginfo': return 'int';
       case 'length': case 'length2': case 'length3': case 'length4':
         if (node.args[0].type !== 'var') bad(`'${node.name}' needs the name of an array: ${node.name}(a).`, node.args[0]);
         return 'int';
@@ -1667,6 +1690,33 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         const shape = arrays.get(name)?.sizes ?? sarrays.get(name)?.sizes ?? [1];
         const at = Number(node.name.slice(6) || 1) - 1;
         return imm(shape[at] ?? 0);
+      }
+      case 'ginfo': {
+        // ginfo(n) with a constant n. What a CoCo screen has to report: its size (as the window and the display too) and the
+        // drawing position and color. The mouse, windows, object ids and the like give 0: there are none.
+        if (node.args[0].type !== 'int') bad("'ginfo' needs a constant number: ginfo(10) is the screen width.", node.args[0]);
+        const n = node.args[0].value;
+        const screen = what => { if (!graphicsAdded) bad(`'ginfo(${n})' needs a graphics screen: use 'screen' first.`, node); return graphicsAdded.geometry[what]; };
+        if ([10, 12, 20, 26].includes(n)) return imm(screen('width') * (screen('width') === 160 ? 1 : 1));
+        if ([11, 13, 21, 27].includes(n)) return imm(screen('height'));
+        if (n === 22 || n === 23) { screen('width'); return fromI16(ir.load(I16, graphics[n === 22 ? 'hsp_gfx_posx' : 'hsp_gfx_posy']), true); }
+        if (n >= 16 && n <= 18) {
+          screen('width');
+          if (paletteChanged) bad("'ginfo_r', 'ginfo_g' and 'ginfo_b' report the standard palette; this program changes it with 'palrgb' or 'palette'.", node);
+          paletteInfoUsed = true;
+          const levels = paletteRGB.map(c => Math.min(3, Math.round(c[n - 16] / 85)));
+          let packed = 0;
+          levels.forEach((level, index) => { packed |= level << (2 * index); });
+          const entry = ir.convert(Op.ZEXT, I32, ir.binary(Op.AND, I16, ir.convert(Op.ZEXT, I16, ir.binary(Op.UDIV, I8, ir.load(I8, graphics.hsp_gfx_cur), constInt(I8, 17))), k16(15)));
+          const shifted = ir.binary(Op.LSHR, I32, constInt(I32, packed | 0), ir.binary(Op.SHL, I32, entry, constInt(I32, 1)));
+          return ir.binary(Op.MUL, I32, ir.binary(Op.AND, I32, shifted, constInt(I32, 3)), constInt(I32, 85));
+        }
+        if (n === 19 || n === 2 || n === 3 || (n >= 0 && n <= 9) || [14, 15, 24, 25].includes(n)) {
+          // 3 (the selected screen) is 0, the only one; 14/15 (the end of the last 'mes') are not tracked.
+          if (n === 14 || n === 15) bad(`'ginfo(${n})' (where the last 'mes' ended) is not supported.`, node);
+          return imm(0);
+        }
+        bad(`'ginfo(${n})' is not available on a CoCo.`, node);
       }
       case 'strlen': {
         const text = addressOf(node.args[0]);

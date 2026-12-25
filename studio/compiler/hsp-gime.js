@@ -111,9 +111,9 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   const pageG = global('hsp_gfx_page', 1);              // paged: the page being drawn (0 or 1); the other is on screen
   const svG = global('hsp_gfx_sv', 2);                  // paged: the scroll offset within a page (0 to virtual-1)
 
-  const declare = (name, types) => {
+  const declare = (name, types, returnType = IRType.VOID) => {
     const params = types.map((type, index) => new Argument(type, `p${index}`, index));
-    const fn = module.addFunction(new IRFunction(name, { returnType: IRType.VOID, params, linkage: 'internal' }));
+    const fn = module.addFunction(new IRFunction(name, { returnType, params, linkage: 'internal' }));
     refs[name] = module.addGlobal(new GlobalValue(name, { isFunction: true, linkage: 'internal' }));
     const ir = new IRBuilder(fn);
     ir.setBlock(fn.createBlock('entry'));
@@ -328,6 +328,38 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     ir.ret();
   }
 
+  // pget x,y: read one pixel and make its palette entry the drawing color (HSP: "the same as the color command"). A point off the
+  // screen leaves the color alone. hsp_pget_raw(x, row) returns the entry (0-15) of buffer row `row`.
+  {
+    const { fn, ir, params: [x, row] } = declare('hsp_pget_raw', [I16, I16], I16);
+    const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, row, k16(pitch)), ir.binary(Op.LSHR, I16, x, k16(1)));
+    select(fn, ir, ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock)));
+    const address = ir.binary(Op.ADD, PTR, at(windowBase), ir.binary(Op.AND, I16, offset, k16(0x1fff)));
+    const byte = ir.convert(Op.ZEXT, I16, ir.load(I8, address));
+    const odd = fn.createBlock('odd');
+    const even = fn.createBlock('even');
+    ir.condbr(ir.icmp('ne', ir.binary(Op.AND, I16, x, k16(1)), k16(0)), odd, even);
+    ir.setBlock(odd);
+    ir.ret(ir.binary(Op.AND, I16, byte, k16(15)));
+    ir.setBlock(even);
+    ir.ret(ir.binary(Op.LSHR, I16, byte, k16(4)));
+  }
+  {
+    const { fn, ir, params: [x, y] } = declare('hsp_pget', [I16, I16]);
+    const read = fn.createBlock('read');
+    const skip = fn.createBlock('skip');
+    const checkY = fn.createBlock('check_y');
+    ir.condbr(ir.icmp('ult', x, k16(width)), checkY, skip);
+    ir.setBlock(checkY);
+    ir.condbr(ir.icmp('ult', y, k16(height)), read, skip);
+    ir.setBlock(read);
+    const entry = ir.call(I16, refs.hsp_pget_raw, [x, bufferRow(ir, y)]);
+    ir.store(ir.convert(Op.TRUNC, I8, ir.binary(Op.MUL, I16, entry, k16(17))), cur);
+    ir.ret();
+    ir.setBlock(skip);
+    ir.ret();
+  }
+
   // hsp_hspan_raw(x1, x2, row): fill pixels x1..x2 (x1 <= x2, already clipped) of buffer row `row` with the drawing
   // color. The row's bytes are contiguous and the two-block window covers them, so there is one bank
   // check per span, a nibble read-modify-write at an odd start or an even end, and whole bytes between.
@@ -437,6 +469,9 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   // pos x,y: the current position, the start of 'line' without a start point. hsp_posx / hsp_posy set one coordinate each.
   const posX = module.addGlobal(new GlobalValue('hsp_gfx_posx', { size: 2 }));
   const posY = module.addGlobal(new GlobalValue('hsp_gfx_posy', { size: 2 }));
+  refs.hsp_gfx_posx = posX;
+  refs.hsp_gfx_posy = posY;
+  refs.hsp_gfx_cur = cur;
   {
     const { ir, params: [x] } = declare('hsp_posx', [I16]);
     ir.store(x, posX);

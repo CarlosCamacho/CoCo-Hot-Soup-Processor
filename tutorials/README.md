@@ -72,5 +72,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 54 | `54-string-tools` | `split`, `getstr`, `strtrim`, `strrep`, `length` and functions that give text back |
 | 55 | `55-notes` | `notesel`, `noteadd`, `noteget`, `notedel`, `notefind` and the note counts |
 | 56 | `56-sorting` | `sortval`, `sortstr` and `sortget` |
+| 57 | `57-pget-ginfo` | `pget`, `ginfo` and `palette` |
 
 The whole game built from these lessons is `games/shooter/`.
