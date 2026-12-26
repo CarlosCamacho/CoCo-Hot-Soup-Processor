@@ -207,3 +207,22 @@ test('tutorial 25 matches the real runtime and leaves valid files on the disk', 
   assert.equal(files['HI.DAT'].bytes.length, 16);
   assert.equal(Buffer.from(files['NOTE.DAT'].bytes).toString(), 'CoCo 3 shooter');
 });
+
+test('tutorial 59 matches the real runtime and leaves the note on the disk', { skip }, () => {
+  const read = name => readFileSync(new URL(`../tutorials/59-note-files/${name}`, import.meta.url), 'utf8');
+  const { text, files } = run(read('notefiles.hsp'));
+  assert.equal(text, read('expected-disk.txt'));
+  assert.equal(Buffer.from(files['LIST.TXT'].bytes).toString(), 'bread\nmilk\neggs\n');
+});
+
+test('note files: refusals, a missing file, a file bigger than the buffer, and stat is left alone', { skip }, () => {
+  rejected('noteload\n', /noteload needs/);
+  rejected('notesave\n', /notesave needs/);
+  rejected('sdim a,16\nnotesel a\nnoteload "a","b","c"\n', /noteload takes/);
+  rejected('sdim a,16\nnotesel a\nnotesave "a","b"\n', /notesave takes/);
+  const disk = blankDisk();
+  putFile(disk, 'big.txt', Buffer.from('line one\nline two\nline three\n'.repeat(5)), { start: 0 });
+  const r = run('sdim a,64\nnotesel a\nnoteload "big.txt"\nmes notesize\nmes notemax\nexist "big.txt"\nn = strsize\nnoteload "big.txt",20\nmes notesize\nmes strsize\nmes n\n', { disk });
+  assert.equal(r.text, '63\n7\n20\n145\n145\n');         // cut to the buffer (63), then to the limit (20); the file itself is 145 bytes
+  assert.equal(run('sdim a,16\nnotesel a\nnoteload "gone.txt"\nmes "after"\n').text, 'FILE I/O ERROR\n');
+});

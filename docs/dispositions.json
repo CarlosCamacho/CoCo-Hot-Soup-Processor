@@ -1106,13 +1106,13 @@
  {
   "name": "notesave",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "noteload",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {

@@ -1,0 +1,18 @@
+; Lesson 59: a note kept on disk. notesave writes the text of the note to a file; noteload brings it back.
+sdim list, 200
+sdim item, 32
+notesel list
+noteadd "bread"
+noteadd "milk"
+noteadd "eggs"
+notesave "list.txt"            ; the whole note, as a text file
+mes "saved " + notemax + " lines"
+
+noteunsel
+list = ""                      ; forget it ...
+notesel list
+mes "now " + notemax + " lines"
+noteload "list.txt"            ; ... and read it back (noteload "list.txt", 5 reads at most 5 bytes)
+mes "loaded " + notemax + " lines"
+noteget item, 1
+mes "line 1 is " + item

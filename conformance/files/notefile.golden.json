@@ -1,0 +1,7 @@
+{
+ "output": "stat 0 max 3 size 14\nthree\nsaved 0\nusize 24\nlimited max 2 size 5\nt\n",
+ "files": {
+  "T.TXT": "6f6e650a74776f0a74687265650a",
+  "U.TXT": "7a65726f0a6f6e650a74776f0a74687265650a666f75720a"
+ }
+}

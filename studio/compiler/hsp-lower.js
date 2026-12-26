@@ -104,6 +104,11 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   // into F (G = F, or G calls F, directly or through others).
   const procs = program.procs ?? new Map();       // label -> { label, params, vars }, for #deffunc and #defcfunc
 
+  // The library's own routines (hsp-strlib.js, names starting with two underscores) hand a number back through __retv, not stat: a
+  // program's stat (the result of its last bload, noteload, instr-like command ...) must not change because it used notemax.
+  let usesLibraryReturn = false;
+  const libraryFunction = label => { const is = typeof label === 'string' && label.startsWith('__f___') && !setsStat.has(label); if (is) usesLibraryReturn = true; return is; };
+  const setsStat = new Set(['__f___strrep_stat', '__f___getstr_stat', '__f___splitcount']);   // these three exist to set stat, as the HSP commands do
   // A #defcfunc or #deffunc whose 'return' gives text hands it back through the string variable __rets (a number goes to stat).
   // The type is found by reading the function's return statements: text literals, text functions, a + that starts with text, and
   // variables the function itself sets to text or takes as str parameters.
@@ -782,7 +787,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       if (value.args.length > fn.params.length) bad(`'${value.name}' takes ${fn.params.length} argument(s).`, value);
       callFunction(fn, value.args, value.token);
       const temp = `__call${callCount++}`;
-      statementOf({ type: 'assign', name: temp, op: '=', value: { type: 'var', name: textFunctions.has(fn.label) ? '__rets' : 'stat', token: value.token }, token: value.token });
+      statementOf({ type: 'assign', name: temp, op: '=', value: { type: 'var', name: textFunctions.has(fn.label) ? '__rets' : libraryFunction(fn.label) ? '__retv' : 'stat', token: value.token }, token: value.token });
       for (const key of Object.keys(value)) delete value[key];
       Object.assign(value, { type: 'var', name: temp, token: node.token });
     };
@@ -982,7 +987,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
           if (text && !currentFn) bad("'return' with a string value is only supported inside a #deffunc or #defcfunc (a gosub subroutine returns numbers).", node);
           if (text !== textFunctions.has(currentFn)) bad(text ? "'return' gives text here, but this function's other returns give numbers; a function returns one kind." : "'return' gives a number here, but this function's other returns give text; a function returns one kind.", node);
           // A number goes to the system variable stat, text to __rets; the caller reads it after its gosub.
-          statementOf({ type: 'assign', name: text ? '__rets' : 'stat', op: '=', value: node.value, token: node.token });
+          statementOf({ type: 'assign', name: text ? '__rets' : libraryFunction(currentFn) ? '__retv' : 'stat', op: '=', value: node.value, token: node.token });
         }
         if (nesting === 0) inSubroutine = false;
         returnBlock ??= main.createBlock('return');
@@ -2229,6 +2234,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   // the top of a program) reads a str parameter as text.
   for (const proc of procs.values()) for (const p of proc.params) declare(p.mangled, p.str ? 'str' : 'int');
   if (textFunctions.size) declare('__rets', 'str');
+  if (usesLibraryReturn) declare('__retv', 'int');
   statements(program.body);
   finish();
   ir.ret();

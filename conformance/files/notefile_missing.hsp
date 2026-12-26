@@ -1,0 +1,5 @@
+sdim buf, 64
+notesel buf
+noteload "nofile.txt"
+mes "after"
+stop

@@ -67,7 +67,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   let noteCapacity = 64;
   let mathIncluded = false;
   const libraryUsed = [];          // string commands the program uses (hsp-strlib.js)
-  const noteStatements = ['notesel', 'noteunsel', 'noteadd', 'notedel', 'noteget'];
+  const noteStatements = ['notesel', 'noteunsel', 'noteadd', 'notedel', 'noteget', 'noteload', 'notesave'];
   const noteBuffers = new Map();   // qualified variable name -> id, for every notesel (the buffer __nsel selects)
   const sdimCaps = new Map();      // sdim name -> capacity, to size the note buffer
   const sdimCounts = new Map();    // sdim name,cap,N -> N
@@ -516,6 +516,12 @@ export function preprocess(tokens, { readFile = null } = {}) {
         return piece(`__nsel = ${noteBuffers.get(qualified).id}`, site);
       }
       if (name === 'noteunsel') return piece('__nsel = 0', site);
+      if (name === 'noteload' || name === 'notesave') {
+        need(1, `a file name: ${name} "notes.txt"`);
+        if (args.length > (name === 'noteload' ? 2 : 1)) fail(name === 'noteload' ? 'noteload takes a file name and an optional size limit.' : 'notesave takes a file name.', site);
+        const loadArgs = name === 'noteload' ? [args[0], args[1]?.length ? args[1] : piece('-1', site)] : [args[0]];
+        return [...piece(name === 'noteload' ? '__note_loadfile' : '__note_savefile', site), ...joinWith(loadArgs, comma)];
+      }
       const load = [...piece('__note_load', site), colon];
       const store = [colon, ...piece('__note_store', site)];
       if (name === 'noteadd') {
@@ -757,7 +763,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
       } else if (x.value === 'noteinfo' || x.value === 'notefind') { x.value = `__${x.value}`; x.text = `__${x.value}`; }
     }
     // __note_load and __note_store are declared now and written at the end, when every notesel variable is known.
-    const stubs = tokenize('#deffunc __note_load\n#deffunc __note_store\n');
+    const stubs = tokenize('#deffunc __note_load\n#deffunc __note_store\n#deffunc __note_loadfile str __f, int __lim\n#deffunc __note_savefile str __f\n');
     stubs.pop();
     prescan(stubs);
   }
@@ -778,10 +784,14 @@ export function preprocess(tokens, { readFile = null } = {}) {
       const buffers = [...noteBuffers];
       const lines = ['#deffunc __note_load', ...buffers.map(([name, b]) => `  if __nsel = ${b.id} : __note = ${name}`), '  return',
         '#deffunc __note_store', ...buffers.map(([name, b]) => `  if __nsel = ${b.id} : ${name} = __note`), '  return'];
+      // noteload replaces the whole text with the file (at most the size limit, and what the buffer holds); notesave writes the text.
+      noteCapacity = Math.min(2048, Math.max(64, ...buffers.map(([, b]) => b.cap)));
+      lines.push('#deffunc __note_loadfile str __f, int __lim, local __n', '  exist __f', '  __n = strsize', `  if __n > ${noteCapacity - 1} : __n = ${noteCapacity - 1}`,
+        '  if __lim >= 0 : if __lim < __n : __n = __lim', '  __note = ""', '  if __n > 0 : bload __f, __note, __n', '  if __n < 0 : bload __f, __note', '  poke __note, __n, 0', '  __note_store', '  stat = 0', '  return',
+        '#deffunc __note_savefile str __f, local __n', '  __note_load', '  __n = strlen(__note)', '  bsave __f, __note, __n', '  return');
       const generated = tokenize(lines.join('\n') + '\n');
       generated.pop();
       run(generated, 1, []);
-      noteCapacity = Math.min(2048, Math.max(64, ...buffers.map(([, b]) => b.cap)));
     }
     if (ending.length) {
       const lines = ['#deffunc __modend_all local i, local h'];

@@ -1,0 +1,21 @@
+s = "one" + strf("%c", 10) + "two" + strf("%c", 10) + "three" + strf("%c", 10)
+bsave "t.txt", s, strlen(s)
+sdim buf, 64
+sdim a, 32
+notesel buf
+noteload "t.txt"
+mes "stat " + stat + " max " + notemax + " size " + notesize
+noteget a, 2
+mes a
+noteadd "four"
+noteadd "zero", 0
+notesave "u.txt"
+mes "saved " + stat
+exist "u.txt"
+mes "usize " + strsize
+noteload "t.txt", 5
+mes "limited max " + notemax + " size " + notesize
+noteget a, 1
+mes a
+noteunsel
+stop
