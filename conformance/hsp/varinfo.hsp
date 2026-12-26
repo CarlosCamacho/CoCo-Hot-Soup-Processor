@@ -1,0 +1,26 @@
+dim a, 5
+dim b, 3, 4
+ddim d, 2
+x = 1.5
+n = 7
+y = "text"
+mes vartype("int")
+mes vartype("str")
+mes vartype("double")
+mes vartype("label")
+mes vartype("struct")
+mes vartype(a)
+mes vartype(d)
+mes vartype(x)
+mes vartype(n)
+mes vartype(y)
+mes varsize(a)
+mes varsize(b)
+mes varsize(d)
+mes varsize(x)
+mes varsize(n)
+mes varsize(y)
+sdim s, 128
+mes vartype(s)
+mes varsize(s)
+mes hspver

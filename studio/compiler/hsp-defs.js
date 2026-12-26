@@ -17,6 +17,7 @@ export const predefinedConstants = [
   ['objmode_normal', 0], ['objmode_guifont', 1], ['objmode_usefont', 2], ['objmode_usecolor', 4],
   ['gsquare_grad', -257],
   ['m_pi', Math.PI],
+  ['hspver', 14092],           // 3.7c: the value the OpenHSP runtime used for checking reports
   ['ease_linear', 0], ['ease_quad_in', 1], ['ease_quad_out', 2], ['ease_quad_inout', 3],
   ['ease_cubic_in', 4], ['ease_cubic_out', 5], ['ease_cubic_inout', 6],
   ['ease_quartic_in', 7], ['ease_quartic_out', 8], ['ease_quartic_inout', 9],

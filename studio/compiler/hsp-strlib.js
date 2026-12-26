@@ -21,6 +21,48 @@ const rawLibrary = {
   }
   return strmid(s, i, j - i)
 `,
+  // getpath follows the Windows build of OpenHSP (its Linux build leaves the extension on for type 1): a drive ("c:"), the
+  // directory up to the last "/" or "\\", then the name and its extension (from the last "." of the name).
+  getpath: `
+#defcfunc __getpath str s, int t, local w, local n, local i, local c, local de, local es, local base, local cut
+  w = s
+  n = strlen(w)
+  if (t & 16) {
+    i = 0
+    while i < n
+      c = peek(w, i)
+      if c >= 65 : if c <= 90 : poke w, i, c + 32
+      i++
+    wend
+  }
+  de = 0
+  if n >= 2 : if peek(w, 1) = 58 : de = 2
+  i = de
+  while i < n
+    c = peek(w, i)
+    if c = 47 | c = 92 : de = i + 1
+    i++
+  wend
+  es = n
+  i = de
+  while i < n
+    if peek(w, i) = 46 : es = i
+    i++
+  wend
+  if (t & 7) = 2 : return strmid(w, es, n - es)
+  base = w
+  if (t & 8) {
+    base = strmid(w, de, n - de)
+  } else : if (t & 32) {
+    base = strmid(w, 0, de)
+  }
+  if (t & 7) = 1 {
+    cut = strlen(base) - (n - es)
+    if cut < 0 : cut = 0
+    return strmid(base, 0, cut)
+  }
+  return base
+`,
   strrep: `
 #defcfunc __strrep str s, str a, str b, local r, local i, local k, local la
   la = strlen(a)

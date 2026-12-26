@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting', 'hspmath', 'exgoto'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting', 'hspmath', 'exgoto', 'varinfo', 'getpath'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -422,4 +422,30 @@ test('exgoto, logmes and assert: refusals, a variable flag, and a program that d
   assert.equal(runs('if 1 { logmes "a" : mes "kept" }\nlogmesv n\n'), 'kept\n');
   // a program's own #deffunc of the same name wins
   assert.equal(runs('assert 5\nend\n#deffunc assert int v\n mes "mine " + v\n return\n'), 'mine 5\n');
+});
+
+test('getpath follows the Windows rules: type 1, drives, backslashes, dotted directories; vartype and varsize refusals', { skip }, () => {
+  const message = source => { const r = buildHsp(source); assert.equal(r.ok, false, source); return r.diagnostics[0].message; };
+  const g = (path, type) => runs(`q = getpath(${JSON.stringify(path)}, ${type}) : mes q\n`).replace(/\n$/, '');
+  assert.equal(g('c:\\disk\\test.bmp', 8 + 1), 'test');                      // the manual's own example
+  assert.equal(g('c:\\disk\\test.bmp', 1), 'c:\\disk\\test');
+  assert.equal(g('c:\\disk\\test.bmp', 32), 'c:\\disk\\');
+  assert.equal(g('c:\\disk\\test.bmp', 2), '.bmp');
+  assert.equal(g('C:\\Disk\\Test.BMP', 8 + 16), 'test.bmp');
+  assert.equal(g('c:file.txt', 32), 'c:');                                   // a drive with no directory
+  assert.equal(g('c:file.txt', 8), 'file.txt');
+  assert.equal(g('/a.b/c', 2), '');                                         // the dot is in a directory, so no extension
+  assert.equal(g('/a.b/c', 8 + 1), 'c');
+  assert.equal(g('/dir/sub/File.Name.TXT', 33), '/dir/');                    // Windows HSP cuts the extension's length from the directory
+  assert.equal(g('noext', 1), 'noext');
+  assert.equal(g('', 32), '');
+  assert.equal(runs('a = "x.y"\nmes getpath(a, 0) + getpath(a, 2)\n'), 'x.y.y\n');
+  assert.match(message('mes vartype(3)\n'), /needs the name of a variable/);
+  assert.match(message('mes varsize("int")\n'), /needs the name of a variable/);
+  assert.match(message('mes vartype("long")\n'), /knows the names/);
+  assert.equal(runs('dim a, 3, 4\nddim d, 2\nsdim s, 100\nsdim t, 20, 3\nmes varsize(a) + varsize(d) + varsize(s) + varsize(t)\n'), '184\n');                  // a text array gives the size of one element, as OpenHSP does
+  assert.equal(runs('x = 1.5\nn = 2\nmes vartype(x) * 100 + vartype(n) * 10 + vartype("struct")\n'), '345\n');
+  assert.equal(runs('mes hspver\n'), '14092\n');
+  // a program's own getpath wins
+  assert.equal(runs('mes getpath(5)\nend\n#defcfunc getpath int v\nreturn v + 1\n'), '6\n');
 });

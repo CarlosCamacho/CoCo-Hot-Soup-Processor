@@ -1,0 +1,18 @@
+; Lesson 62: getpath takes a file name apart, and vartype / varsize describe a variable.
+file = "/games/shooter/Level.One.DAT"
+dir = getpath(file, 32)
+name = getpath(file, 8)
+ext = getpath(file, 2)
+low = getpath(file, 8 + 16)
+mes "dir  " + dir
+mes "name " + name
+mes "ext  " + ext
+mes "low  " + low
+
+dim score, 10
+x = 1.5
+t = "hello"
+mes "score: type " + vartype(score) + ", " + varsize(score) + " bytes"
+mes "x:     type " + vartype(x) + ", " + varsize(x) + " bytes"
+mes "t:     type " + vartype(t)
+mes "int is type " + vartype("int") + ", str is " + vartype("str")

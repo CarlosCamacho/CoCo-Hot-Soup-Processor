@@ -1,0 +1,13 @@
+; getpath types 0, 2, 8, 16 and 32 and their sums. Type 1 is left out: the Linux OpenHSP leaves the extension on.
+p = "/dir/sub/File.Name.TXT"
+repeat 64
+  m = cnt
+  if (m \ 16) = 0 | (m \ 16) = 2 | (m \ 16) = 8 | (m \ 16) = 10 : q = getpath(p, m) : mes "" + m + "=[" + q + "]"
+loop
+q = getpath("abc", 2) : mes "[" + q + "]"
+q = getpath("/a/b/", 8) : mes "[" + q + "]"
+q = getpath("/a/b/", 32) : mes "[" + q + "]"
+q = getpath("b", 32) : mes "[" + q + "]"
+q = getpath("/b", 32) : mes "[" + q + "]"
+q = getpath("/b", 8) : mes "[" + q + "]"
+q = getpath("", 0) : mes "[" + q + "]"

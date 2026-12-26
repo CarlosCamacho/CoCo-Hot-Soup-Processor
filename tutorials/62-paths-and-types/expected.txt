@@ -1,0 +1,8 @@
+dir  /games/shooter/
+name Level.One.DAT
+ext  .DAT
+low  level.one.dat
+score: type 4, 40 bytes
+x:     type 3, 8 bytes
+t:     type 2
+int is type 4, str is 2

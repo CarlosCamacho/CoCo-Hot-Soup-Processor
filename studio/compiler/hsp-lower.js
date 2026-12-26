@@ -65,7 +65,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   const intrinsics = { rnd: 1, abs: 1, limit: 3 };
   // String and memory functions. strmid, str and strf give strings; the rest give ints.
   const builtins = {
-    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2, length: 1, length2: 1, length3: 1, length4: 1, ginfo: 1,
+    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2, length: 1, length2: 1, length3: 1, length4: 1, ginfo: 1, vartype: 1, varsize: 1,
     double: 1, sin: 1, cos: 1, tan: 1, atan: -1, sqrt: 1, deg2rad: 1, rad2deg: 1, absf: 1, limitf: 3, powf: -1, expf: -1, logf: -1,
   };
   scopeModules(program, { builtins: new Set([...Object.keys(builtins), ...Object.keys(intrinsics)]) });
@@ -1655,6 +1655,9 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     switch (node.name) {
       case 'strlen': want(node.args[0], 'str'); return 'int';
       case 'ginfo': return 'int';
+      case 'vartype': case 'varsize':
+        if (!(node.name === 'vartype' && node.args[0].type === 'str') && node.args[0].type !== 'var') bad(`'${node.name}' needs the name of a variable${node.name === 'vartype' ? ' or a type name in quotes' : ''}: ${node.name}(a).`, node.args[0]);
+        return 'int';
       case 'length': case 'length2': case 'length3': case 'length4':
         if (node.args[0].type !== 'var') bad(`'${node.name}' needs the name of an array: ${node.name}(a).`, node.args[0]);
         return 'int';
@@ -1695,6 +1698,26 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         const shape = arrays.get(name)?.sizes ?? sarrays.get(name)?.sizes ?? [1];
         const at = Number(node.name.slice(6) || 1) - 1;
         return imm(shape[at] ?? 0);
+      }
+      case 'vartype': {
+        // The type number of a variable, or of a type name: 1 label, 2 str, 3 double, 4 int, 5 struct (what HSP reports).
+        const arg = node.args[0];
+        if (arg.type === 'str') {
+          const number = { label: 1, str: 2, double: 3, int: 4, struct: 5 }[arg.value];
+          if (number === undefined) bad(`'vartype' knows the names "label", "str", "double", "int" and "struct", not "${arg.value}".`, arg);
+          return imm(number);
+        }
+        return imm({ str: 2, dbl: 3, int: 4 }[typeOf(arg)]);
+      }
+      case 'varsize': {
+        // The bytes a variable holds, as HSP counts them: 4 for an int and 8 for a real (an array is that times its elements).
+        // A text variable gives its buffer, which is what the program asked for: HSP never makes one smaller than 64 bytes, this compiler does.
+        const name = node.args[0].name;
+        const count = shape => shape.reduce((a, b) => a * b, 1);
+        if (arrays.has(name)) return imm(count(arrays.get(name).sizes) * (arrays.get(name).real ? 8 : 4));
+        if (sarrays.has(name)) return imm(sarrays.get(name).cap);
+        const type = typeOf(node.args[0]);
+        return imm(type === 'str' ? variables.get(name).capacity : type === 'dbl' ? 8 : 4);
       }
       case 'ginfo': {
         // ginfo(n) with a constant n. What a CoCo screen has to report: its size (as the window and the display too) and the

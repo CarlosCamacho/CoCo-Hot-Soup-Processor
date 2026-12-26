@@ -77,5 +77,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 59 | `59-note-files` | `noteload` and `notesave` |
 | 60 | `60-exgoto` | `exgoto`, and `logmes`/`assert` that do nothing |
 | 61 | `61-delete-copy` | `bcopy` and `delete` |
+| 62 | `62-paths-and-types` | `getpath`, `vartype`, `varsize`, `hspver` |
 
 The whole game built from these lessons is `games/shooter/`.

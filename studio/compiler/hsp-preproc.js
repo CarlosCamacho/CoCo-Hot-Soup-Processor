@@ -465,7 +465,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
 
   // newmod var, module, args... and delmod var become calls to the module's generated routines (see generateModule).
   function rewriteModuleStatements(statement) {
-    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'strtrim' && name !== 'notes'), ...(libraryUsed.includes('notes') ? noteStatements : [])];
+    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'strtrim' && name !== 'getpath' && name !== 'notes'), ...(libraryUsed.includes('notes') ? noteStatements : [])];
     if (!statement.some(x => isIdentTok(x) && heads.includes(x.value))) return statement;
     const pieces = [[]];
     const colons = [];
@@ -786,7 +786,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
     stubs.pop();
     prescan(stubs);
   }
-  if (libraryUsed.includes('strtrim')) for (const x of tokens) if (isIdentTok(x) && x.value === 'strtrim') { x.value = '__strtrim'; x.text = '__strtrim'; }
+  for (const word of ['strtrim', 'getpath']) if (libraryUsed.includes(word)) for (const x of tokens) if (isIdentTok(x) && x.value === word) { x.value = `__${word}`; x.text = `__${word}`; }
   const libraryTokens = tokenize(libraryText.join('\n') + '\n');
   libraryTokens.pop();
   prescan(libraryTokens);

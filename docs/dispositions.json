@@ -1118,7 +1118,7 @@
  {
   "name": "getpath",
   "kind": "function",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -1226,7 +1226,7 @@
  {
   "name": "vartype",
   "kind": "function",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -1238,7 +1238,7 @@
  {
   "name": "varsize",
   "kind": "function",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -1508,7 +1508,7 @@
  {
   "name": "hspver",
   "kind": "variable",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
