@@ -1586,5 +1586,25 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     refs.hsp_sfx = module.addGlobal(new GlobalValue('hsp_sfx', { isFunction: true }));
   }
   objects.push({ name: 'hsp_cls_blast.asm', text: blast.join('\n') + '\n', resident: true });   // sprites defined later append to the same list
-  return { refs, sprites, tiles, groups, paged, pageRows, defineSprite, defineTile, defineTerrain, defineObjects, definePictures, defineText, geometry: { width, height, pitch, total }, objects };
+  // color r,g,b with values only known at run time: each channel falls into one of the four levels the GIME can show (the same
+  // thresholds nearestColor uses), and a 64-entry table made at build time gives the closest palette entry.
+  let color3Defined = false;
+  function defineColor3() {
+    if (color3Defined) return;
+    color3Defined = true;
+    const table = Array.from({ length: 64 }, (_, k) => nearestColor(85 * (k >> 4), 85 * ((k >> 2) & 3), 85 * (k & 3)));
+    objects.push({ name: 'hsp_ctab.asm', resident: true, text: ['        SECTION .text', '        EXPORT  hsp_ctab', 'hsp_ctab', `        FCB     ${table.join(',')}`, ''].join('\n') });
+    const tableG = module.addGlobal(new GlobalValue('hsp_ctab', { isFunction: true }));   // defined by the assembly: only its address is used
+    const { ir, params: [r, g, b] } = declare('hsp_color3', [I16, I16, I16]);
+    const level = v => {
+      const step = at => ir.convert(Op.ZEXT, I16, ir.icmp('sge', v, k16(at)));
+      return ir.binary(Op.ADD, I16, ir.binary(Op.ADD, I16, step(43), step(128)), step(213));
+    };
+    const lr = level(r), lg = level(g), lb = level(b);
+    const index = ir.binary(Op.ADD, I16, ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, lr, k16(16)), ir.binary(Op.MUL, I16, lg, k16(4))), lb);
+    const picked = ir.load(I8, ir.binary(Op.ADD, IRType.PTR, tableG, index));
+    ir.store(ir.binary(Op.MUL, I8, picked, k8(17)), cur);
+    ir.ret();
+  }
+  return { refs, sprites, tiles, groups, paged, pageRows, defineSprite, defineTile, defineTerrain, defineObjects, definePictures, defineText, defineColor3, geometry: { width, height, pitch, total }, objects };
 }

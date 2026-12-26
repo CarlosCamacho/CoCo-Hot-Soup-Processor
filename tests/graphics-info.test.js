@@ -82,3 +82,32 @@ test('hsvcolor and rgbcolor pick the same palette entry as color does for the sa
   assert.match(message('screen 0,256,200\nc = 3\nrgbcolor c\n'), /needs a constant color code/);
   assert.match(message('screen 0,256,200\nhsvcolor 1,2\n'), /./);
 });
+
+test('a program that draws without a screen command gets a 256x200 screen, as HSP always has a window', { skip }, () => {
+  const body = 'color 255,255,0\nboxf 10,20,59,69\npos 8,100\nmes "HI"\n';
+  const implicit = build(body);
+  const explicit = build('screen 0,256,200\n' + body);
+  assert.ok(implicit.ok, JSON.stringify(implicit.diagnostics));
+  const a = runGraphics(emu, implicit.linked, {}).screen, b = runGraphics(emu, explicit.linked, {}).screen;
+  assert.equal(a.width, 256);
+  assert.equal(a.height, 200);
+  assert.deepEqual([...a.pixels], [...b.pixels]);
+  assert.ok(a.pixels.some(p => p !== a.pixels[0]), 'something was drawn');
+  // text-only programs stay on the console, and an explicit screen wins
+  assert.equal(build('mes "x"\n').ok, true);
+  const own = build('screen 0,320,200\nboxf 0,0,5,5\n');
+  assert.equal(runGraphics(emu, own.linked, {}).screen.width, 320);
+});
+
+test('color with values known only at run time picks the same palette entry as the build-time color does', { skip }, () => {
+  // every combination of three channel values around the level thresholds, through a variable and through constants
+  const values = [0, 42, 43, 85, 127, 128, 170, 212, 213, 255];
+  const rows = [];
+  for (const r of values) for (const g of [0, 128, 255]) for (const b of [43, 213]) rows.push([r, g, b]);
+  const entry = (line) => spans(`${line}\npset 3,150\npget 3,150\nr = ginfo_r : g = ginfo_g : b = ginfo_b\npalcolor 11\nboxf 0,0,r,0\nboxf 0,1,g,1\nboxf 0,2,b,2`, 3).join();
+  for (const [r, g, b] of rows) assert.equal(entry(`r = ${r} : g = ${g} : b = ${b}\ncolor r,g,b`), entry(`color ${r},${g},${b}`), `color ${r},${g},${b}`);
+  assert.equal(entry('x = 300 : y = -5 : z = 90\ncolor x,y,z'), entry('color 255,0,90'));    // beyond 0-255 counts as the nearest end
+  const r = build('screen 0,256,200\nr = 1.5\ncolor r,0,0\n');
+  assert.equal(r.ok, false);
+  assert.match(r.diagnostics[0].message, /integers|whole-number/);
+});

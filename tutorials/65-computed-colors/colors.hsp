@@ -1,0 +1,15 @@
+; Lesson 65: color works with numbers worked out while the program runs.
+; There is no 'screen' command here: a program that draws gets a 256x200 screen, as HSP always has a window.
+; Each bar is the red, green and blue levels from the loop, matched to the nearest of the 16 palette colors.
+repeat 16
+  r = cnt * 17
+  g = 255 - cnt * 17
+  b = 128
+  color r, g, b
+  boxf cnt * 16, 8, cnt * 16 + 15, 63
+loop
+repeat 8
+  v = cnt * 36
+  color v, v, v
+  boxf cnt * 32, 80, cnt * 32 + 31, 135
+loop

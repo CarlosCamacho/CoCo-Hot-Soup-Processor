@@ -418,6 +418,25 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     }
   };
   findScreen(program);
+  // HSP always has a window to draw in. A program that draws without a 'screen' command gets one here, 256x200 (the 640x480
+  // of the PC does not fit a CoCo), set up before its first statement.
+  if (!screenNode) {
+    const drawing = new Set(['redraw', 'pos', 'color', 'palcolor', 'hsvcolor', 'rgbcolor', 'pset', 'boxf', 'line', 'circle', 'pget', 'palette', 'palrgb', 'palmode', 'gmode', 'gcopy', 'gsel', 'buffer', 'picload', 'scroll']);
+    let first = null;
+    const look = value => {
+      if (first || !value || typeof value !== 'object') return;
+      if (Array.isArray(value)) { value.forEach(look); return; }
+      if (value.type === 'gfx' && drawing.has(value.name)) { first = value; return; }
+      for (const [key, child] of Object.entries(value)) if (key !== 'token') look(child);
+    };
+    look(program.body);
+    if (first) {
+      const int = value => ({ type: 'int', value, token: first.token });
+      const implicit = { type: 'gfx', name: 'screen', args: [int(0), int(256), int(200)], token: first.token };
+      program.body.unshift(implicit);
+      findScreen(implicit);
+    }
+  }
   // mmload "tune.mid",id[,mode]: a MIDI file converted at build time (hsp-music.js); mode 1 loops it.
   let music = null;
   for (const node of musicNodes) {
@@ -1517,8 +1536,10 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       }
       case 'color': {
         need(3, 3);
-        if (args.some(arg => arg.type !== 'int')) bad("'color' needs constant red, green and blue; use 'palcolor' to pick a palette entry by number.", node);
-        return call('hsp_color', [k16(nearestColor(args[0].value, args[1].value, args[2].value))]);
+        if (args.some(arg => typeOf(arg) !== 'int')) bad("'color' needs whole-number red, green and blue.", node);
+        if (args.every(arg => arg.type === 'int')) return call('hsp_color', [k16(nearestColor(args[0].value, args[1].value, args[2].value))]);
+        graphicsAdded.defineColor3();                            // a value known only at run time: the closest of the palette colors is looked up then
+        return call('hsp_color3', args.map(coord));
       }
       case 'hsvcolor': {
         // hue 0-191 (six steps of 32, wrapping), saturation and value 0-255: worked out at build time, then the nearest palette entry.

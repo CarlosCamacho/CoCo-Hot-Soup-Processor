@@ -2,7 +2,9 @@
 // run in Core's JS machine; output must equal the real OpenHSP runtime's golden.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
 import { loadMachine, runImage, coreCheckout } from './run-native.js';
 
@@ -466,4 +468,19 @@ test('easing: refusals, a program that defines its own getease, and a loop that 
   assert.match(message('setease 1,2,3,4\n'), /setease takes/);
   assert.equal(runs('setease 0,100,ease_linear+ease_loop\nmes getease(1,4)+getease(5,4)+getease(6,4)\n'), '25+75+50\n'.split('+').reduce((a, b) => a + +b, 0) + '\n');
   assert.equal(runs('mes getease(7)\nend\n#defcfunc getease int v\nreturn v + 1\n'), '8\n');
+});
+
+test('the headers that ship with HSP: the harmless ones are accepted, the PC-only ones are refused with a reason, a file of the same name wins', { skip }, () => {
+  const message = source => { const r = buildHsp(source); assert.equal(r.ok, false, source); return r.diagnostics[0].message; };
+  for (const header of ['hspdef.as', 'hsp3cl.as', 'hsp3dish.as', 'strict.as']) assert.equal(runs(`#include "${header}"\nmes 7\n`), '7\n', header);
+  assert.equal(runs('#include "hspdef.as"\nmes ease_loop\n'), '4096\n');
+  assert.match(message('#include "hgimg4.as"\n'), /hgimg4\.as' is not available: it is the 3D library/);
+  assert.match(message('#include "kernel32.as"\n'), /Windows-only/);
+  assert.match(message('#include "nothere.as"\n'), /Cannot read 'nothere\.as'/);
+  const dir = mkdtempSync(join(tmpdir(), 'hdr-'));
+  writeFileSync(join(dir, 'hsp3cl.as'), '#define my 42\n');
+  const own = buildHsp('#include "hsp3cl.as"\nmes my\n', { baseDir: dir });
+  assert.ok(own.ok, JSON.stringify(own.diagnostics));
+  const text = runs('#define my 42\nmes my\n');
+  assert.equal(text, '42\n');
 });

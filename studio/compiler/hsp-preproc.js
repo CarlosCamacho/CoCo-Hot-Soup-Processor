@@ -279,6 +279,16 @@ export function preprocess(tokens, { readFile = null } = {}) {
   // A function may be called before the line that defines it (as in HSP), so every #deffunc / #defcfunc is declared in a first
   // pass over the tokens; the body itself is entered when the directive is reached.
   const declared = new Map();
+  // Headers that come with HSP. hspdef.as is built in (see hsp-defs.js); hsp3cl.as and hsp3dish.as only pick a runtime, and
+  // strict.as asks for stricter checks; none of them adds a command a CoCo program needs.
+  const standardHeaders = new Set(['hspdef.as', 'hsp3cl.as', 'hsp3dish.as', 'strict.as']);
+  const unavailableHeaders = new Map([
+    ['hgimg4.as', 'it is the 3D library for the PC and mobile runtimes'], ['hgimg3.as', 'it is the 3D library for the PC runtime'],
+    ['obaq.as', 'it is the physics library for the PC and mobile runtimes'], ['dotfw.as', 'it is the HSPdish framework for the PC and mobile runtimes'],
+    ['hspinet.as', 'a CoCo has no network'], ['hspsock.as', 'a CoCo has no network'], ['hspext.as', 'it is a Windows plugin'],
+    ['hspcv.as', 'it is a Windows plugin'], ['hspda.as', 'it is a Windows plugin'], ['kernel32.as', 'it is Windows-only'], ['user32.as', 'it is Windows-only'],
+    ['gdi32.as', 'it is Windows-only'], ['mmsystem.as', 'it is Windows-only'], ['hsp3util.as', 'its helpers are not built in here yet'],
+  ]);
   function declare(line, hash, isC) {
     const kind = isC ? '#defcfunc' : '#deffunc';
     const nameToken = line[1];
@@ -746,7 +756,13 @@ export function preprocess(tokens, { readFile = null } = {}) {
       if (file.value.toLowerCase().replace(/^.*[\\/]/, '') === 'hspmath.as') { text = mathLibrary; mathIncluded = true; }       // the math names, written for 16.16 reals (hsp-math.js)
       else {
         if (!readFile) fail(`#include needs a way to read files (build through tools/hsp.js).`, file);
-        try { text = readFile(file.value); } catch (error) { fail(`Cannot read '${file.value}': ${error.message}`, file); }
+        try { text = readFile(file.value); } catch (error) {
+          // The headers that ship with HSP are not files here. A program's own file of that name still wins (read above).
+          const base = file.value.toLowerCase().replace(/^.*[\\/]/, '');
+          if (standardHeaders.has(base)) text = '';
+          else if (unavailableHeaders.has(base)) fail(`'${file.value}' is not available: ${unavailableHeaders.get(base)}.`, file);
+          else fail(`Cannot read '${file.value}': ${error.message}`, file);
+        }
       }
       const inner = tokenize(String(text));
       inner.pop();                                        // the included file's end marker
