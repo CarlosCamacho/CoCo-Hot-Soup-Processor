@@ -110,7 +110,7 @@
  {
   "name": "exgoto",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -494,26 +494,26 @@
  {
   "name": "logmes",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "debug output; does nothing on a CoCo"
  },
  {
   "name": "logmesv",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "debug output; does nothing"
  },
  {
   "name": "logmesva",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "debug output; does nothing"
  },
  {
   "name": "assert",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "a debug-only check; does nothing"
  },
  {
   "name": "mcall",
@@ -1142,7 +1142,7 @@
  {
   "name": "strtrim",
   "kind": "function",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -1160,7 +1160,7 @@
  {
   "name": "notefind",
   "kind": "function",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -1622,110 +1622,110 @@
  {
   "name": "notemax",
   "kind": "variable",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "notesize",
   "kind": "variable",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "ginfo_mx",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_my",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_act",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_sel",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_wx1",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_wy1",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_wx2",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_wy2",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_vx",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_vy",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_sizex",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_sizey",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_winx",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_winy",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_sx",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_sy",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_mesx",
@@ -1742,62 +1742,62 @@
  {
   "name": "ginfo_r",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_g",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_b",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_paluse",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_dispx",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_dispy",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_cx",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_cy",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_intid",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_newid",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_accelx",
@@ -2084,265 +2084,265 @@
  {
   "name": "M_PI",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "rad2deg",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "16.16 fixed point"
  },
  {
   "name": "deg2rad",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "16.16 fixed point"
  },
  {
   "name": "M_LOG2E",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "M_LOG10E",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "M_LN2",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "M_LN10",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "M_E",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "M_SQRTPI",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "M_SQRT2",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "M_SQRT3",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "DBL_DIG",
   "kind": "variable",
   "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
  },
  {
   "name": "DBL_EPSILON",
   "kind": "variable",
   "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
  },
  {
   "name": "DBL_MANT_DIG",
   "kind": "variable",
   "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
  },
  {
   "name": "DBL_MAX",
   "kind": "variable",
   "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
  },
  {
   "name": "DBL_MAX_10_EXP",
   "kind": "variable",
   "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
  },
  {
   "name": "DBL_MAX_EXP",
   "kind": "variable",
   "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
  },
  {
   "name": "DBL_MIN",
   "kind": "variable",
   "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
  },
  {
   "name": "DBL_MIN_10_EXP",
   "kind": "variable",
   "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
  },
  {
   "name": "DBL_MIN_EXP",
   "kind": "variable",
   "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
  },
  {
   "name": "INT_DIGIT",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "INT_DIGIT10",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "INT_MAX",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "INT_MIN",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "pow",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "log10",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "log2",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "asin",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "acos",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "sinh",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "cosh",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "tanh",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "asinh",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "acosh",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "atanh",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "isfinite",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "isnan",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "round",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "sgn",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "intf",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "floor",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "ceil",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "fmod",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  },
  {
   "name": "distance2",
   "kind": "command",
   "status": "not yet",
-  "note": "part of hspmath.as, not built"
+  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
  }
 ]

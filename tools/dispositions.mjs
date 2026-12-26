@@ -6,15 +6,19 @@
 // Usage: node tools/dispositions.mjs [path-to-OpenHSP/hsphelp_en]   (needs COCO_STUDIO_CORE like the tests)
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
-import { predefinedConstants } from '../studio/compiler/hsp-defs.js';
+import { predefinedConstants, ginfoNames } from '../studio/compiler/hsp-defs.js';
 import { notApplicable } from '../studio/compiler/hsp-dispositions.js';
 
-const predefined = new Set(predefinedConstants.map(entry => entry[0]));
+const predefined = new Set(predefinedConstants.map(entry => entry[0].toLowerCase()));
+// ginfo_* names that ginfo(n) answers on a CoCo (see docs/COMMANDS.md); where the last mes ended (mesx, mesy) is refused.
+const ginfoSupported = new Set(Object.keys(ginfoNames).filter(name => !['mesx', 'mesy'].includes(name)).map(name => `ginfo_${name}`));
+// Functions and values the compiler builds from HSP source or a rewrite; a one-line probe cannot show them.
+const libraryNames = new Set(['strtrim', 'notefind', 'notemax', 'notesize', 'noteinfo']);
 export const sources = ['i_prog', 'i_prep', 'i_stdio', 'i_file', 'i_graph', 'i_object', 'i_mem', 'i_mmedia', 'i_string', 'i_stdfunc', 'i_hsp3util', 'sysval', 'hspdef', 'hspmath'];
 
 // System variables and constants that are not probe-able (an unknown name is just a new variable that reads 0).
 const systemVariables = {
-  supported: ['cnt', 'stat', 'strsize', 'looplev', 'sublev', 'refstr', 'thismod'],
+  supported: ['cnt', 'stat', 'strsize', 'looplev', 'sublev', 'refstr', 'thismod', 'rad2deg', 'deg2rad'],
   mapped: [],
   notApplicable: ['hwnd', 'hdc', 'hinstance', 'iparam', 'wparam', 'lparam', 'mousex', 'mousey', 'mousew'],
 };
@@ -22,11 +26,11 @@ const systemVariables = {
 // Keywords and operators that are not statements a one-line probe can show, and directives that are accepted and ignored.
 const keywords = ['while', 'wend', 'until', 'do', 'for', 'next', 'switch', 'swend', 'default', 'case', 'swbreak', '_continue', '_break', 'and', 'or', 'xor', 'not', 'loop', 'repeat', 'break', 'continue', 'foreach'];
 const ignoredDirectives = ['#pack', '#epack', '#packopt', '#cmpopt', '#runtime', '#bootopt', '#regcmd', '#cmd', '#usecom', '#aht', '#version', '#pragma'];
-const mapped = { onexit: 'accepted; window events never happen on a CoCo, so it never fires', onkey: 'accepted; never fires', onclick: 'accepted; never fires', oncmd: 'accepted; never fires',
+const mapped = { logmes: 'debug output; does nothing on a CoCo', logmesv: 'debug output; does nothing', logmesva: 'debug output; does nothing', assert: 'a debug-only check; does nothing', onexit: 'accepted; window events never happen on a CoCo, so it never fires', onkey: 'accepted; never fires', onclick: 'accepted; never fires', oncmd: 'accepted; never fires',
   print: 'same as mes', rad2deg: '16.16 fixed point', deg2rad: '16.16 fixed point', sin: '16.16 fixed point', cos: '16.16 fixed point', tan: '16.16 fixed point', atan: '16.16 fixed point', sqrt: '16.16 fixed point' };
 const mathModule = /^(pow|log10|log2|asin|acos|sinh|cosh|tanh|asinh|acosh|atanh|isfinite|isnan|round|sgn|intf|floor|ceil|fmod|distance2|M_[A-Z0-9_]+|DBL_[A-Z0-9_]+|INT_[A-Z0-9_]+)$/;
 
-export const overridden = name => keywords.includes(name) || ignoredDirectives.includes(name) || name in mapped || mathModule.test(name) || name === 'msgothic' || name === 'msmincho';
+export const overridden = name => keywords.includes(name) || ignoredDirectives.includes(name) || name in mapped || mathModule.test(name) || libraryNames.has(name) || ginfoSupported.has(name) || predefined.has(name.toLowerCase()) || name === 'msgothic' || name === 'msmincho';
 
 export function probe(name, group) {
   const isDirective = name.startsWith('#');
@@ -68,10 +72,13 @@ export function build(helpDir) {
     let r;
     if (keywords.includes(name)) r = { status: 'supported', note: '' };
     else if (ignoredDirectives.includes(name)) r = { status: 'mapped', note: 'accepted and ignored' };
-    else if (mathModule.test(name)) r = { status: 'not yet', note: 'part of hspmath.as, not built' };
+    else if (mathModule.test(name) && (/^DBL_/.test(name) || name === 'distance2')) r = { status: 'not yet', note: 'part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays' };
+    else if (mathModule.test(name)) r = { status: 'supported', note: 'after #include "hspmath.as"' };
+    else if (libraryNames.has(name)) r = { status: 'supported', note: '' };
+    else if (ginfoSupported.has(name)) r = { status: 'supported', note: 'ginfo(n) on a CoCo' };
     else if (name === 'msgothic' || name === 'msmincho') r = { status: 'not applicable', note: 'Windows font names; the CoCo has one font' };
     else if (kind === 'variable') {
-      if (predefined.has(name)) r = { status: 'supported', note: 'a constant HSP defines' };
+      if (predefined.has(name.toLowerCase())) r = { status: 'supported', note: 'a constant HSP defines' };
       else if (systemVariables.supported.includes(name)) r = { status: 'supported', note: '' };
       else if (systemVariables.notApplicable.includes(name)) r = { status: 'not applicable', note: 'there is no window or Windows message here' };
       else r = { status: 'not yet', note: '' };

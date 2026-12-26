@@ -465,7 +465,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
 
   // newmod var, module, args... and delmod var become calls to the module's generated routines (see generateModule).
   function rewriteModuleStatements(statement) {
-    const heads = ['newmod', 'delmod', ...libraryUsed.filter(name => name !== 'strtrim' && name !== 'notes'), ...(libraryUsed.includes('notes') ? noteStatements : [])];
+    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'strtrim' && name !== 'notes'), ...(libraryUsed.includes('notes') ? noteStatements : [])];
     if (!statement.some(x => isIdentTok(x) && heads.includes(x.value))) return statement;
     const pieces = [[]];
     const colons = [];
@@ -481,8 +481,14 @@ export function preprocess(tokens, { readFile = null } = {}) {
       if (k) result.push(colons[k - 1]);
       let lead = 0;
       while (isOpTok(tokens[lead] ?? {}, '{')) lead++;
-      const head = tokens[lead];
-      if (!head || !isIdentTok(head) || !heads.includes(head.value)) { result.push(...tokens); return; }
+      let head = tokens[lead];
+      if (!head || !isIdentTok(head) || !heads.includes(head.value)) {
+        // a command right after 'if cond {' or '} else {' on the same line
+        const at = tokens.findIndex((x, q) => isOpTok(x, '{') && isIdentTok(tokens[q + 1] ?? {}) && heads.includes(tokens[q + 1].value));
+        if (at < 0) { result.push(...tokens); return; }
+        lead = at + 1;
+        head = tokens[lead];
+      }
       const rewritten = head.value === 'newmod' ? newModule(tokens.slice(lead), head) : head.value === 'delmod' ? deleteModule(tokens.slice(lead), head) : libraryStatement(head.value, tokens.slice(lead), head);
       result.push(...tokens.slice(0, lead), ...rewritten);
     });
@@ -506,6 +512,14 @@ export function preprocess(tokens, { readFile = null } = {}) {
     const equals = { ...site, type: 'op', value: '=', text: '=' };
     const group = (...lists) => [paren('('), ...joinWith(lists, comma), paren(')')];
     const need = (count, usage) => { if (args.length < count || args.slice(0, count).some(a => !a.length)) fail(`${name} needs ${usage}.`, site); };
+    if (name === 'logmes' || name === 'logmesv' || name === 'logmesva' || name === 'assert') return piece('stat = stat', site);   // debug output and debug-only checks: nothing on a CoCo
+    if (name === 'exgoto') {
+      // exgoto var,flag,value,*label: jump when var >= value (flag >= 0) or var <= value (flag < 0).
+      need(4, 'a variable, a flag, a value and a label: exgoto i,1,10,*done');
+      if (args.length > 4) fail('exgoto takes a variable, a flag, a value and a label.', site);
+      const [v, f, c, l] = args;
+      return [...piece('if (', site), ...f, ...piece(') >= 0 { if (', site), ...v, ...piece(') >= (', site), ...c, ...piece(') { goto ', site), ...l, ...piece(' } } else { if (', site), ...v, ...piece(') <= (', site), ...c, ...piece(') { goto ', site), ...l, ...piece(' } }', site)];
+    }
     if (noteStatements.includes(name)) {
       if (name === 'notesel') {
         need(1, 'a string variable: notesel buf');

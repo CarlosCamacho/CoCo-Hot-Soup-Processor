@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting', 'hspmath'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting', 'hspmath', 'exgoto'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -412,4 +412,14 @@ test('hspmath.as: names the stock OpenHSP file gets wrong, and what is left out'
   // without the include the names are not there; a program's own definitions of them still work
   assert.equal(buildHsp('mes pow(2,3)\n').ok, false);
   assert.equal(runs('#include "hspmath.as"\n#undef round\n#define ctype round(%1) (%1+1)\nmes round(2)\n'), '3\n');
+});
+
+test('exgoto, logmes and assert: refusals, a variable flag, and a program that defines its own', { skip }, () => {
+  const message = source => { const r = buildHsp(source); assert.equal(r.ok, false, source); return r.diagnostics[0].message; };
+  assert.match(message('exgoto a,1,2\n'), /exgoto needs/);
+  assert.match(message('*x\nexgoto a,1,2,*x,5\n'), /exgoto takes/);
+  assert.equal(runs('n=2\nf=0\nexgoto n,f,2,*a\nmes "no"\n*a\nmes "yes"\n'), 'yes\n');
+  assert.equal(runs('if 1 { logmes "a" : mes "kept" }\nlogmesv n\n'), 'kept\n');
+  // a program's own #deffunc of the same name wins
+  assert.equal(runs('assert 5\nend\n#deffunc assert int v\n mes "mine " + v\n return\n'), 'mine 5\n');
 });

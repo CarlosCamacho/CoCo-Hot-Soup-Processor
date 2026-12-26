@@ -75,5 +75,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 57 | `57-pget-ginfo` | `pget`, `ginfo` and `palette` |
 | 58 | `58-math` | `#include "hspmath.as"`: `pow`, `round`, `sgn`, `log2`, `INT_MAX` |
 | 59 | `59-note-files` | `noteload` and `notesave` |
+| 60 | `60-exgoto` | `exgoto`, and `logmes`/`assert` that do nothing |
 
 The whole game built from these lessons is `games/shooter/`.

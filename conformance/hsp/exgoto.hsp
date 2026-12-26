@@ -1,0 +1,35 @@
+i = 0
+*top
+  exgoto i, 1, 5, *done
+  mes "i=" + i
+  i++
+  goto *top
+*done
+mes "done"
+j = 10
+exgoto j, 0, 11, *a
+mes "j<11"
+*a
+exgoto j, 0, 10, *b
+mes "never"
+*b
+exgoto j, -1, 9, *c
+mes "j>9"
+*c
+exgoto j, -1, 10, *d
+mes "never2"
+*d
+f = -1
+k = 3
+exgoto k, f, 5, *e
+mes "never3"
+*e
+f = 2
+exgoto k, f, 5, *g
+mes "k<5 flag 2"
+*g
+if k = 3 : logmes "x" : mes "after logmes"
+logmes "hello " + k
+logmesv k
+assert k = 99
+mes "end"

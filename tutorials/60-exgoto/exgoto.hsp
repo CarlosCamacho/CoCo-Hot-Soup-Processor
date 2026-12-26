@@ -1,0 +1,21 @@
+; exgoto is a fast conditional jump, the one HSP's own for loops are built from.
+; exgoto var, flag, value, *label : jump when var >= value (flag 0 or more), or var <= value (flag negative).
+n = 0
+*again
+  exgoto n, 1, 5, *finished       ; leave when n >= 5
+  mes "counting " + n
+  n++
+  goto *again
+*finished
+
+total = 100
+exgoto total, -1, 100, *low       ; total <= 100: jump
+mes "this line is skipped"
+*low
+mes "total is 100 or less"
+
+; logmes writes to the debug window and assert checks a condition while testing: a CoCo has neither,
+; so the program keeps running and they do nothing.
+logmes "debug message"
+assert n = 5
+mes "done"

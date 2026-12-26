@@ -1,0 +1,11 @@
+i=0
+i=1
+i=2
+i=3
+i=4
+done
+j<11
+j>9
+k<5 flag 2
+after logmes
+end
