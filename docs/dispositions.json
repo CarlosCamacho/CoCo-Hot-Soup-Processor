@@ -560,7 +560,7 @@
  {
   "name": "bcopy",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -572,7 +572,7 @@
  {
   "name": "delete",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {

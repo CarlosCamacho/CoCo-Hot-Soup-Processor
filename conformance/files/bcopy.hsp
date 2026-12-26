@@ -1,0 +1,19 @@
+a = "hello"
+bsave "b.dat", a, 3
+bcopy "b.dat", "c.dat"
+mes "stat " + stat
+exist "c.dat"
+mes strsize
+sdim t, 16
+bload "c.dat", t, 3
+mes t
+bsave "c.dat", a, 5
+bcopy "b.dat", "c.dat"
+exist "c.dat"
+mes strsize
+bsave "e.dat", a, 0
+exist "e.dat"
+mes strsize
+bcopy "e.dat", "f.dat"
+exist "f.dat"
+mes strsize

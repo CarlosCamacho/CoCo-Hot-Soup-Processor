@@ -1946,7 +1946,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       const data = (name, size) => module.addGlobal(new GlobalValue(name, { size, linkage: 'internal' }));
       diskRefs = {
         ctx: data('hsp_dctx', DISK_CTX_SIZE), size: data('hsp_dsize', 4), count: data('hsp_dcount', 2),
-        exist: routine('hsp_dexist'), save: routine('hsp_dbsave'), load: routine('hsp_dbload'),
+        exist: routine('hsp_dexist'), save: routine('hsp_dbsave'), load: routine('hsp_dbload'), remove: routine('hsp_ddelete'),
       };
     }
     return diskRefs;
@@ -1971,9 +1971,9 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   function fileStatement(node) {
     const command = node.command;
     if (graphics) bad(`'${command}' works in text mode only: a program with a screen cannot reach the disk ROM yet.`, node);
-    const [low, high] = { exist: [1, 1], bload: [2, 4], bsave: [2, 4] }[command];
+    const [low, high] = { exist: [1, 1], delete: [1, 1], bload: [2, 4], bsave: [2, 4] }[command];
     if (node.args.length < low || node.args.length > high) {
-      bad(command === 'exist' ? "'exist' takes one file name." : `'${command}' takes a file name, a variable, a size${command === 'bload' ? ' and a file offset' : ''}.`, node);
+      bad(command === 'exist' || command === 'delete' ? `'${command}' takes one file name.` : `'${command}' takes a file name, a variable, a size${command === 'bload' ? ' and a file offset' : ''}.`, node);
     }
     if (typeOf(node.args[0]) !== 'str') bad(`'${command}' needs the file name as text.`, node.args[0]);
     const refs = disk();
@@ -1988,6 +1988,9 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       if (name.temporary) release();
       const value = ir.load(I32, refs.size);
       ir.store(INT === I32 ? value : ir.convert(Op.TRUNC, I16, value), bindTarget('strsize', 'int', node.token).global);
+    } else if (command === 'delete') {
+      check(ir.call(I16, refs.remove, [refs.ctx, name.pointer, fastNow()]));
+      if (name.temporary) release();
     } else {
       const target = node.args[1].type === 'var' ? peekTarget(node.args[1], command) : bad(`'${command}' needs a variable to ${command === 'bsave' ? 'save' : 'load into'}.`, node.args[1]);
       const count = node.args[2] ? clamped(node.args[2], target.bytes, refs) : k16(target.bytes);

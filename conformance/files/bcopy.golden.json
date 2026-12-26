@@ -1,0 +1,9 @@
+{
+ "output": "stat 0\n3\nhel\n3\n0\n0\n",
+ "files": {
+  "B.DAT": "68656c",
+  "C.DAT": "68656c",
+  "E.DAT": "",
+  "F.DAT": ""
+ }
+}

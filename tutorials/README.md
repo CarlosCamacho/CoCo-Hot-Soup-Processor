@@ -76,5 +76,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 58 | `58-math` | `#include "hspmath.as"`: `pow`, `round`, `sgn`, `log2`, `INT_MAX` |
 | 59 | `59-note-files` | `noteload` and `notesave` |
 | 60 | `60-exgoto` | `exgoto`, and `logmes`/`assert` that do nothing |
+| 61 | `61-delete-copy` | `bcopy` and `delete` |
 
 The whole game built from these lessons is `games/shooter/`.

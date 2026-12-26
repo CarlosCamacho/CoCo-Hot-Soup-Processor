@@ -206,6 +206,22 @@ const rawLibrary = {
   wend
   return -1
 `,
+  // bcopy copies a file through one 2304-byte buffer (one granule's worth of sectors): a bigger file stops with the file error.
+  bcopy: `
+#deffunc __bcopy str s, str d, local n
+  exist s
+  n = strsize
+  if n < 0 : bload s, __bcbuf, 1
+  if n > 2304 : bload "?", __bcbuf, 1
+  if n = 0 {
+    bsave d, __bcbuf, 0
+  } else {
+    bload s, __bcbuf, n
+    bsave d, __bcbuf, n
+  }
+  stat = 0
+  return
+`,
   // sortval and sortstr sort an array in place (a stable insertion sort) and remember where each element came from, for sortget.
   // A routine cannot take an array here, so the preprocessor writes one routine for each array a program sorts (sortRoutine).
   sortval: '',

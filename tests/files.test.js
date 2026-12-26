@@ -226,3 +226,43 @@ test('note files: refusals, a missing file, a file bigger than the buffer, and s
   assert.equal(r.text, '63\n7\n20\n145\n145\n');         // cut to the buffer (63), then to the limit (20); the file itself is 145 bytes
   assert.equal(run('sdim a,16\nnotesel a\nnoteload "gone.txt"\nmes "after"\n').text, 'FILE I/O ERROR\n');
 });
+
+test('tutorial 61: bcopy and delete leave the right files on the disk', { skip }, () => {
+  const read = name => readFileSync(new URL(`../tutorials/61-delete-copy/${name}`, import.meta.url), 'utf8');
+  const { text, files, disk } = run(read('delcopy.hsp'));
+  assert.equal(text, read('expected-disk.txt'));
+  assert.equal(Object.keys(files).join(), 'COPY.DAT');
+  assert.equal(Buffer.from(files['COPY.DAT'].bytes).toString(), 'Hello');
+  assert.equal(freeGranules(disk), 68 - 1, 'the copy uses one granule; the deleted file freed its own');
+});
+
+test('delete: frees the granules, keeps the other files, leaves the slot reusable, and refuses what is missing', { skip }, () => {
+  const disk = blankDisk();
+  putFile(disk, 'keep.dat', Buffer.from('keepme'), { start: 0 });
+  putFile(disk, 'big.dat', new Uint8Array(5000).fill(7), { start: 10 });         // three granules
+  putFile(disk, 'tail.dat', Buffer.from('tail'), { start: 20 });
+  const before = freeGranules(disk);
+  const r = run('exist "big.dat"\nmes strsize\ndelete "big.dat"\nmes stat\nexist "big.dat"\nmes strsize\nexist "keep.dat"\nmes strsize\nexist "tail.dat"\nmes strsize\nbsave "new.dat",a,1\nstop\n'.replace('bsave "new.dat",a,1', 'a="new"\nbsave "new.dat",a,3'), { disk });
+  assert.equal(r.text, '5000\n0\n-1\n6\n4\n');
+  assert.deepEqual(Object.keys(r.files).sort(), ['KEEP.DAT', 'NEW.DAT', 'TAIL.DAT']);
+  assert.equal(Buffer.from(r.files['KEEP.DAT'].bytes).toString(), 'keepme');
+  assert.equal(freeGranules(disk), before + 3 - 1, 'three granules freed (5000 bytes), one taken by the new file');
+  assert.equal(run('delete "nofile.dat"\nmes "after"\nstop\n').text, 'FILE I/O ERROR\n');
+  assert.equal(run('delete "bad?name"\nmes "after"\nstop\n').text, 'FILE I/O ERROR\n');
+  rejected('delete\n', /./);
+  rejected('delete "a","b"\n', /takes one file name/);
+  rejected('bcopy "a"\n', /bcopy needs/);
+  rejected('bcopy "a","b","c"\n', /bcopy takes/);
+  // bcopy: overwrite, an empty file, a missing source, and a file bigger than its buffer
+  const d2 = blankDisk();
+  putFile(d2, 'src.dat', Buffer.from('twelve bytes'), { start: 0 });
+  putFile(d2, 'dst.dat', Buffer.from('this will be replaced by the copy'), { start: 10 });
+  putFile(d2, 'zero.dat', Buffer.alloc(0), { start: 20 });
+  const c = run('bcopy "src.dat","dst.dat"\nbcopy "zero.dat","z2.dat"\nexist "dst.dat"\nmes strsize\nexist "z2.dat"\nmes strsize\nstop\n', { disk: d2 });
+  assert.equal(c.text, '12\n0\n');
+  assert.equal(Buffer.from(c.files['DST.DAT'].bytes).toString(), 'twelve bytes');
+  assert.equal(run('bcopy "gone.dat","x.dat"\nmes "after"\nstop\n').text, 'FILE I/O ERROR\n');
+  const d3 = blankDisk();
+  putFile(d3, 'big.dat', new Uint8Array(3000).fill(1), { start: 0 });
+  assert.equal(run('bcopy "big.dat","b2.dat"\nmes "after"\nstop\n', { disk: d3 }).text, 'FILE I/O ERROR\n');
+});

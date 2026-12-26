@@ -552,6 +552,11 @@ export function preprocess(tokens, { readFile = null } = {}) {
       if (args.length > 2) fail('noteget takes a variable and a line number.', site);
       return [...args[0], equals, ...piece('__noteget', site), ...group(args[1])];
     }
+    if (name === 'bcopy') {
+      need(2, 'two file names: bcopy "a.dat","b.dat"');
+      if (args.length > 2) fail('bcopy takes a source and a destination file name.', site);
+      return [...piece('__bcopy', site), ...joinWith([args[0], args[1]], comma)];
+    }
     if (name === 'sortval' || name === 'sortstr') {
       need(2, `an array and a direction: ${name} array, 0`);
       if (args.length > 2) fail(`${name} takes an array and 0 (ascending) or 1 (descending).`, site);
@@ -829,7 +834,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   out.procs = procs;
   // The arrays of handles that newmod fills are declared at the very start of the program (they hold zero until then).
   const sortSize = Math.max(1, ...[...sortArrays.values()].map(a => a.n));
-  const noteDims = [...(libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, '__nsel = 0'] : []), ...(['sortval', 'sortstr', 'sortget'].some(n => libraryUsed.includes(n)) ? [`dim __sidx, ${sortSize}`] : [])];
+  const noteDims = [...(libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, '__nsel = 0'] : []), ...(['sortval', 'sortstr', 'sortget'].some(n => libraryUsed.includes(n)) ? [`dim __sidx, ${sortSize}`] : []), ...(libraryUsed.includes('bcopy') ? ['dim __bcbuf, 576'] : [])];
   if (mathIncluded) {
     for (const x of out) {
       if (isIdentTok(x) && (/^DBL_/i.test(x.value) || x.value.toLowerCase() === 'distance2')) fail(`'${x.value}' of hspmath.as is not provided: ${x.value.toLowerCase() === 'distance2' ? 'it takes a pair of arrays' : 'a 16.16 real has no 64-bit double limits'}.`, x);

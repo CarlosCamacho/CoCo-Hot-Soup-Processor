@@ -1,0 +1,3 @@
+copy is 5 bytes
+orig is -1
+copy is still 5

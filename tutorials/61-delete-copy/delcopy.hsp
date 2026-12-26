@@ -1,0 +1,11 @@
+; Lesson 61: bcopy makes a copy of a disk file, delete removes one.
+a = "Hello"
+bsave "orig.dat", a, 5
+bcopy "orig.dat", "copy.dat"        ; copy.dat now holds the same 5 bytes
+exist "copy.dat"
+mes "copy is " + strsize + " bytes"
+delete "orig.dat"                   ; and the original is gone
+exist "orig.dat"
+mes "orig is " + strsize             ; -1 means there is no such file
+exist "copy.dat"
+mes "copy is still " + strsize
