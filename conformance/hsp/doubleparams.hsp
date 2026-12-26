@@ -1,0 +1,25 @@
+gx = 0.0 : gy = 0.0 : gc = 0
+setit 1.5, 2.5, 3
+mes gx + 0.0
+mes gy + 0.0
+mes gc
+x = half(5.0)
+mes x + 0.0
+mes int(half(6.0))
+mes int(half(7))
+y = twice(half(3.0)) + 1.0
+mes y + 0.0
+mes mix(1.5, 2, 4) + 0.0
+mes int(mix(1, 2, 4))
+
+end
+#defcfunc half double a, local b
+  b = a * 0.5
+  return b
+#defcfunc twice double a
+  return a + a
+#defcfunc mix double a, double b, int n
+  return a * n + b
+#deffunc setit double a, double b, int c
+  gx = a : gy = b : gc = c
+  return

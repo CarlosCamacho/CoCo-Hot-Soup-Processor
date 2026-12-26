@@ -149,6 +149,46 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     }
   }
 
+  // A function whose returns give reals (a real literal, a double parameter, a real function, double(), sqrt()...) hands it back
+  // through the real variable __retd.
+  const realReturners = new Set();
+  {
+    const bodies = new Map();
+    let current = null;
+    const walk = value => {
+      if (Array.isArray(value)) { value.forEach(walk); return; }
+      if (!value || typeof value !== 'object') return;
+      if (value.type === 'label' && typeof value.name === 'string') {
+        if (value.name.startsWith('__f_')) { current = value.name; bodies.set(current, { returns: [], assigns: [] }); }
+        else if (value.name.startsWith('__module_end')) current = null;
+      }
+      if (current && value.type === 'return' && value.value) bodies.get(current).returns.push(value.value);
+      if (current && value.type === 'assign' && value.op === '=' && !value.rest) bodies.get(current).assigns.push(value);
+      for (const [key, child] of Object.entries(value)) if (key !== 'token') walk(child);
+    };
+    walk(program.body);
+    const realCalls = new Set(['double', 'sin', 'cos', 'tan', 'atan', 'sqrt', 'absf', 'limitf', 'powf', 'expf', 'logf', 'deg2rad', 'rad2deg']);
+    for (let pass = 0; pass < 3; pass++) {
+      for (const [label, body] of bodies) {
+        const proc = (program.procs ?? new Map()).get(label);
+        const realVars = new Set((proc?.params ?? []).filter(p => p.real).map(p => p.mangled));
+        const looksReal = node => {
+          switch (node?.type) {
+            case 'real': return true;
+            case 'var': return realVars.has(node.name);
+            case 'index': return realCalls.has(node.name);
+            case 'call': return realReturners.has(functions.get(node.name)?.label);
+            case 'unary': return looksReal(node.value);
+            case 'binary': return '+-*/'.includes(node.op) && looksReal(node.left);
+            default: return false;
+          }
+        };
+        for (let again = 0; again < 3; again++) for (const a of body.assigns) if (!a.index && looksReal(a.value)) realVars.add(a.name);
+        if (body.returns.some(looksReal) && !textFunctions.has(label)) realReturners.add(label);
+      }
+    }
+  }
+
   const reach = new Map();
   {
     let current = null;
@@ -787,7 +827,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       if (value.args.length > fn.params.length) bad(`'${value.name}' takes ${fn.params.length} argument(s).`, value);
       callFunction(fn, value.args, value.token);
       const temp = `__call${callCount++}`;
-      statementOf({ type: 'assign', name: temp, op: '=', value: { type: 'var', name: textFunctions.has(fn.label) ? '__rets' : libraryFunction(fn.label) ? '__retv' : 'stat', token: value.token }, token: value.token });
+      statementOf({ type: 'assign', name: temp, op: '=', value: { type: 'var', name: textFunctions.has(fn.label) ? '__rets' : realReturners.has(fn.label) ? '__retd' : libraryFunction(fn.label) ? '__retv' : 'stat', token: value.token }, token: value.token });
       for (const key of Object.keys(value)) delete value[key];
       Object.assign(value, { type: 'var', name: temp, token: node.token });
     };
@@ -814,10 +854,13 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     const recursive = currentFn !== null && reach.get(fn.label)?.has(currentFn);
     const frame = recursive ? frameOf(currentFn) : null;
     if (frame) ir.call(IRType.VOID, frame.save.ref, []);
-    const given = fn.params.map((param, k) => args[k] ?? (param.str ? { type: 'str', value: '', token } : { type: 'int', value: 0, token }));
+    const given = fn.params.map((param, k) => {
+      const value = args[k] ?? (param.defaultValue ? { ...param.defaultValue, token } : param.str ? { type: 'str', value: '', token } : { type: param.real ? 'real' : 'int', value: 0, token });
+      return param.real && typeOf(value) === 'int' ? { type: 'index', name: 'double', args: [value], token } : value;   // an int argument becomes a real
+    });
     if (fn.label === currentFn && fn.params.length > 1) {
       const staged = given.map((value, k) => {
-        const name = `__arg${k}${fn.params[k].str ? 's' : 'i'}`;
+        const name = `__arg${k}${fn.params[k].str ? 's' : fn.params[k].real ? 'd' : 'i'}`;
         statementOf({ type: 'assign', name, op: '=', value, token });
         return { type: 'var', name, token };
       });
@@ -983,11 +1026,15 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       case 'gosub': return gosub(node);
       case 'return':
         if (node.value) {
-          const text = typeOf(node.value) === 'str';
-          if (text && !currentFn) bad("'return' with a string value is only supported inside a #deffunc or #defcfunc (a gosub subroutine returns numbers).", node);
-          if (text !== textFunctions.has(currentFn)) bad(text ? "'return' gives text here, but this function's other returns give numbers; a function returns one kind." : "'return' gives a number here, but this function's other returns give text; a function returns one kind.", node);
-          // A number goes to the system variable stat, text to __rets; the caller reads it after its gosub.
-          statementOf({ type: 'assign', name: text ? '__rets' : libraryFunction(currentFn) ? '__retv' : 'stat', op: '=', value: node.value, token: node.token });
+          let value = node.value;
+          const kind = typeOf(value);
+          const text = kind === 'str';
+          if ((text || kind === 'dbl') && !currentFn) bad(`'return' with ${text ? 'a string' : 'a real'} value is only supported inside a #deffunc or #defcfunc (a gosub subroutine returns whole numbers).`, node);
+          const wantReal = realReturners.has(currentFn);
+          if (wantReal && kind === 'int') value = { type: 'index', name: 'double', args: [value], token: node.token };   // an int in a real function
+          else if (text !== textFunctions.has(currentFn) || (!text && (kind === 'dbl') !== wantReal)) bad(`'return' gives ${text ? 'text' : kind === 'dbl' ? 'a real' : 'a whole number'} here, but this function's other returns give ${textFunctions.has(currentFn) ? 'text' : wantReal ? 'reals' : 'whole numbers'}; a function returns one kind.`, node);
+          // A number goes to the system variable stat, text to __rets, a real to __retd; the caller reads it after its gosub.
+          statementOf({ type: 'assign', name: text ? '__rets' : wantReal ? '__retd' : libraryFunction(currentFn) ? '__retv' : 'stat', op: '=', value, token: node.token });
         }
         if (nesting === 0) inSubroutine = false;
         returnBlock ??= main.createBlock('return');
@@ -2258,8 +2305,9 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   nesting = -1;
   // A function's parameters take their declared types first, so a body written before its first call (as in a #module at
   // the top of a program) reads a str parameter as text.
-  for (const proc of procs.values()) for (const p of proc.params) declare(p.mangled, p.str ? 'str' : 'int');
+  for (const proc of procs.values()) for (const p of proc.params) declare(p.mangled, p.str ? 'str' : p.real ? 'dbl' : 'int');
   if (textFunctions.size) declare('__rets', 'str');
+  if (realReturners.size) declare('__retd', 'dbl');
   if (usesLibraryReturn) declare('__retv', 'int');
   statements(program.body);
   finish();

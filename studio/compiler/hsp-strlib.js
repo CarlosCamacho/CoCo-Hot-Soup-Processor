@@ -248,6 +248,135 @@ const rawLibrary = {
   wend
   return -1
 `,
+  // The easing functions (setease, getease, geteasef): curves for animation. Each curve is written for a run from 0 to 1, then
+  // scaled by the range set with setease. In ease_loop mode the whole part of the time counts the laps, and every second lap runs
+  // backwards.
+  ease: `
+#deffunc __setease double lo, double hi, int ty = -1
+  if ty >= 0 : __ez_type = ty
+  __ez_start = lo
+  __ez_diff = hi - lo
+  return
+#defcfunc __ez_bounce double t, local u
+  u = t
+  if u < 0.363636 {
+    return 7.5625 * u * u
+  }
+  if u < 0.727272 {
+    u = u - 0.545454
+    return 7.5625 * u * u + 0.75
+  }
+  if u < 0.909090 {
+    u = u - 0.818181
+    return 7.5625 * u * u + 0.9375
+  }
+  u = u - 0.954545
+  return 7.5625 * u * u + 0.984375
+#defcfunc __ez_shake double t, local u, local n
+  u = t * t * 8.0
+  n = int(u)
+  u = u - double(n)
+  if n & 1 : return 1.0 - u
+  return u
+#defcfunc __ez_curve int ty, double t, local u, local v
+  if ty = 1 : return t * t
+  if ty = 2 : return 0.0 - t * (t - 2.0)
+  if ty = 3 {
+    u = t * 2.0
+    if u < 1.0 : return 0.5 * u * u
+    u = u - 1.0
+    return 0.0 - 0.5 * (u * (u - 2.0) - 1.0)
+  }
+  if ty = 4 : return t * t * t
+  if ty = 5 {
+    u = t - 1.0
+    return u * u * u + 1.0
+  }
+  if ty = 6 {
+    u = t * 2.0
+    if u < 1.0 : return 0.5 * u * u * u
+    u = u - 2.0
+    return 0.5 * (u * u * u + 2.0)
+  }
+  if ty = 7 : return t * t * t * t
+  if ty = 8 {
+    u = t - 1.0
+    return 0.0 - (u * u * u * u - 1.0)
+  }
+  if ty = 9 {
+    u = t * 2.0
+    if u < 1.0 : return 0.5 * u * u * u * u
+    u = u - 2.0
+    return 0.0 - 0.5 * (u * u * u * u - 2.0)
+  }
+  if ty = 10 {
+    u = 1.0 - t
+    v = __ez_bounce(u)
+    return 1.0 - v
+  }
+  if ty = 11 {
+    v = __ez_bounce(t)
+    return v
+  }
+  if ty = 12 {
+    if t < 0.5 {
+      u = 1.0 - t * 2.0
+      v = __ez_bounce(u)
+      return (1.0 - v) * 0.5
+    }
+    u = t * 2.0 - 1.0
+    v = __ez_bounce(u)
+    return v * 0.5 + 0.5
+  }
+  if ty = 13 {
+    u = 1.0 - t
+    v = __ez_shake(u)
+    return v * u - 0.5 * u
+  }
+  if ty = 14 {
+    v = __ez_shake(t)
+    return v * t - 0.5 * t
+  }
+  if ty = 15 {
+    u = t * 2.0
+    if u < 1.0 {
+      u = 1.0 - u
+      v = __ez_shake(u)
+      return v * u - 0.5 * u
+    }
+    u = u - 1.0
+    v = __ez_shake(u)
+    return v * u - 0.5 * u
+  }
+  return t
+#defcfunc __ez_get double x, local t, local st, local df, local lap, local u
+  t = x
+  st = __ez_start
+  df = __ez_diff
+  if __ez_type & 4096 {
+    lap = int(t)
+    t = t - double(lap)
+    if lap & 1 {
+      st = st + df
+      df = 0.0 - df
+    }
+  } else {
+    if t < 0.0 : t = 0.0
+    if t > 1.0 : t = 1.0
+  }
+  u = __ez_curve(__ez_type & 4095, t)
+  return 0.0 + st + df * u
+#defcfunc __geteasef double x, double mx = 1.0, local t, local r
+  if mx = 0.0 : return 0.0
+  t = x / mx
+  r = __ez_get(t)
+  return r
+#defcfunc __getease int i, int mx = 4096, local t, local r
+  t = double(i) / double(mx)
+  if mx <= 0 : t = double(i) * 0.000244140625
+  r = __ez_get(t)
+  return int(r)
+`,
   // bcopy copies a file through one 2304-byte buffer (one granule's worth of sectors): a bigger file stops with the file error.
   bcopy: `
 #deffunc __bcopy str s, str d, local n

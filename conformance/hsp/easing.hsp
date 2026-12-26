@@ -1,0 +1,24 @@
+; setease / getease / geteasef: every curve, the loop flag, an omitted type, and the clamps.
+repeat 16
+  ty = cnt
+  setease 100, 300, ty
+  t = ""
+  repeat 9
+    t += "" + getease(cnt * 6 + 2, 61) + " "
+  loop
+  mes "type " + ty + ": " + t
+loop
+setease 0, 100, ease_bounce_out + ease_loop
+t = ""
+repeat 8
+  t += "" + getease(cnt * 5 + 2, 17) + " "
+loop
+mes "loop: " + t
+setease 10, 20
+mes "kept: " + getease(3, 8) + " " + getease(8, 8)
+setease 5, 15, ease_quad_in
+mes "clamp: " + getease(-3, 10) + " " + getease(50, 10) + " " + getease(1000)
+setease 0, 1, ease_quad_inout
+mes "f: " + int(geteasef(0.36) * 1000.0) + " " + int(geteasef(0.62) * 1000.0) + " " + int(geteasef(6.0, 8.0) * 1000.0) + " " + int(geteasef(3.0, 0.0) * 1000.0)
+setease 100, 0, ease_cubic_out
+mes "down: " + getease(1, 4) + " " + getease(2, 4) + " " + getease(3, 4)

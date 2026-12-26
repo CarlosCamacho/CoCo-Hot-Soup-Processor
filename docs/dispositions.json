@@ -524,7 +524,7 @@
  {
   "name": "setease",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -1388,13 +1388,13 @@
  {
   "name": "getease",
   "kind": "function",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "geteasef",
   "kind": "function",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {

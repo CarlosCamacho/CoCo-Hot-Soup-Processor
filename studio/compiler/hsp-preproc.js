@@ -291,13 +291,22 @@ export function preprocess(tokens, { readFile = null } = {}) {
     for (let k = 2; k < line.length;) {
       const type = line[k];
       if (!isIdentTok(type)) fail(`${kind} parameters are written like: int a, str b, local t.`, type);
-      if (!['int', 'str', 'local'].includes(type.value)) fail(`Parameter type '${type.text}' is not supported yet (int, str and local are).`, type);
+      if (!['int', 'str', 'double', 'local'].includes(type.value)) fail(`Parameter type '${type.text}' is not supported yet (int, str, double and local are).`, type);
       const pname = line[k + 1];
       if (!pname || !isIdentTok(pname)) fail(`${kind} needs a name after '${type.text}'.`, type);
       const mangled = `__${name}_${pname.value}`;
       names.set(pname.value, mangled);
-      if (type.value !== 'local') params.push({ mangled, str: type.value === 'str' });
+      const param = { mangled, str: type.value === 'str', real: type.value === 'double' };
+      if (type.value !== 'local') params.push(param);
       k += 2;
+      // The library's own functions (names starting with two underscores) may give a trailing parameter a default: 'int n = 4096'.
+      if (name.startsWith('__') && type.value !== 'local' && line[k] && isOpTok(line[k], '=')) {
+        const neg = isOpTok(line[k + 1], '-');
+        const lit = line[k + 1 + (neg ? 1 : 0)];
+        if (!lit || (lit.type !== 'int' && lit.type !== 'real')) fail('A default value is a number.', line[k]);
+        param.defaultValue = { type: lit.type, value: neg ? -lit.value : lit.value };
+        k += 2 + (neg ? 1 : 0);
+      }
       if (k < line.length) {
         if (!isOpTok(line[k], ',')) fail(`Expected ',' between ${kind} parameters.`, line[k]);
         k++;
@@ -316,7 +325,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
     const lab = tok('ident', label, { text: label }); lab.offset = star.end;
     body.push(star, lab);
     params.forEach((p, k) => body.push(tok('op', ','), tok('param', k + 1)));
-    macros.set(name, { body, params: params.map(p => ({ default: [{ type: p.str ? 'string' : 'int', value: p.str ? '' : 0, line: 0, column: 0, offset: 0, end: 1 }] })), ctype: false });
+    macros.set(name, { body, params: params.map(p => ({ default: [{ type: p.defaultValue ? p.defaultValue.type : p.str ? 'string' : p.real ? 'real' : 'int', value: p.defaultValue ? p.defaultValue.value : p.str ? '' : 0, line: 0, column: 0, offset: 0, end: 1 }] })), ctype: false });
     return info;
   }
 
@@ -465,7 +474,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
 
   // newmod var, module, args... and delmod var become calls to the module's generated routines (see generateModule).
   function rewriteModuleStatements(statement) {
-    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'strtrim' && name !== 'getpath' && name !== 'notes'), ...(libraryUsed.includes('notes') ? noteStatements : [])];
+    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease').map(name => name), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
     if (!statement.some(x => isIdentTok(x) && heads.includes(x.value))) return statement;
     const pieces = [[]];
     const colons = [];
@@ -519,6 +528,11 @@ export function preprocess(tokens, { readFile = null } = {}) {
       if (args.length > 4) fail('exgoto takes a variable, a flag, a value and a label.', site);
       const [v, f, c, l] = args;
       return [...piece('if (', site), ...f, ...piece(') >= 0 { if (', site), ...v, ...piece(') >= (', site), ...c, ...piece(') { goto ', site), ...l, ...piece(' } } else { if (', site), ...v, ...piece(') <= (', site), ...c, ...piece(') { goto ', site), ...l, ...piece(' } }', site)];
+    }
+    if (name === 'setease') {
+      need(2, 'a low value, a high value and a type: setease 100,200,ease_cubic_inout');
+      if (args.length > 3) fail('setease takes a low value, a high value and a type.', site);
+      return [...piece('__setease', site), ...joinWith(args.filter(a => a.length), comma)];
     }
     if (noteStatements.includes(name)) {
       if (name === 'notesel') {
@@ -764,7 +778,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const libraryText = [];
   const noteWords = [...noteStatements, 'notemax', 'notesize', 'noteinfo', 'notefind'];
   for (const name of Object.keys(stringLibrary)) {
-    const words = name === 'notes' ? noteWords : [name];
+    const words = name === 'notes' ? noteWords : name === 'ease' ? ['setease', 'getease', 'geteasef'] : [name];
     if (!tokens.some(x => isIdentTok(x) && words.includes(x.value)) || words.some(w => declared.has(w)) || declared.has(`__${name}`)) continue;
     libraryUsed.push(name);
     libraryText.push(stringLibrary[name]);
@@ -786,6 +800,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
     stubs.pop();
     prescan(stubs);
   }
+  if (libraryUsed.includes('ease')) for (const x of tokens) if (isIdentTok(x) && (x.value === 'getease' || x.value === 'geteasef')) { x.value = `__${x.value}`; x.text = x.value; }
   for (const word of ['strtrim', 'getpath']) if (libraryUsed.includes(word)) for (const x of tokens) if (isIdentTok(x) && x.value === word) { x.value = `__${word}`; x.text = `__${word}`; }
   const libraryTokens = tokenize(libraryText.join('\n') + '\n');
   libraryTokens.pop();
@@ -834,7 +849,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   out.procs = procs;
   // The arrays of handles that newmod fills are declared at the very start of the program (they hold zero until then).
   const sortSize = Math.max(1, ...[...sortArrays.values()].map(a => a.n));
-  const noteDims = [...(libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, '__nsel = 0'] : []), ...(['sortval', 'sortstr', 'sortget'].some(n => libraryUsed.includes(n)) ? [`dim __sidx, ${sortSize}`] : []), ...(libraryUsed.includes('bcopy') ? ['dim __bcbuf, 576'] : [])];
+  const noteDims = [...(libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, '__nsel = 0'] : []), ...(['sortval', 'sortstr', 'sortget'].some(n => libraryUsed.includes(n)) ? [`dim __sidx, ${sortSize}`] : []), ...(libraryUsed.includes('bcopy') ? ['dim __bcbuf, 576'] : []), ...(libraryUsed.includes('ease') ? ['__ez_start = 0.0', '__ez_diff = 0.0', '__ez_type = 0'] : [])];
   if (mathIncluded) {
     for (const x of out) {
       if (isIdentTok(x) && (/^DBL_/i.test(x.value) || x.value.toLowerCase() === 'distance2')) fail(`'${x.value}' of hspmath.as is not provided: ${x.value.toLowerCase() === 'distance2' ? 'it takes a pair of arrays' : 'a 16.16 real has no 64-bit double limits'}.`, x);

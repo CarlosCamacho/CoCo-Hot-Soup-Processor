@@ -1,0 +1,20 @@
+; Lesson 63: easing curves move a value smoothly from one number to another.
+; setease sets the start, the end and the curve; getease(i, n) gives the value i steps into n.
+setease 100, 200, ease_cubic_inout
+t = ""
+repeat 6
+  t += "" + getease(cnt * 2 + 1, 11) + " "
+loop
+mes "cubic in/out: " + t
+setease 0, 100, ease_bounce_out
+t = ""
+repeat 6
+  t += "" + getease(cnt * 2 + 1, 11) + " "
+loop
+mes "bounce out:   " + t
+setease 0, 100, ease_linear + ease_loop
+t = ""
+repeat 8
+  t += "" + getease(cnt * 3 + 1, 7) + " "
+loop
+mes "linear loop:  " + t

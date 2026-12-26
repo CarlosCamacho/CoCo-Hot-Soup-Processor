@@ -1,0 +1,3 @@
+cubic in/out: 100 108 137 180 197 200 
+bounce out:   6 56 81 81 93 100 
+linear loop:  14 57 100 57 14 28 71 85 

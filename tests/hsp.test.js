@@ -11,7 +11,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting', 'hspmath', 'exgoto', 'varinfo', 'getpath'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting', 'hspmath', 'exgoto', 'varinfo', 'getpath', 'easing', 'doubleparams'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -163,7 +163,7 @@ test('unsupported string and gosub uses are diagnosed', () => {
   rejected('on 1 mes\n', /'goto' or 'gosub'/);
   rejected('#frobnicate\n', /Unknown preprocessor command/);
   rejected('#deffunc f var x\n', /Parameter type 'var' is not supported/);
-  rejected('#deffunc f x\n', /not supported yet \(int, str and local/);
+  rejected('#deffunc f x\n', /not supported yet \(int, str, double and local/);
   rejected('#deffunc\n', /needs a function name/);
   rejected('#deffunc f int a\n#deffunc f int b\n', /defined twice/);
   rejected('#uselib "user32"\n', /DLL imports/);
@@ -448,4 +448,22 @@ test('getpath follows the Windows rules: type 1, drives, backslashes, dotted dir
   assert.equal(runs('mes hspver\n'), '14092\n');
   // a program's own getpath wins
   assert.equal(runs('mes getpath(5)\nend\n#defcfunc getpath int v\nreturn v + 1\n'), '6\n');
+});
+
+test('double parameters and real results: a whole number argument is converted, a real function hands back a real, mixed returns are refused', { skip }, () => {
+  const message = source => { const r = buildHsp(source); assert.equal(r.ok, false, source); return r.diagnostics[0].message; };
+  assert.equal(runs('x = 0.0\nx = half(7)\nmes int(x * 10.0)\nend\n#defcfunc half double a\nreturn a * 0.5\n'), '35\n');
+  assert.equal(runs('y = 0.0\ny = sq(3)\nmes int(y)\nend\n#defcfunc sq int a\nreturn double(a * a)\n'), '9\n');
+  assert.equal(runs('x = 0.0\nx = f(0)\nmes int(x)\nend\n#defcfunc f double a\nif a > 1.0 : return 1.5\nreturn 2\n'), '2\n');   // a whole number in a real function is converted
+  assert.match(message('x = f(1)\nend\n#defcfunc f double a\nif a > 1.0 : return 1.5\nreturn "x"\n'), /returns? .*one kind|other returns/);
+  // a recursive function with a double parameter keeps its own copy of it
+  assert.equal(runs('x = 0.0\nx = pw(2.0, 4)\nmes int(x)\nend\n#defcfunc pw double b, int n, local r\nif n = 0 : return 1.0\nr = pw(b, n - 1)\nreturn r * b\n'), '16\n');
+});
+
+test('easing: refusals, a program that defines its own getease, and a loop that runs forwards then backwards', { skip }, () => {
+  const message = source => { const r = buildHsp(source); assert.equal(r.ok, false, source); return r.diagnostics[0].message; };
+  assert.match(message('setease 1\n'), /setease needs/);
+  assert.match(message('setease 1,2,3,4\n'), /setease takes/);
+  assert.equal(runs('setease 0,100,ease_linear+ease_loop\nmes getease(1,4)+getease(5,4)+getease(6,4)\n'), '25+75+50\n'.split('+').reduce((a, b) => a + +b, 0) + '\n');
+  assert.equal(runs('mes getease(7)\nend\n#defcfunc getease int v\nreturn v + 1\n'), '8\n');
 });
