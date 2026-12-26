@@ -1520,6 +1520,24 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         if (args.some(arg => arg.type !== 'int')) bad("'color' needs constant red, green and blue; use 'palcolor' to pick a palette entry by number.", node);
         return call('hsp_color', [k16(nearestColor(args[0].value, args[1].value, args[2].value))]);
       }
+      case 'hsvcolor': {
+        // hue 0-191 (six steps of 32, wrapping), saturation and value 0-255: worked out at build time, then the nearest palette entry.
+        need(3, 3);
+        if (args.some(arg => arg.type !== 'int')) bad("'hsvcolor' needs constant hue, saturation and value; use 'palcolor' to pick a palette entry by number.", node);
+        const [hue, sat, val] = args.map(arg => arg.value);
+        const v = val & 255, s = sat & 255, h = ((hue % 192) + 192) % 192;
+        const sector = Math.floor(h / 32), t = h % 32;
+        const level = k => Math.floor((v * (8160 - k) + 4080) / 8160);
+        const low = level(s * 32), rising = level(s * t), falling = level(s * (32 - t));
+        const [r, g, b] = [[v, falling, low], [rising, v, low], [low, v, falling], [low, rising, v], [falling, low, v], [v, low, rising]][sector];
+        return call('hsp_color', [k16(nearestColor(r, g, b))]);
+      }
+      case 'rgbcolor': {
+        need(1, 1);
+        if (args[0].type !== 'int') bad("'rgbcolor' needs a constant color code such as $ff8000; use 'palcolor' to pick a palette entry by number.", node);
+        const code = args[0].value;
+        return call('hsp_color', [k16(nearestColor((code >> 16) & 255, (code >> 8) & 255, code & 255))]);
+      }
       case 'palcolor': need(1, 1); return call('hsp_color', [narrow(expression(args[0]))]);
       case 'pset': need(2, 2); return call('hsp_pset', args.map(coord));
       case 'boxf': need(4, 4); return call('hsp_boxf', args.map(coord));

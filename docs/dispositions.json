@@ -794,13 +794,13 @@
  {
   "name": "hsvcolor",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "rgbcolor",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {

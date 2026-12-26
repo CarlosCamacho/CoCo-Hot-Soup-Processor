@@ -1,0 +1,18 @@
+; Lesson 64: hsvcolor picks a color by hue, and rgbcolor by a $rrggbb code.
+; The CoCo shows 16 colors, so each one lands on the nearest palette entry.
+screen 0, 256, 200
+cls 4
+; a row of hues: 0 is red, 32 yellow, 64 green, 96 cyan, 128 blue, 160 magenta (192 is red again)
+hsvcolor 0, 255, 255 : boxf 0, 8, 39, 47
+hsvcolor 32, 255, 255 : boxf 40, 8, 79, 47
+hsvcolor 64, 255, 255 : boxf 80, 8, 119, 47
+hsvcolor 96, 255, 255 : boxf 120, 8, 159, 47
+hsvcolor 128, 255, 255 : boxf 160, 8, 199, 47
+hsvcolor 160, 255, 255 : boxf 200, 8, 239, 47
+; the same blue at full, half and a quarter of its brightness
+hsvcolor 128, 255, 255 : boxf 0, 64, 79, 103
+hsvcolor 128, 255, 128 : boxf 80, 64, 159, 103
+hsvcolor 128, 255, 64 : boxf 160, 64, 239, 103
+; an HTML-style color code
+rgbcolor $ff8000 : boxf 0, 120, 119, 159
+rgbcolor $00c0ff : boxf 120, 120, 239, 159

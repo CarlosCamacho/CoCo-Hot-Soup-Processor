@@ -79,5 +79,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 61 | `61-delete-copy` | `bcopy` and `delete` |
 | 62 | `62-paths-and-types` | `getpath`, `vartype`, `varsize`, `hspver` |
 | 63 | `63-easing` | `setease`, `getease`, `geteasef`, `double` parameters |
+| 64 | `64-hsv-colors` | `hsvcolor`, `rgbcolor` |
 
 The whole game built from these lessons is `games/shooter/`.

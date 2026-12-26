@@ -62,3 +62,23 @@ test('ginfo on a 320 wide screen, and palette: entries and refusals', { skip }, 
   const r = build('screen 0,256,200\npalette 3,255,0,0,1\npalette -1,9,9,9\npalrgb 4,0,255,0\n');
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
 });
+
+test('hsvcolor and rgbcolor pick the same palette entry as color does for the same red, green and blue', { skip }, () => {
+  // each pair draws a bar with the new command and one with color; pget then reports the entry, shown as a bar of that length
+  const pairs = [
+    ['hsvcolor 0,255,255', 'color 255,0,0'], ['hsvcolor 32,255,255', 'color 255,255,0'], ['hsvcolor 64,255,255', 'color 0,255,0'],
+    ['hsvcolor 96,255,255', 'color 0,255,255'], ['hsvcolor 128,255,255', 'color 0,0,255'], ['hsvcolor 160,255,255', 'color 255,0,255'],
+    ['hsvcolor 192,255,255', 'color 255,0,0'], ['hsvcolor 40,0,255', 'color 255,255,255'], ['hsvcolor 40,255,0', 'color 0,0,0'],
+    ['hsvcolor 16,128,200', 'color 200,150,100'], ['rgbcolor $ff8000', 'color 255,128,0'], ['rgbcolor $0000ff', 'color 0,0,255'],
+  ];
+  const entry = line => {
+    const out = spans(`${line}\npset 3,150\npget 3,150\nr = ginfo_r : g = ginfo_g : b = ginfo_b\npalcolor 11\nboxf 0,0,r,0\nboxf 0,1,g,1\nboxf 0,2,b,2`, 3);
+    return out.join();
+  };
+  for (const [a, b] of pairs) assert.equal(entry(a), entry(b), `${a} vs ${b}`);
+  assert.notEqual(entry('hsvcolor 0,255,255'), entry('hsvcolor 64,255,255'));
+  const message = source => { const r = build(source); assert.equal(r.ok, false, source); return r.diagnostics[0].message; };
+  assert.match(message('screen 0,256,200\nh = 3\nhsvcolor h,255,255\n'), /needs constant hue/);
+  assert.match(message('screen 0,256,200\nc = 3\nrgbcolor c\n'), /needs a constant color code/);
+  assert.match(message('screen 0,256,200\nhsvcolor 1,2\n'), /./);
+});
