@@ -465,7 +465,7 @@ test('stage 2: the titan is drawn, fires a fan of seven and takes fifty hits', {
   assert.ok(fan, 'seven bullets leave together');
 });
 
-test('stage 2: beating the titan scores twenty and starts stage 1 again; twelve kills bring it', { skip }, () => {
+test('stage 2: beating the titan scores twenty and starts stage 3; twelve kills bring it', { skip }, () => {
   let ended = null;
   for (let n = 40; n <= 400 && !ended; n += 20) {
     const q = play(withTitan(1)(frames(n)), [SPACE]);
@@ -473,7 +473,7 @@ test('stage 2: beating the titan scores twenty and starts stage 1 again; twelve 
   }
   assert.ok(ended, 'the titan dies');
   assert.ok(ended.word('score') >= 20, `twenty points (score ${ended.word('score')})`);
-  assert.equal(ended.word('lvl'), 0, 'back to stage 1');
+  assert.equal(ended.word('lvl'), 2, 'on to stage 3');
   let came = null, early = null;
   for (let n = 100; n <= 400 && !came; n += 20) {
     const q = play(frames(n).replace('kills=0', 'kills=11').replace('lvl=0', 'lvl=1'), [SPACE]);
@@ -486,6 +486,68 @@ test('stage 2: beating the titan scores twenty and starts stage 1 again; twelve 
     if (q.word('boss') === 1) early = q;
   }
   assert.ok(!early || early.word('kills') >= 12, 'eight kills are not enough in stage 2');
+});
+
+// ---- stage 3: the titan returns, and both earlier stages' ships fly in turn (no room for a third pair or boss in 128K) ----
+const withTitan3 = (hp = 70) => src => src.replace('boss=0 : bhp=0 : bxp=0 : bdir=1 : bclk=0', `boss=1 : bhp=${hp} : bxp=108 : bdir=1 : bclk=40`)
+  .replace('n6=0 : lvl=0', 'n6=0 : lvl=2');
+
+test('stage 3: the titan comes back enraged: it looks like stage 2\'s, fires a fan of nine and takes seventy hits', { skip }, () => {
+  const b = play(withTitan3()(frames(60)), []);
+  assert.equal(b.word('lvl'), 2);
+  assert.equal(b.word('bt'), 1, 'the titan\'s look and size');
+  assert.equal(b.word('bhp'), 70);
+  const x0 = b.word('bxp');
+  const colored = q => { const px = q.g.screen.pixels, W = q.g.screen.width; let n = 0;
+    for (let y = 16; y < 56; y++) for (let x = x0; x < x0 + 20; x++) if (![0, 7, 8, 9].includes(px[y * W + x])) n++; return n; };
+  const bare = colored(play(frames(60).replace('n6=0 : lvl=0', 'n6=0 : lvl=2'), []));
+  assert.ok(colored(b) > bare + 100, `titan pixels on screen (${colored(b)}, ${bare} without it)`);
+  let fan = false;
+  for (let n = 30; n <= 70 && !fan; n += 2) {
+    const q = play(withTitan3()(frames(n)), []);
+    const bySpeed = new Map();
+    for (let i = 0; i < q.word('nb'); i++) {
+      const key = q.word('by', i);
+      bySpeed.set(key, [...(bySpeed.get(key) ?? []), q.word('bvx', i) << 16 >> 16]);
+    }
+    fan = [...bySpeed.values()].some(v => v.length === 9 && v.slice().sort((x, y) => x - y).join() === '-4,-3,-2,-1,0,1,2,3,4');
+  }
+  assert.ok(fan, 'nine bullets leave together');
+});
+
+test('stage 3: beating the titan scores thirty and starts stage 1 again; sixteen kills bring it', { skip }, () => {
+  let ended = null;
+  for (let n = 40; n <= 400 && !ended; n += 20) {
+    const q = play(withTitan3(1)(frames(n)), [SPACE]);
+    if (q.word('boss') === 0) ended = q;
+  }
+  assert.ok(ended, 'the titan dies');
+  assert.ok(ended.word('score') >= 30, `thirty points (score ${ended.word('score')})`);
+  assert.equal(ended.word('lvl'), 0, 'back to stage 1');
+  let came = null, early = null;
+  for (let n = 100; n <= 400 && !came; n += 20) {
+    const q = play(frames(n).replace('kills=0', 'kills=15').replace('lvl=0', 'lvl=2'), [SPACE]);
+    if (q.word('boss') === 1) came = q;
+  }
+  assert.ok(came, 'the 16th kill starts the titan');
+  assert.ok(came.word('bhp') <= 70 && came.word('bhp') > 30, `seventy hits (${came?.word('bhp')})`);
+  for (let n = 100; n <= 600 && !early; n += 50) {
+    const q = play(frames(n).replace('kills=0', 'kills=9').replace('lvl=0', 'lvl=2'), [SPACE]);
+    if (q.word('boss') === 1) early = q;
+  }
+  assert.ok(!early || early.word('kills') >= 16, 'ten kills are not enough in stage 3');
+});
+
+test('stage 3 flies the ships of stage 1 on the left of the sky and of stage 2 on the right', { skip }, () => {
+  const fr = (bx, lvl = 2) => {
+    const q = play(frames(31).replace('n6=0 : lvl=0', `n6=0 : lvl=${lvl}`)
+      .replace('  frame+=1\n', `  frame+=1\n  if frame=30 : ne=2 : ex(0)=30 : ey(0)=20 : ety(0)=0 : ex(1)=120 : ey(1)=100 : ety(1)=1 : ebx(1)=${bx} : eclock(0)=99 : eclock(1)=99 : evx(0)=0 : evx(1)=0 : spawn=99\n`), []);
+    return q.g.machine.read8(q.r.linked.symbols.get('hsp_fr_1'));
+  };
+  assert.equal(fr(30), 5, 'a stage 1 diver from the left half: moving left is bank 2');
+  assert.equal(fr(100), 11, 'a stage 2 diver from the right half');
+  assert.equal(fr(100, 0), 5, 'in stage 1 the position makes no difference');
+  assert.equal(fr(30, 1), 11, 'nor in stage 2');
 });
 
 test('started the way BASIC starts it (IRQ unmasked, 60 Hz IRQ on), the game takes no interrupt', { skip }, () => {
