@@ -412,7 +412,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       if (value.type === 'gfx' && value.name === 'mmload') musicNodes.push(value);
       if (value.type === 'gfx' && (value.name === 'mmplay' || value.name === 'mmstop')) usesSfx ??= value;
       if (value.type === 'gfx' && value.name === 'mmplay') playNodes.push(value);
-      if (value.type === 'gfx' && ['buffer', 'picload', 'gsel', 'gmode', 'gcopy'].includes(value.name)) pictureNodes.push(value);
+      if (value.type === 'gfx' && ['buffer', 'picload', 'gsel', 'gmode', 'gcopy', 'celload', 'celdiv', 'celput'].includes(value.name)) pictureNodes.push(value);
       if (value.type === 'mes') usesMes ??= value;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') findScreen(child);
     }
@@ -1217,9 +1217,18 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   // seamless top to bottom. With 'terrmap' in the program every tile is also kept on its own so the map can change.
   // buffer id / picload "file.gif": a picture loaded at build time (gcopy copies from it); gsel 0 goes back to the screen.
   // gmode 0, 2, 5 or 6 (constant) sets how gcopy draws. See hsp-pictures.js.
+  // celload "f.gif"[,id] loads a picture like buffer+picload (an unused id when the id is left out or negative; -2 or no id reuses
+  // the id of the same file); celdiv id,w,h[,cx,cy] cuts it into w x h cells; celput id,no draws cell `no` at pos, moved by the
+  // center (cx,cy), like gcopy at 1:1, and moves pos right by the cell width. No zoom or rotation (the CoCo has no room for it).
   function loadPictures(added) {
     const pictures = new Map(), modes = new Set();
     let current = null;
+    const cels = new Map(), celFiles = new Map();
+    const taken = new Set();
+    for (const node of pictureNodes) {
+      if (node.name === 'buffer' && node.args[0]?.type === 'int') taken.add(node.args[0].value);
+      if (node.name === 'celload' && node.args[1]?.type === 'int' && node.args[1].value >= 1) taken.add(node.args[1].value);
+    }
     for (const node of pictureNodes) {
       const [a] = node.args;
       const constant = (arg, what) => { if (!arg || arg.type !== 'int') throw new CompileError(`'${node.name}' needs ${what} as a constant number.`, node.token); return arg.value; };
@@ -1238,6 +1247,49 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         if (gif.width % 2 || gif.width > 254 || gif.height > 255) throw new CompileError(`A picture must be an even width up to 254 and up to 255 high; '${a.value}' is ${gif.width}x${gif.height}.`, node.token);
         if (pictures.has(current)) throw new CompileError(`Buffer ${current} already has a picture.`, node.token);
         pictures.set(current, { width: gif.width, height: gif.height, pixels: gif.pixels });
+      } else if (node.name === 'celload') {
+        if (!a || a.type !== 'str' || node.args.length > 3) throw new CompileError("'celload' takes the GIF file name in quotes, then an optional window id: celload \"logo.gif\",1.", node.token);
+        const [, want, mode] = node.args;
+        if (want && want.type !== 'int') throw new CompileError("'celload' needs a constant window id (1 to 31, or celid_auto / celid_reuse).", want.token ?? node.token);
+        if (mode && (mode.type !== 'int' || mode.value !== 0)) throw new CompileError("'celload' takes only mode 0 (full color): the CoCo picture is already palette based.", node.token);
+        if (current !== null) throw new CompileError("'celload' cannot be used between 'buffer' and 'gsel 0'.", node.token);
+        if (!readAsset) throw new CompileError("'celload' needs a way to read files (build through tools/hsp.js).", node.token);
+        const reuse = !want || want.value === -2;
+        if (reuse && celFiles.has(a.value)) { node.celId = celFiles.get(a.value); continue; }
+        let id;
+        if (want && want.value >= 1) {
+          id = want.value;
+          if (id > 31) throw new CompileError("'celload' window ids are 1 to 31 (0 is the screen).", node.token);
+          if (pictures.has(id)) throw new CompileError(`Window ${id} already has a picture.`, node.token);
+        } else {
+          id = 1;
+          while (id <= 31 && (pictures.has(id) || taken.has(id))) id++;
+          if (id > 31) throw new CompileError("'celload' found no unused window id (1 to 31).", node.token);
+        }
+        let gif;
+        try { gif = readGif(readAsset(a.value)); } catch (error) { throw new CompileError(`Cannot read '${a.value}': ${error.message}`, a.token); }
+        if (gif.width % 2 || gif.width > 254 || gif.height > 255) throw new CompileError(`A picture must be an even width up to 254 and up to 255 high; '${a.value}' is ${gif.width}x${gif.height}.`, node.token);
+        pictures.set(id, { width: gif.width, height: gif.height, pixels: gif.pixels });
+        if (!celFiles.has(a.value)) celFiles.set(a.value, id);       // celid_reuse finds the first picture of that file
+        node.celId = id;
+        cels.set(id, { width: gif.width, height: gif.height, cw: gif.width, ch: gif.height, cx: 0, cy: 0 });
+      } else if (node.name === 'celdiv') {
+        const id = constant(a, 'the window id');
+        const picture = pictures.get(id);
+        if (!picture) throw new CompileError(`Window ${id} has no picture: 'celdiv' comes after 'celload'.`, node.token);
+        if (node.args.length < 3 || node.args.length > 5 || node.args.some(arg => arg.type !== 'int')) throw new CompileError("'celdiv' takes constant numbers: celdiv id,width,height[,centerx,centery].", node.token);
+        const [, w, h, cx = 0, cy = 0] = node.args.map(arg => arg.value);
+        const cw = w > 0 ? w : picture.width, ch = h > 0 ? h : picture.height;
+        if (cw % 2) throw new CompileError('A cell is an even number of pixels wide (two pixels share a byte).', node.token);
+        if (cw > picture.width || ch > picture.height) throw new CompileError(`A ${cw}x${ch} cell does not fit in the ${picture.width}x${picture.height} picture.`, node.token);
+        cels.set(id, { width: picture.width, height: picture.height, cw, ch, cx, cy });
+      } else if (node.name === 'celput') {
+        const id = constant(a, 'the window id');
+        const cel = cels.get(id) ?? (pictures.get(id) ? { width: pictures.get(id).width, height: pictures.get(id).height, cw: pictures.get(id).width, ch: pictures.get(id).height, cx: 0, cy: 0 } : null);
+        if (!cel) throw new CompileError(`Window ${id} has no picture ('celload' it first).`, node.token);
+        if (node.args.length < 2) throw new CompileError("'celput' takes the window id and the cell number: celput 1,3.", node.token);
+        if (node.args.length > 2) throw new CompileError("'celput' draws at 1:1 here: leave out zoomx, zoomy and angle (the CoCo has no room for scaling or turning).", node.token);
+        node.cel = { id, ...cel, cols: Math.floor(cel.width / cel.cw), rows: Math.floor(cel.height / cel.ch) };
       } else if (node.name === 'gsel') {
         if (constant(a, 'the window id') !== 0) throw new CompileError("'gsel' can only go back to the screen (gsel 0): drawing into a buffer is not supported.", node.token);
         current = null;
@@ -1487,6 +1539,28 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       case 'mmstop': need(0, 0); return call('hsp_mmstop', []);
       case 'gmode': if (graphics.hsp_gfx_gmode) ir.store(constInt(I8, args[0].value), graphics.hsp_gfx_gmode); return;
       case 'gcopy': return call('hsp_gcopy', [k16(args[0].value), ...args.slice(1).map(coord)]);
+      case 'celload': {
+        // stat = the window id the picture went to
+        ir.store(INT === I16 ? k16(node.celId) : k32(node.celId), bindTarget('stat', 'int', node.token).global);
+        return;
+      }
+      case 'celdiv': return;
+      case 'celput': {
+        const cel = node.cel, count = cel.cols * cel.rows;
+        const n = coord(args[1]);
+        const draw = main.createBlock('cel_draw'), done = main.createBlock('cel_done');
+        ir.condbr(ir.icmp('ult', n, k16(count)), draw, done);          // a cell number outside the sheet draws nothing
+        ir.setBlock(draw);
+        const x0 = ir.load(I16, graphics.hsp_gfx_posx), y0 = ir.load(I16, graphics.hsp_gfx_posy);
+        const col = ir.binary(Op.SREM, I16, n, k16(cel.cols)), row = ir.binary(Op.SDIV, I16, n, k16(cel.cols));
+        if (cel.cx || cel.cy) { call('hsp_posx', [ir.binary(Op.SUB, I16, x0, k16(cel.cx))]); call('hsp_posy', [ir.binary(Op.SUB, I16, y0, k16(cel.cy))]); }
+        call('hsp_gcopy', [k16(cel.id), ir.binary(Op.MUL, I16, col, k16(cel.cw)), ir.binary(Op.MUL, I16, row, k16(cel.ch)), k16(cel.cw), k16(cel.ch)]);
+        call('hsp_posx', [ir.binary(Op.ADD, I16, x0, k16(cel.cw))]);   // pos moves right by the cell width, as in HSP
+        call('hsp_posy', [y0]);
+        ir.br(done);
+        ir.setBlock(done);
+        return;
+      }
       case 'terrmap': {
         if (graphicsAdded.geometry.width === 160) {
           // terrmap row,col,tile: put tile `tile` in column `col` (0-9) of map row `row` (the rows of the map are tile-high

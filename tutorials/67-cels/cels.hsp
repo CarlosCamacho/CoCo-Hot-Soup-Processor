@@ -1,0 +1,20 @@
+; Lesson 67: a sprite sheet. celload loads the picture, celdiv cuts it into cells, celput draws cell number n at pos.
+; powerups.gif is 64x32: with 16x16 cells it is a sheet of 8 (4 across, 2 down), numbered left to right, top to bottom.
+screen 0, 160, 200, 24, 2
+terrain "../../games/shooter/art/terrain.gif", 16, 0, 16, 24, 2
+terrfill
+celload "../../games/shooter/art/powerups.gif", 1
+celdiv 1, 16, 16, 0, 0
+repeat 2                       ; both pages get the picture
+  pos 8, 8
+  repeat 8
+    celput 1, cnt               ; pos moves right by one cell after each celput
+  loop
+  pos 40, 60
+  celput 1, 5
+  celdiv 1, 16, 16, 8, 8       ; the center (8,8) is the point drawn at pos
+  pos 100, 100
+  celput 1, 6
+  celdiv 1, 16, 16, 0, 0
+  redraw
+loop

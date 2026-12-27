@@ -82,5 +82,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 64 | `64-hsv-colors` | `hsvcolor`, `rgbcolor` |
 | 65 | `65-computed-colors` | `color` with variables, the default screen |
 | 66 | `66-shapes` | `grect`, `gsquare` |
+| 67 | `67-cels` | `celload`, `celdiv`, `celput` |
 
 The whole game built from these lessons is `games/shooter/`.
