@@ -812,7 +812,7 @@
  {
   "name": "grect",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -824,7 +824,7 @@
  {
   "name": "gsquare",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {

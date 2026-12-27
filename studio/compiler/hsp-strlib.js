@@ -248,6 +248,73 @@ const rawLibrary = {
   wend
   return -1
 `,
+  // grect and gsquare fill a four-sided shape one row at a time: for each row, the leftmost and rightmost points where the four
+  // edges cross it, drawn with boxf. The corners are in __gpx/__gpy. A shape that is not convex still fills each row from its
+  // leftmost to its rightmost crossing.
+  shapes: `
+#deffunc __gpoly local lo, local hi, local yy, local k, local xa, local xb, local x1, local y1, local x2, local y2, local xi, local have, local j
+  lo = __gpy(0) : hi = lo
+  repeat 3
+    if __gpy(cnt + 1) < lo : lo = __gpy(cnt + 1)
+    if __gpy(cnt + 1) > hi : hi = __gpy(cnt + 1)
+  loop
+  if hi - lo > 4000 : return
+  yy = lo
+  while yy <= hi
+    have = 0
+    k = 0
+    while k < 4
+      j = (k + 1) \\ 4
+      x1 = __gpx(k) : y1 = __gpy(k) : x2 = __gpx(j) : y2 = __gpy(j)
+      if y1 = y2 {
+        if y1 = yy {
+          xi = x1
+          gosub *__gpoly_take
+          xi = x2
+          gosub *__gpoly_take
+        }
+      } else {
+        if (yy - y1) * (yy - y2) <= 0 {
+          xi = x1 + ((yy - y1) * (x2 - x1) * 2 + (y2 - y1)) / (2 * (y2 - y1))
+          gosub *__gpoly_take
+        }
+      }
+      k++
+    wend
+    if have : boxf xa, yy, xb, yy
+    yy++
+  wend
+  return
+*__gpoly_take
+  if have = 0 {
+    xa = xi : xb = xi : have = 1
+  } else {
+    if xi < xa : xa = xi
+    if xi > xb : xb = xi
+  }
+  return
+#deffunc __grect int cx, int cy, double a, int w, int h, local s, local c, local hx, local hy
+  s = sin(a)
+  c = cos(a)
+  hx = double(w) * 0.5
+  hy = double(h) * 0.5
+  __gpx(0) = cx + int(0.0 - hx * c + hy * s + 1000.5) - 1000
+  __gpy(0) = cy + int(0.0 - hx * s - hy * c + 1000.5) - 1000
+  __gpx(1) = cx + int(hx * c + hy * s + 1000.5) - 1000
+  __gpy(1) = cy + int(hx * s - hy * c + 1000.5) - 1000
+  __gpx(2) = cx + int(hx * c - hy * s + 1000.5) - 1000
+  __gpy(2) = cy + int(hx * s + hy * c + 1000.5) - 1000
+  __gpx(3) = cx + int(0.0 - hx * c - hy * s + 1000.5) - 1000
+  __gpy(3) = cy + int(0.0 - hx * s + hy * c + 1000.5) - 1000
+  __gpoly
+  return
+#deffunc __gsquare int id, int x0, int x1, int x2, int x3, int y0, int y1, int y2, int y3
+  palcolor (0 - id - 1) & 15
+  __gpx(0) = x0 : __gpx(1) = x1 : __gpx(2) = x2 : __gpx(3) = x3
+  __gpy(0) = y0 : __gpy(1) = y1 : __gpy(2) = y2 : __gpy(3) = y3
+  __gpoly
+  return
+`,
   // The easing functions (setease, getease, geteasef): curves for animation. Each curve is written for a run from 0 to 1, then
   // scaled by the range set with setease. In ease_loop mode the whole part of the time counts the laps, and every second lap runs
   // backwards.

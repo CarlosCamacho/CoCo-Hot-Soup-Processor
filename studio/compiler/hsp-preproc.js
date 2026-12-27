@@ -484,7 +484,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
 
   // newmod var, module, args... and delmod var become calls to the module's generated routines (see generateModule).
   function rewriteModuleStatements(statement) {
-    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease').map(name => name), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
+    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease' && name !== 'shapes').map(name => name), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('shapes') ? ['grect', 'gsquare'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
     if (!statement.some(x => isIdentTok(x) && heads.includes(x.value))) return statement;
     const pieces = [[]];
     const colons = [];
@@ -538,6 +538,26 @@ export function preprocess(tokens, { readFile = null } = {}) {
       if (args.length > 4) fail('exgoto takes a variable, a flag, a value and a label.', site);
       const [v, f, c, l] = args;
       return [...piece('if (', site), ...f, ...piece(') >= 0 { if (', site), ...v, ...piece(') >= (', site), ...c, ...piece(') { goto ', site), ...l, ...piece(' } } else { if (', site), ...v, ...piece(') <= (', site), ...c, ...piece(') { goto ', site), ...l, ...piece(' } }', site)];
+    }
+    if (name === 'grect') {
+      need(5, 'a center, an angle and a size: grect x,y,angle,width,height');
+      if (args.length > 5) fail('grect takes x, y, angle, width and height.', site);
+      return [...piece('__grect', site), ...joinWith(args, comma)];
+    }
+    if (name === 'gsquare') {
+      // gsquare -n,xs,ys: fill with palette entry n-1 (HSP: -1 to -256 are palette codes). Copying a picture and gradients are not supported.
+      need(3, 'a fill code and two arrays: gsquare -1,xs,ys');
+      const id = args[0];
+      const negative = id.length === 2 && isOpTok(id[0], '-') && id[1].type === 'int';
+      if (!negative || id[1].value < 1 || id[1].value > 256) fail("gsquare here only fills: it needs a constant code from -1 to -256 (palette entry n-1). Copying a picture (a window id) and gradient fills (gsquare_grad) are not supported.", id[0] ?? site);
+      if (args.length > 3 && args[3].length) fail('gsquare with a fill code takes only the two destination arrays.', site);
+      const name2 = list => (list.length === 1 && isIdentTok(list[0]) ? list[0] : null);
+      const xs = name2(args[1]), ys = name2(args[2]);
+      if (!xs || !ys) fail('gsquare needs the names of two arrays holding the four corners: gsquare -1,xs,ys.', site);
+      const element = (arr, k) => [{ ...arr }, paren('('), { ...site, type: 'int', value: k, text: String(k) }, paren(')')];
+      const coords = [];
+      for (const arr of [xs, ys]) for (let k = 0; k < 4; k++) coords.push(element(arr, k));
+      return [...piece('__gsquare', site), ...joinWith([id, ...coords], comma)];
     }
     if (name === 'setease') {
       need(2, 'a low value, a high value and a type: setease 100,200,ease_cubic_inout');
@@ -794,7 +814,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const libraryText = [];
   const noteWords = [...noteStatements, 'notemax', 'notesize', 'noteinfo', 'notefind'];
   for (const name of Object.keys(stringLibrary)) {
-    const words = name === 'notes' ? noteWords : name === 'ease' ? ['setease', 'getease', 'geteasef'] : [name];
+    const words = name === 'notes' ? noteWords : name === 'ease' ? ['setease', 'getease', 'geteasef'] : name === 'shapes' ? ['grect', 'gsquare'] : [name];
     if (!tokens.some(x => isIdentTok(x) && words.includes(x.value)) || words.some(w => declared.has(w)) || declared.has(`__${name}`)) continue;
     libraryUsed.push(name);
     libraryText.push(stringLibrary[name]);
@@ -865,7 +885,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   out.procs = procs;
   // The arrays of handles that newmod fills are declared at the very start of the program (they hold zero until then).
   const sortSize = Math.max(1, ...[...sortArrays.values()].map(a => a.n));
-  const noteDims = [...(libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, '__nsel = 0'] : []), ...(['sortval', 'sortstr', 'sortget'].some(n => libraryUsed.includes(n)) ? [`dim __sidx, ${sortSize}`] : []), ...(libraryUsed.includes('bcopy') ? ['dim __bcbuf, 576'] : []), ...(libraryUsed.includes('ease') ? ['__ez_start = 0.0', '__ez_diff = 0.0', '__ez_type = 0'] : [])];
+  const noteDims = [...(libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, '__nsel = 0'] : []), ...(['sortval', 'sortstr', 'sortget'].some(n => libraryUsed.includes(n)) ? [`dim __sidx, ${sortSize}`] : []), ...(libraryUsed.includes('bcopy') ? ['dim __bcbuf, 576'] : []), ...(libraryUsed.includes('ease') ? ['__ez_start = 0.0', '__ez_diff = 0.0', '__ez_type = 0'] : []), ...(libraryUsed.includes('shapes') ? ['dim __gpx, 4', 'dim __gpy, 4'] : [])];
   if (mathIncluded) {
     for (const x of out) {
       if (isIdentTok(x) && (/^DBL_/i.test(x.value) || x.value.toLowerCase() === 'distance2')) fail(`'${x.value}' of hspmath.as is not provided: ${x.value.toLowerCase() === 'distance2' ? 'it takes a pair of arrays' : 'a 16.16 real has no 64-bit double limits'}.`, x);

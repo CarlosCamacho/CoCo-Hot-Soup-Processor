@@ -1,0 +1,19 @@
+; Lesson 66: grect fills a rectangle turned by an angle (in radians); gsquare fills any four-sided shape.
+screen 0, 256, 200
+cls 4
+palcolor 11
+grect 64, 56, 0.5, 80, 36
+palcolor 13
+grect 190, 56, 1.0, 60, 30
+dim xs, 4
+dim ys, 4
+xs(0) = 20 : ys(0) = 120
+xs(1) = 110 : ys(1) = 110
+xs(2) = 90 : ys(2) = 180
+xs(3) = 10 : ys(3) = 160
+gsquare -10, xs, ys
+xs(0) = 150 : ys(0) = 130
+xs(1) = 240 : ys(1) = 125
+xs(2) = 200 : ys(2) = 190
+xs(3) = 170 : ys(3) = 150
+gsquare -7, xs, ys

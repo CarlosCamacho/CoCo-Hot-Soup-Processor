@@ -81,5 +81,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 63 | `63-easing` | `setease`, `getease`, `geteasef`, `double` parameters |
 | 64 | `64-hsv-colors` | `hsvcolor`, `rgbcolor` |
 | 65 | `65-computed-colors` | `color` with variables, the default screen |
+| 66 | `66-shapes` | `grect`, `gsquare` |
 
 The whole game built from these lessons is `games/shooter/`.
