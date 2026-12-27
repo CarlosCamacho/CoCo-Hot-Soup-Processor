@@ -94,3 +94,10 @@ test('mes options and font refuse what they cannot do', { skip }, () => {
   assert.match(message(head + 'font "x", "big"\n'), /size and style of 'font' are whole numbers/);
   assert.match(message(head + 'font\n'), /'font' takes a name/);
 });
+
+test('the fast whole-glyph drawer is linked only where mes uses it (a plain screen), not on a scrolling or paged one', { skip }, () => {
+  const has = source => { const r = buildHsp(source, { exit: 'return', baseDir: new URL('../games/shooter/art/', import.meta.url).pathname }); assert.ok(r.ok, JSON.stringify(r.diagnostics)); return r.linked.symbols.has('hsp_pchar_raw'); };
+  assert.equal(has('screen 0,256,200\nmes "A"\n'), true);
+  assert.equal(has('screen 0,256,200,208\nmes "A"\n'), false, 'a scrolling screen draws a glyph pixel by pixel');
+  assert.equal(has('screen 0,160,200,24,2\nterrain "terrain.gif",0,0,16,24,2\nterrfill\nmes "A"\nredraw\n'), false, 'so does a paged one: 234 bytes of the image saved');
+});

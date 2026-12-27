@@ -1495,7 +1495,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
         skip, 'LEAU    1,U', 'TFR     Y,D', 'ASLB', 'ROLA', 'ASLB', 'ROLA', 'TFR     D,Y');
     }
     o('LEAU    -3,U', 'hsp_pc_next', `LEAU    ${pitch},U`, 'DEC     4,S', 'BNE     hsp_pc_row', 'LEAS    6,S', 'PULS    Y,U,PC', 'hsp_pc_nib', 'FCB     $00,$0F,$F0,$FF');
-    objects.push({ name: 'hsp_pchar.asm', text: T.join('\n') + '\n', resident: true });
+    if (!virtual) objects.push({ name: 'hsp_pchar.asm', text: T.join('\n') + '\n', resident: true });   // (a scrolling or paged screen draws a glyph pixel by pixel: no use for it)
     refs.hsp_pchar_raw = module.addGlobal(new GlobalValue('hsp_pchar_raw', { isFunction: true }));
     const { fn, ir, params: [text, nocr] } = declare('hsp_gmes', [PTR, I16]);
     const p = ir.alloca(2, 'p'); const x = ir.alloca(2, 'x'); const y = ir.alloca(2, 'y');
