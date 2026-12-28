@@ -1,4 +1,4 @@
-// The start-up screen every compiled graphics program shows first: "MADE WITH COCO HSP" in the standard 5x7 font, white-on-black
+// The start-up screen every compiled graphics program shows first: "MADE WITH COCO HSP" in the standard 5x7 font, bold, white-on-black
 // in a 320x200 4-color GIME screen, its color stepping through the CoCo's eight colors (green, yellow, blue, red, buff, cyan,
 // magenta, orange), then the program starts. It is a small piece of hand-written 6809 code, the shapes of the twelve different
 // letters (expanded to twice their size when it is built, from Kit's font) and the text, about 400 bytes in all, loaded into BASIC's
@@ -22,10 +22,13 @@ const SCALE = 2, CELL_BYTES = 3, GLYPH_ROWS = FONT.height, ROW_BYTES = 80;      
 const hex = v => '$' + v.toString(16).toUpperCase();
 const fcb = list => '        FCB     ' + list.map(hex).join(',');
 
-// A glyph row (5 pixels, bit 7 first) as the 3 bytes of 2-bit pixels it takes at double width: color 1 where lit.
+// A glyph row (5 pixels, bit 7 first) as the 3 bytes of 2-bit pixels it takes at double width: color 1 where lit. Bold: every lit
+// pixel is smeared one screen pixel to the right, so the strokes are 3 pixels wide (a screen pixel is taller than it is wide, so
+// the 2-row horizontal strokes come out about as heavy) and the letters keep a 1-pixel gap in their 12-pixel cell.
 const expand = bits => {
   let word = 0;
   for (let i = 0; i < FONT.width; i++) if (bits & (0x80 >> i)) word |= (1 << (22 - 4 * i)) | (1 << (20 - 4 * i));
+  word |= word >> 2;
   return [(word >> 16) & 255, (word >> 8) & 255, word & 255];
 };
 const letters = [...new Set(splashText.replace(/ /g, ''))];                      // the twelve different letters, in order of appearance

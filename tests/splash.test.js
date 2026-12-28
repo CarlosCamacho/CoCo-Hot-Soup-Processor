@@ -48,12 +48,12 @@ test('a graphics program starts with the splash: the text, cycling the eight CoC
   assert.ok(shot, 'the text was on the screen');
   assert.equal(colors[0][0], 0, 'the colors start black');
   assert.equal(colors[1][1], 0x35, '320 wide, 4 colors, 200 lines');
-  // The text, from the font's own rows, 2x2 screen pixels to a font pixel, 12 pixels to a letter, in palette color 1.
+  // The text, from the font's own rows, 2x2 screen pixels to a font pixel (and one more to the right: bold), 12 pixels to a letter, in palette color 1.
   const want = new Uint8Array(320 * 200);
   [...splashText].forEach((ch, cell) => {
     if (ch === ' ') return;
     glyphRows(ch.charCodeAt(0)).forEach((bits, row) => {
-      for (let col = 0; col < 5; col++) if (bits & (0x80 >> col)) for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+      for (let col = 0; col < 5; col++) if (bits & (0x80 >> col)) for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 3; dx++) {          // bold: 2 pixels wide, smeared 1 more to the right
         want[(splashLayout.top + row * 2 + dy) * 320 + splashLayout.left * 4 + cell * 12 + col * 2 + dx] = 1;
       }
     });
