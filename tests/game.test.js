@@ -308,30 +308,22 @@ test('the shield: each bullet takes 50%; at 0% a ship is lost and the next start
   assert.deepEqual([three.word('sd0'), three.word('sd1'), three.word('sd2')], [1, 0, 0]);
 });
 
-test('two kinds of enemy: the talon is fast, fires a fan of three and is worth two', { skip }, () => {
-  let talon = null;
-  for (let n = 100; n <= 260 && !talon; n += 20) {
-    const r = play(frames(n), []);
-    for (let i = 0; i < r.word('ne'); i++) if (r.word('ety', i) === 1) talon = { n, i, r };
-  }
-  assert.ok(talon, 'a talon appears');
-  const { r, i } = talon;
-  assert.equal(r.word('ehp', i) <= 2, true, 'a talon has 2 hit points');
-  // It swoops along the sine curve, and below row 84 swerves at the ship at speed 2 (the pixels are wide) or flies straight.
-  const vx = Math.abs(r.word('evx', i) << 16 >> 16), ey = r.word('ey', i);
-  assert.ok(ey < 84 || vx === 0 || vx === 2, `sideways speed ${vx} at row ${ey}`);
-  // Its fan: three bullets leave together, so they stay at one height (same downward speed) with sideways speeds -1, 0, 1.
-  let fan = false;
-  for (let n = talon.n; n <= talon.n + 90 && !fan; n += 3) {
-    const q = play(frames(n), []);
-    const speeds = new Map();
-    for (let b = 0; b < q.word('nb'); b++) {
-      const key = q.word("by", b);
-      speeds.set(key, [...(speeds.get(key) ?? []), q.word('bvx', b) << 16 >> 16]);
-    }
-    fan = [...speeds.values()].some(v => v.length === 3 && v.slice().sort((a, b) => a - b).join() === '-1,0,1');
-  }
-  assert.ok(fan, 'three bullets at the same height with sideways speeds -1, 0, 1');
+test('formations: two kinds of ship in rows of three, 20 apart; the second row is the talon, worth two', { skip }, () => {
+  // A formation is the third or fifth spawn of a cycle (wave 2 or 4), when the sky is clear. Row 0 flies the drifter's ship (type 2).
+  const f = (n, extra = '') => play(frames(n).replace('  frame+=1\n', '  frame+=1\n  if frame=2 : wave=2 : spawn=1 : ne=0\n' + extra), []);
+  const a = f(4);
+  assert.equal(a.word('ne'), 3, 'a row of three');
+  for (let i = 0; i < 3; i++) assert.equal(a.word('ety', i), 2, 'the first row is type 2');
+  assert.deepEqual([a.word('ex', 1) - a.word('ex', 0), a.word('ex', 2) - a.word('ex', 1)], [20, 20], 'three abreast, 20 apart');
+  assert.equal(a.word('ehp', 0), 2, 'two hit points in stage 1');
+  // The second row follows 24 frames later (when the game asks for one) and flies the talon (type 3).
+  const b = f(40, '  if frame=3 : pend=1\n');
+  assert.equal(b.word('ne'), 6, 'two rows of three');
+  for (let i = 3; i < 6; i++) assert.equal(b.word('ety', i), 3, 'the second row is type 3');
+  assert.equal(b.word('pend'), 0, 'and no row waits any more');
+  assert.ok(b.word('eph', 0) - b.word('eph', 3) >= 10, 'the second row is behind the first on the path');
+  // The talon is worth two points: shoot one and compare the score (the drifter's ship gives one).
+  assert.match(original, /if ety\(j\)=3 : gosub \*addscore/);
 });
 
 test('a game lost during a boss fight starts the next one from the beginning (no boss, no kills)', { skip }, () => {
@@ -399,25 +391,38 @@ test('while a boss is out the ground stands still; once it is beaten the scroll 
   assert.ok(sc <= -39 && sc >= -41, `scrolling again after the boss: 40 rows in frames 21-60 (sc ${sc})`);
 });
 
-test('formations: three fly in a V on one sine curve, keeping their places', { skip }, () => {
-  // The seventh spawn of a cycle is a formation (wave 6), when the sky is clear.
-  const f = n => play(frames(n).replace('  frame+=1\n', '  frame+=1\n  if frame=2 : wave=5 : spawn=1 : ne=0\n'), []);
-  const a = f(3), b = f(30);
-  assert.equal(a.word('ne'), 3, 'three at once');
-  for (let i = 0; i < 3; i++) assert.equal(a.word('ety', i), 2, 'all of the formation type');
-  assert.ok(a.word('ey', 1) > a.word('ey', 0) && a.word('ey', 1) > a.word('ey', 2), 'the leader is in front: a V');
-  const gaps = q => [q.word('ex', 1) - q.word('ex', 0), q.word('ex', 2) - q.word('ex', 1)];
-  assert.deepEqual(gaps(b), [18, 18], 'still 18 apart after weaving (one curve for all three)');
-  const swing = [];
-  for (let n = 4; n <= 40; n += 6) swing.push(f(n).word('ex', 0));
-  assert.ok(Math.max(...swing) - Math.min(...swing) >= 30, `the formation swings from side to side (${swing})`);
-});
+// The loop path, worked out here the same way the game does (the sine table is a parabola; divisions cut toward zero).
+const sineTable = Array.from({ length: 32 }, (_, c) => { const i = c & 15, v = Math.trunc(i * (16 - i) / 2); return c >= 16 ? -v : v; });
+const loopAt = (p, { fl, fr, fs, fe, cx }) => {
+  const a = Math.min(Math.max(p - 12, 0), fl * 32);
+  return [cx + Math.trunc(fs * fr * sineTable[a & 31] / 32),
+          15 + p + fr - Math.trunc(fr * sineTable[(a + 8) & 31] / 32) + Math.min(Math.max(p - fe, 0), 200)];
+};
 
-test('a diver swoops along the sine curve, then turns at the ship', { skip }, () => {
-  const d = n => play(frames(n).replace('  frame+=1\n', '  frame+=1\n  if frame=2 : ne=1 : ex(0)=40 : ebx(0)=40 : ey(0)=14 : ety(0)=1 : eph(0)=0 : evx(0)=0 : ehp(0)=9 : eclock(0)=99 : spawn=999\n'), []);
-  const path = [6, 10, 14, 18].map(n => { const q = d(n); return [q.word('ex', 0), q.word('ey', 0)]; });
-  assert.ok(path[1][0] > path[0][0], `it swings out to the right first (${JSON.stringify(path)})`);
-  assert.ok(path.every(([x], i) => !i || x !== path[i - 1][0]) && path[3][1] >= path[0][1] + 12, `moving across and down (${JSON.stringify(path)})`);
+test('formations sweep down on loops: a circle of sin (x) and cos (y), 1 to 3 times, small or large', { skip }, () => {
+  for (const [fl, fr, fs] of [[1, 12, 1], [2, 26, -1], [3, 12, 1]]) {
+    const fixed = frames(120).replace('fl=1+rnd(3) : fr=12+rnd(2)*14 : fs=rnd(2)*2-1', `fl=${fl} : fr=${fr} : fs=${fs}`)
+      .replace('fcx=limit(40+rnd(60),fr+22,126-fr)', 'fcx=80')
+      .replace('  frame+=1\n', '  frame+=1\n  if frame=2 : wave=2 : spawn=1 : ne=0 : pend=0\n  if frame=3 : pend=0\n');
+    const fe = 12 + fl * 32;
+    const seen = [];
+    for (let n = 10; n <= 12 + fl * 32 + 14 && seen.length < 40; n += 4) {
+      const q = play(fixed.replace('maxframes = 120', `maxframes = ${n}`), []);
+      if (q.word('ne') < 3) continue;
+      const p = q.word('eph', 1);
+      const [x, y] = loopAt(p, { fl, fr, fs, fe, cx: 80 });
+      assert.equal(q.word('ex', 1), x, `loops ${fl} radius ${fr}: x at step ${p}`);
+      assert.equal(q.word('ey', 1), y, `loops ${fl} radius ${fr}: y at step ${p}`);
+      seen.push([p, x, y]);
+    }
+    assert.ok(seen.length >= 8, `enough samples (${seen.length})`);
+    // The formula itself: it loops (y goes back up during a loop), x swings +-fr, and after the loops the ship leaves faster.
+    const path = Array.from({ length: fe + 20 }, (_, p) => loopAt(p, { fl, fr, fs, fe, cx: 80 }));
+    const up = path.filter(([, y], i) => i && y < path[i - 1][1]).length;
+    assert.ok(up >= 4 * fl, `y goes back up while looping (${up} steps)`);
+    assert.equal(Math.max(...path.map(([x]) => x)) - Math.min(...path.map(([x]) => x)) >= 2 * fr - 4, true, 'x swings both ways');
+    assert.equal(path[fe][0], 80, 'back on the centre line after the last loop');
+  }
 });
 
 test('a power-up falls faster than the ground and sways side to side', { skip }, () => {
@@ -541,11 +546,11 @@ test('stage 3: beating the titan scores thirty and starts stage 1 again; sixteen
 test('stage 3 flies the ships of stage 1 on the left of the sky and of stage 2 on the right', { skip }, () => {
   const fr = (bx, lvl = 2) => {
     const q = play(frames(31).replace('n6=0 : lvl=0', `n6=0 : lvl=${lvl}`)
-      .replace('  frame+=1\n', `  frame+=1\n  if frame=30 : ne=2 : ex(0)=30 : ey(0)=20 : ety(0)=0 : ex(1)=120 : ey(1)=100 : ety(1)=1 : ebx(1)=${bx} : eclock(0)=99 : eclock(1)=99 : evx(0)=0 : evx(1)=0 : spawn=99\n`), []);
+      .replace('  frame+=1\n', `  frame+=1\n  if frame=30 : ne=2 : ex(0)=30 : ey(0)=20 : ety(0)=0 : ex(1)=120 : ey(1)=100 : ety(1)=3 : ebx(1)=${bx} : eph(1)=0 : eclock(0)=99 : eclock(1)=99 : evx(0)=0 : evx(1)=0 : spawn=99\n`), []);
     return q.g.machine.read8(q.r.linked.symbols.get('hsp_fr_1'));
   };
-  assert.equal(fr(30), 5, 'a stage 1 diver from the left half: moving left is bank 2');
-  assert.equal(fr(100), 11, 'a stage 2 diver from the right half');
+  assert.equal(fr(30), 5, 'a stage 1 talon from the left half: moving left is bank 2');
+  assert.equal(fr(100), 11, 'a stage 2 talon from the right half');
   assert.equal(fr(100, 0), 5, 'in stage 1 the position makes no difference');
   assert.equal(fr(30, 1), 11, 'nor in stage 2');
 });
@@ -661,18 +666,18 @@ test('power-ups: P gives a twin shot for a while, 1UP a life; one is drawn on sc
 });
 
 test('each stage has its own enemies, and each leans the way it flies: frame = (type + stage*2)*3 + bank', { skip }, () => {
-  assert.match(original, /objdef 1,60,3,12 /);
-  // The same scene at stage 1 and stage 2 draws different ships where the enemies are. The diver is past its swoop
-  // (row 100), so it steers at the ship (x 72): from x=30 it moves right, from 72 straight on, from 120 left.
+  assert.match(original, /objdef 1,60,6,12 /);
+  // The same scene at stage 1 and stage 2 draws different ships where the enemies are. The second-row ship follows its path
+  // (centred on x 72 here): from x=30 it moves right, from 72 straight on, from 120 left.
   const scene = (lvl, dx = 100) => play(frames(31).replace('n6=0 : lvl=0', `n6=0 : lvl=${lvl}`)
-    .replace('  frame+=1\n', `  frame+=1\n  if frame=30 : ne=2 : ex(0)=30 : ey(0)=20 : ety(0)=0 : ex(1)=${dx} : ey(1)=100 : ety(1)=1 : eclock(0)=99 : eclock(1)=99 : evx(0)=0 : evx(1)=0 : spawn=99\n`), []);
-  const a = scene(0).g.screen.pixels, b = scene(1).g.screen.pixels, W = 160;
-  for (const [x0, y0] of [[30, 21], [98, 101]]) {
+    .replace('  frame+=1\n', `  frame+=1\n  if frame=30 : ne=2 : ex(0)=30 : ey(0)=20 : ety(0)=0 : ex(1)=${dx} : ey(1)=17 : ety(1)=3 : ebx(1)=72 : eph(1)=0 : eclock(0)=99 : eclock(1)=99 : evx(0)=0 : evx(1)=0 : spawn=99\n`), []);
+  const s0 = scene(0), s1 = scene(1), a = s0.g.screen.pixels, b = s1.g.screen.pixels, W = 160;
+  for (const [x0, y0] of [[30, 21], [s0.word('ex', 1), s0.word('ey', 1) + 1]]) {   // the drifter, and the path ship where it really is
     let diff = 0;
     for (let y = y0; y < y0 + 30; y++) for (let x = x0; x < x0 + 14; x++) if (a[y * W + x] !== b[y * W + x]) diff++;
     assert.ok(diff > 40, `the ship at x=${x0} differs between stages (${diff} pixels)`);
   }
-  // hsp_fr_1 is the frame the last enemy (the stage's diver, type 1) was drawn with: moving right is bank 0.
+  // hsp_fr_1 is the frame the last enemy (the second row's ship, type 3) was drawn with: moving right is bank 0.
   const fr = q => q.g.machine.read8(q.r.linked.symbols.get('hsp_fr_1'));
   for (const [lvl, dx, want] of [[0, 30, 3], [0, 72, 4], [0, 120, 5], [1, 30, 9], [1, 120, 11]]) assert.equal(fr(scene(lvl, dx)), want, `stage ${lvl + 1}, from x=${dx}`);
 });

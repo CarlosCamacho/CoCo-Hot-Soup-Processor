@@ -104,6 +104,12 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   const ff99 = (lines << 5) | (hres << 2) | 0b10;       // 16 colors
   const base = (0x30 * 0x2000) >> 3;                    // $FF9D/$FF9E: physical address / 8
   const refs = {};
+  // The 16 palette registers are loaded by a small loop over a 16-byte table (one for an RGB monitor, one for a TV), not 16
+  // straight stores: about 100 bytes smaller wherever the colors are set more than once. Same order, same values.
+  const palLoad = {
+    rgb: module.addGlobal(new GlobalValue('hsp_palld_rgb', { isFunction: true })),
+    tv: module.addGlobal(new GlobalValue('hsp_palld_tv', { isFunction: true })),
+  };
   const global = (name, size) => module.addGlobal(new GlobalValue(name, { size }));   // external: the fill routine imports them
   const cur = global('hsp_gfx_color', 1);               // the drawing color, as a byte of two equal nibbles
   const bank = global('hsp_gfx_bank', 1);               // the block now in the drawing window
@@ -153,7 +159,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
       refs.hsp_terrain = module.addGlobal(new GlobalValue('hsp_terrain', { isFunction: true }));
       ir.call(IRType.VOID, refs.hsp_terrain, []);      // fill both pages with the terrain pattern
     }
-    palette.forEach((value, index) => write(ir, 0xffb0 + index, value));   // now the colors
+    ir.call(IRType.VOID, palLoad.rgb, []);                                  // now the colors
     ir.ret();
   }
 
@@ -265,10 +271,10 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     const onRgb = fn.createBlock('rgb');
     ir.condbr(ir.icmp('ne', mode, k16(0)), onTv, onRgb);
     ir.setBlock(onTv); ir.store(k8(1), cmpMode);
-    compositePalette.forEach((value, index) => write(ir, 0xffb0 + index, value));
+    ir.call(IRType.VOID, palLoad.tv, []);
     ir.ret();
     ir.setBlock(onRgb); ir.store(k8(0), cmpMode);
-    palette.forEach((value, index) => write(ir, 0xffb0 + index, value));
+    ir.call(IRType.VOID, palLoad.rgb, []);
     ir.ret();
   }
 
@@ -760,6 +766,11 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   // routines (assembly) and the IR function hsp_sprput_<id>(x, y), which clips the whole sprite to the screen
   // (a sprite not entirely on screen is not drawn), maps the window and calls the routine.
   const objects = [];
+  objects.push({ name: 'hsp_palld.asm', resident: true, text: ['        SECTION .text', '        EXPORT  hsp_palld_rgb', '        EXPORT  hsp_palld_tv',
+    'hsp_palld_rgb', '        LDX     #hsp_pal_rgb', '        BRA     hsp_pal_go', 'hsp_palld_tv', '        LDX     #hsp_pal_tv',
+    'hsp_pal_go', '        PSHS    Y', '        LDY     #$FFB0', '        LDB     #16',
+    'hsp_pal_lp', '        LDA     ,X+', '        STA     ,Y+', '        DECB', '        BNE     hsp_pal_lp', '        PULS    Y,PC',
+    'hsp_pal_rgb', `        FCB     ${palette.join(',')}`, 'hsp_pal_tv', `        FCB     ${compositePalette.join(',')}`, ''].join('\n') });
   const sprites = new Map();
   // withPut: also make the sprput entry (a stub, an IR wrapper and, when banked, a veneer). A sprite that only objects draw
   // does not need it, and each veneer is 12 resident bytes.
