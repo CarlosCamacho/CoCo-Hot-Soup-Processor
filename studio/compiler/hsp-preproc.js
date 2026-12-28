@@ -360,7 +360,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
         sdimCaps.set(list[i + 1].value, list[i + 3].value);
         if (isOpTok(list[i + 4] ?? {}, ',') && (list[i + 5] ?? {}).type === 'int' && !isOpTok(list[i + 6] ?? {}, ',')) sdimCounts.set(list[i + 1].value, list[i + 5].value);
       }
-      if (isIdentTok(t) && ['dim', 'dim16', 'ddim', 'sdim'].includes(t.value) && isIdentTok(list[i + 1] ?? {})) {
+      if (isIdentTok(t) && ['dim', 'dim16', 'ddim', 'sdim', 'ldim', 'newlab'].includes(t.value) && isIdentTok(list[i + 1] ?? {})) {
         userDims.add(list[i + 1].value);
         if (t.value !== 'sdim' && isOpTok(list[i + 2] ?? {}, ',') && (list[i + 3] ?? {}).type === 'int' && !isOpTok(list[i + 4] ?? {}, ',')) userDimSizes.set(list[i + 1].value, list[i + 3].value);
       }

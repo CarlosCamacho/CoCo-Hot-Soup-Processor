@@ -71,6 +71,8 @@ export function parse(text, options = {}) {
 
   function parsePrimary() {
     const token = next();
+    // *name as a value: a label to keep in a variable or an array and jump to later (goto a(i), gosub lb).
+    if (isOp(token, '*') && peek().type === 'ident' && peek().offset === token.end) { const name = next(); return { type: 'labelref', name: name.value, token: name }; }
     switch (token.type) {
       case 'int': return { type: 'int', value: token.value, token };
       case 'real':
@@ -259,13 +261,11 @@ export function parse(text, options = {}) {
       }
       case 'loop': fail("'loop' without a matching 'repeat'.", token); break;
       case 'break': case 'continue': next(); return { type: word, token };
-      case 'goto': {
+      case 'goto': case 'gosub': {
         next();
-        return { type: 'goto', label: parseLabelRef(), token };
-      }
-      case 'gosub': {
-        next();
-        return { type: 'gosub', label: parseLabelRef(), token };
+        // goto *label is fixed; goto expression (a variable or array element holding a label) is worked out when it runs.
+        if (isOp(peek(), '*') && peek(1).type === 'ident' && peek(1).offset === peek().end) return { type: word, label: parseLabelRef(), token };
+        return { type: word === 'goto' ? 'cgoto' : 'cgosub', value: parseExpression(), token };
       }
       case '__fcall': {          // a #deffunc call written by the preprocessor: __fcall *label, arg, arg
         next();
@@ -356,7 +356,7 @@ export function parse(text, options = {}) {
         }
         return { type: 'seq', body: [{ type: 'assign', name, op: '=', value, token }, chain], token };
       }
-      case 'dim': case 'dim16': case 'ddim': {
+      case 'dim': case 'dim16': case 'ddim': case 'ldim': case 'newlab': {          // (ldim and newlab make arrays of labels: whole numbers here)
         next();
         const name = next();
         if (name.type !== 'ident') fail(`'${word}' needs an array name.`, name);

@@ -81,10 +81,13 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   const fatals = new Map();
   const gosubSites = [];
   let returnBlock = null;
+  let labelJump = null;                      // computed goto/gosub: { global (the label's number), block (the shared jump) }
   let stackGlobals = null;
   // 'cnt' is dynamic in HSP: a subroutine sees the innermost loop of its caller.
   // That is not modeled yet, so 'cnt' is refused where a subroutine is being lowered.
   const subroutines = new Set();
+  const labelIds = new Map();              // label name -> the number its value has (*name used as a value)
+  let computedGosub = false;
   const functions = program.functions ?? new Map();   // #defcfunc functions: called as name(args) inside expressions
   let callCount = 0;
   let usesSpeed = false;
@@ -92,12 +95,17 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     if (Array.isArray(value)) value.forEach(scan);
     else if (value && typeof value === 'object') {
       if (value.type === 'gosub' || value.type === 'fcall') subroutines.add(value.label.name);
+      if (value.type === 'labelref' && !labelIds.has(value.name)) labelIds.set(value.name, labelIds.size + 1);      // label values: 1, 2, 3... (0 is no label)
+      if (value.type === 'cgosub') computedGosub = true;
       if (value.type === 'call') subroutines.add(functions.get(value.name).label);
       if (value.type === 'speed') usesSpeed = true;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') scan(child);
     }
   };
   scan(program);
+  // A label value can be the target of a gosub whose label cannot be seen (gosub lb), so with one in the program every label
+  // taken as a value counts as a subroutine ('cnt' inside is refused there, as in any subroutine).
+  if (computedGosub) for (const name of labelIds.keys()) subroutines.add(name);
   for (const fn of functions.values()) scan(fn);
 
   // Recursion: which function can call which. A call from F to G needs F's parameters and locals saved when G can get back
@@ -535,6 +543,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     switch (node.type) {
       case 'str': return 'str';
       case 'int': case 'cnt': return 'int';
+      case 'labelref': return 'int';
       case 'real':
         if (INT !== I32) bad('Real numbers need 32-bit ints (not #int16).', node);
         return 'dbl';
@@ -684,6 +693,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       case 'int':
         if (intBits === 16 && (node.value < -32768 || node.value > 65535)) bad('This constant does not fit in a 16-bit int (#int16).', node);
         return imm(node.value);
+      case 'labelref': labelOf(node.name, node); return imm(labelIds.get(node.name));
       case 'var':
         if (arrays.has(node.name)) { const array = arrays.get(node.name); return loadElement(array, elementAddress(array, [])); }
         return ir.load(INT, slot(node.name));
@@ -1059,6 +1069,15 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         returnBlock ??= main.createBlock('return');
         return jump(returnBlock);
       case 'goto': return jump(labelOf(node.label.name, node.label.token).block);
+      case 'cgoto': case 'cgosub': {
+        // goto/gosub a label held in a variable: its number goes to hsp_lab and one shared block (made at the end, when every label
+        // taken as a value is known) jumps to the label with that number.
+        const value = expression(node.value);
+        labelJump ??= { global: module.addGlobal(new GlobalValue('hsp_lab', { size: 2, linkage: 'internal' })), block: main.createBlock('label_jump') };
+        ir.store(INT === I16 ? value : ir.convert(Op.TRUNC, I16, value), labelJump.global);
+        if (node.type === 'cgoto') return jump(labelJump.block);
+        return gosub({ type: 'gosub', block: labelJump.block });
+      }
       case 'end': if (nesting === 0) inSubroutine = false; finish(); ir.ret(); dead(); return;
       case 'onevent': if (node.label) labelOf(node.label.name, node.label.token); return;
       case 'modfull': ir.br(fatal('MODULE POOL FULL')); dead(); return;
@@ -2241,7 +2260,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       stack: module.addGlobal(new GlobalValue('hsp_gosub_stack', { size: gosubDepth, linkage: 'internal' })),
       depth: module.addGlobal(new GlobalValue('hsp_gosub_depth', { size: 2, linkage: 'internal' })),
     };
-    const target = labelOf(node.label.name, node.label.token);
+    const target = node.block ? { block: node.block } : labelOf(node.label.name, node.label.token);
     const depth = ir.load(I16, stackGlobals.depth);
     const push = main.createBlock('gosub');
     ir.condbr(ir.icmp('ult', depth, k16(gosubDepth)), push, fatal('GOSUB STACK OVERFLOW'));
@@ -2427,6 +2446,10 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   ir.ret();
   for (const [name, label] of labels) {
     if (!label.defined) throw new CompileError(`Label '*${name}' is not defined.`, label.token);
+  }
+  if (labelJump) {
+    ir.setBlock(labelJump.block);
+    ir.switchOn(ir.load(I16, labelJump.global), fatal('INVALID LABEL'), [...labelIds].map(([name, id]) => ({ value: id, block: labels.get(name).block })));
   }
   if (returnBlock) {
     ir.setBlock(returnBlock);

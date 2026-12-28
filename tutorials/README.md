@@ -84,5 +84,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 66 | `66-shapes` | `grect`, `gsquare` |
 | 67 | `67-cels` | `celload`, `celdiv`, `celput` |
 | 68 | `68-start-up-screen` | the "MADE WITH COCO HSP" start-up screen (eight cycling colors), `--no-splash` |
+| 69 | `69-label-values` | `*label` as a value, `ldim`, `goto`/`gosub` through a variable or table |
 
 The whole game built from these lessons is `games/shooter/`.

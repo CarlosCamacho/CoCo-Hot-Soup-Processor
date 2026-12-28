@@ -1,0 +1,40 @@
+; Labels as values: *name stored in a variable or an array, then used with goto and gosub.
+ldim table, 3
+table(0) = *zero, *one, *two
+repeat 3
+  gosub table(cnt)
+loop
+lb = *bye
+i = 1
+gosub table(i)
+; a state machine: each state names the following one
+ldim succ, 3
+succ(0) = *s1, *s2, *s3
+st = 0
+*dispatch
+  goto succ(st)
+*s1
+  mes "state 1" : st = 1 : goto *dispatch
+*s2
+  mes "state 2" : st = 2 : goto *dispatch
+*s3
+  mes "state 3"
+  gosub lb
+  lb = *twice
+  gosub lb
+  end
+*bye
+  mes "bye"
+  return
+*twice
+  mes "twice"
+  return
+*zero
+  mes "zero"
+  return
+*one
+  mes "one"
+  return
+*two
+  mes "two"
+  return

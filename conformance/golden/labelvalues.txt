@@ -1,0 +1,9 @@
+zero
+one
+two
+one
+state 1
+state 2
+state 3
+bye
+twice

@@ -1,0 +1,32 @@
+; A menu where each choice names the routine that runs it.
+ldim action, 3
+action(0) = *start, *options, *quit
+choice = 0
+repeat 3
+  choice = cnt
+  mes "choice " + choice + ":"
+  gosub action(choice)
+loop
+
+; A label can also sit in a plain variable and be changed while the program runs.
+handler = *quiet
+gosub handler
+handler = *loud
+gosub handler
+end
+
+*start
+  mes "  start the game"
+  return
+*options
+  mes "  show the options"
+  return
+*quit
+  mes "  leave"
+  return
+*quiet
+  mes "shh"
+  return
+*loud
+  mes "HEY"
+  return

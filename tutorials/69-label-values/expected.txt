@@ -1,0 +1,8 @@
+choice 0:
+  start the game
+choice 1:
+  show the options
+choice 2:
+  leave
+shh
+HEY
