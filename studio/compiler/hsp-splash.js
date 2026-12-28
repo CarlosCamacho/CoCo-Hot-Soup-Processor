@@ -1,6 +1,6 @@
 // The start-up screen every compiled graphics program shows first: "MADE WITH COCO HSP" in the standard 5x7 font, bold, white-on-black
 // in a 320x200 4-color GIME screen, its color stepping through the CoCo's eight colors (green, yellow, blue, red, buff, cyan,
-// magenta, orange), then the program starts. It is a small piece of hand-written 6809 code, the shapes of the twelve different
+// magenta, orange) twice over, then the program starts. It is a small piece of hand-written 6809 code, the shapes of the twelve different
 // letters (expanded to twice their size when it is built, from Kit's font) and the text, about 400 bytes in all, loaded into BASIC's
 // graphics pages ($0E00-$25FF, which a fresh Disk BASIC does not use) beside the starter. None of the program's own memory is
 // used: the text is shown from two spare 8K blocks and the program's own screen code takes the display over when it starts.
@@ -80,8 +80,10 @@ export function splashProgram(at, block) {
     'LEAU    160,U', 'DEC     >sp_n', 'BNE     sp_row',
     `LEAU    -${GLYPH_ROWS * 2 * ROW_BYTES - CELL_BYTES},U`, 'BRA     sp_char',        // back to the top, one 4-byte cell on
     'sp_gap', `LEAU    ${CELL_BYTES},U`, 'BRA     sp_char',
-    'sp_shown', 'LDX     #sp_colors', 'LDB     #8',
+    'sp_shown', 'LDA     #2', 'STA     >sp_n',                                              // two passes through the eight colors
+    'sp_pass', 'LDX     #sp_colors', 'LDB     #8',
     'sp_cycle', 'LDA     ,X+', 'STA     >$FFB1', 'PSHS    B,X', 'BSR     sp_wait', 'BSR     sp_wait', 'PULS    B,X', 'DECB', 'BNE     sp_cycle',
+    'DEC     >sp_n', 'BNE     sp_pass',
     'LDX     #$FFB0', 'sp_off', 'CLR     ,X+', 'CMPX    #$FFC0', 'BNE     sp_off',       // black again before anything else happens: the starter is about to
                                                                                       // copy the program over the memory the screen is showing
     'LDD     #$3C3D', 'STA     >$FFA4', 'STB     >$FFA5',     // BASIC's own blocks back in the window

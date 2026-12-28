@@ -60,8 +60,8 @@ test('a graphics program starts with the splash: the text, cycling the eight CoC
   });
   assert.deepEqual(shot, want);
   assert.deepEqual(shot, splashPixels());
-  // The eight colors, in the CoCo's order, each once, after the clear to black; then the program's own palette writes.
-  assert.deepEqual(colors.slice(1, 9).map(c => c[0]), cocoColors.map(c => c.value));
+  // The eight colors, in the CoCo's order, twice over, after the clear to black; then the program's own palette writes.
+  assert.deepEqual(colors.slice(1, 17).map(c => c[0]), [...cocoColors, ...cocoColors].map(c => c.value));
   assert.deepEqual(cocoColors.map(c => c.name), ['green', 'yellow', 'blue', 'red', 'buff', 'cyan', 'magenta', 'orange']);
   // The program ran afterwards: its box is on its own screen, in its own mode.
   const base = ((machine.read8(0xff9d) << 8) | machine.read8(0xff9e)) * 8;
@@ -69,7 +69,7 @@ test('a graphics program starts with the splash: the text, cycling the eight CoC
   const without = runGraphics(emu, buildHsp(plain, { exit: 'return', baseDir: art }).linked, {});
   assert.notEqual(without.screen.pixels[0], 0);
   assert.equal(machine.mmu.readPhys(base) >> 4, without.screen.pixels[0], 'the program drew the same pixel after the splash as it does without one');
-  assert.ok(result.cycles > 1_500_000, 'it takes about two seconds at the slow speed');
+  assert.ok(result.cycles > 3_000_000, 'it takes about four seconds at the slow speed');
 });
 
 test('--no-splash (splash: false) builds the program as before, and the splash is small', { skip }, () => {
@@ -120,7 +120,7 @@ test('the screen is black before the starter copies the program over the memory 
     if (addr >= first && addr < first + 0x20 && seen.length === 0) seen.push([0xffb0, 0xffb1, 0xffb2, 0xffb3].map(a => machine.read8(a) & 0x3f), machine.read8(0xff98) & 0x80);
     return write(addr, v);
   };
-  try { machine.call(r.linked.exec, [], { dp: 0, maxCycles: 6_000_000 }); } catch { /* it runs on into the game; only the start matters */ }
+  try { machine.call(r.linked.exec, [], { dp: 0, maxCycles: 12_000_000 }); } catch { /* it runs on into the game; only the start matters */ }
   assert.ok(seen.length, 'the starter reached the program\'s place');
   assert.deepEqual(seen[0], [0, 0, 0, 0], 'palette entries 0-3 are black while the image is copied');
   assert.equal(seen[1], 0x80, 'the splash screen is still the one on show (so black matters)');
