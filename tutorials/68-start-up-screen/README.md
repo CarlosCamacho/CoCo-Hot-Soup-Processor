@@ -13,7 +13,7 @@ node tools/hsp.js startup.hsp --no-splash --bin STARTUP.BIN                  # w
 
 ## How it works
 
-- The picture is drawn at **build time** from Kit's 5x7 font (each font pixel is 3x3 screen pixels) and stored in the `.BIN` in
+- The picture is the logo's own pixel art (`assets/splash/made-with-cocohsp.png`), reduced to four colors (black, purple, blue, cream) by `tools/make-splash-art.py`, run-length coded, and stored in the `.BIN` in
   BASIC's graphics pages (`$0E00` up), beside the loader. Your program's own memory is not used.
 - It is shown in a 320x200, 4-color GIME mode from two spare 8K blocks, with a small piece of 6809 code that blacks the palette,
   copies the picture, steps the palette up through four brightness levels, waits, and steps it down again.
