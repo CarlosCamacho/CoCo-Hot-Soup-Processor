@@ -460,6 +460,9 @@ const rawLibrary = {
   stat = 0
   return
 `,
+  // arraysave and arrayload write a text array to a file, a line to an element, and read it back (one routine for each array, from
+  // arrayRoutines below); this entry only marks that a program uses them.
+  arrayfiles: '',
   // sortval and sortstr sort an array in place (a stable insertion sort) and remember where each element came from, for sortget.
   // A routine cannot take an array here, so the preprocessor writes one routine for each array a program sorts (sortRoutine).
   sortval: '',
@@ -499,6 +502,64 @@ export const stringLibrary = Object.fromEntries(Object.entries(rawLibrary).map((
 
 
 // The routine that sorts array 'name' of n elements: kind 'val' (numbers) or 'str' (text).
+// arraysave / arrayload for the one-dimensional text array 'name' of n elements of cap characters: the lines (LF-ended) go through
+// the shared buffer __abuf. A missing file stops with the file error, as bload does.
+export const arrayHeader = (name, kind) => kind === 'save'
+  ? `#deffunc __asave_${name} str __f, local __i`
+  : `#deffunc __aload_${name} str __f, local __i, local __n, local __p, local __q, local __c`;
+export function arrayRoutine(name, n, cap, kind) {
+  if (kind === 'save') {
+    return `
+${arrayHeader(name, kind)}
+  __abuf = ""
+  __i = 0
+  while __i < ${n}
+    __abuf += ${name}(__i) + "\\n"
+    __i++
+  wend
+  bsave __f, __abuf, strlen(__abuf)
+  return
+`;
+  }
+  return `
+${arrayHeader(name, kind)}
+  exist __f
+  __n = strsize
+  if __n < 0 : bload "?", __abuf, 1
+  if __n > ${n * cap} : __n = ${n * cap}
+  if __n > 0 : bload __f, __abuf, __n
+  poke __abuf, __n, 0
+  __i = 0
+  while __i < ${n}
+    ${name}(__i) = ""
+    __i++
+  wend
+  __i = 0
+  __p = 0
+  while __p < __n
+    if __i >= ${n} : _break
+    __q = __p
+    while __p < __n
+      __c = peek(__abuf, __p)
+      if __c = 10 | __c = 13 : _break
+      __p++
+    wend
+    ${name}(__i) = strmid(__abuf, __q, __p - __q)
+    __i++
+    if __p < __n {
+      if peek(__abuf, __p) = 13 {
+        if __p + 1 < __n {
+          if peek(__abuf, __p + 1) = 10 : __p++
+        }
+      }
+      __p++
+    }
+  wend
+  stat = 0
+  return
+`;
+}
+
 export const sortHeader = name => `#deffunc __sort_${name} int __mode, local __i, local __j, local __v, local __x, local __c`;
 export function sortRoutine(name, n, kind) {
   const keep = kind === 'val'

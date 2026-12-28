@@ -1490,13 +1490,13 @@
  {
   "name": "arraysave",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "arrayload",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {

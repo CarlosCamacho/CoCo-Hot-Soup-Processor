@@ -21,7 +21,7 @@
 import { CompileError, tokenize } from './hsp-lexer.js';
 import { predefinedConstants, ginfoNames } from './hsp-defs.js';
 import { mathLibrary } from './hsp-math.js';
-import { stringLibrary, sortRoutine, sortHeader } from './hsp-strlib.js';
+import { stringLibrary, sortRoutine, sortHeader, arrayRoutine, arrayHeader } from './hsp-strlib.js';
 
 const ignored = new Set(['pack', 'epack', 'packopt', 'cmpopt', 'runtime', 'bootopt', 'regcmd', 'cmd', 'usecom', 'ahtmodel', 'ahtman', 'aht', 'version', 'pragma']);
 const unsupported = {
@@ -70,6 +70,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const noteStatements = ['notesel', 'noteunsel', 'noteadd', 'notedel', 'noteget', 'noteload', 'notesave'];
   const noteBuffers = new Map();   // qualified variable name -> id, for every notesel (the buffer __nsel selects)
   const sdimCaps = new Map();      // sdim name -> capacity, to size the note buffer
+  const arrayFiles = new Map();    // text array a program saves or loads -> { n, cap, save, load }; routines are written for each
   const sdimCounts = new Map();    // sdim name,cap,N -> N
   const sortArrays = new Map();    // array a program sorts -> { kind, n }; one routine is written for each
   let defaultPool = 16;            // #pragma modpool N
@@ -484,7 +485,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
 
   // newmod var, module, args... and delmod var become calls to the module's generated routines (see generateModule).
   function rewriteModuleStatements(statement) {
-    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease' && name !== 'shapes').map(name => name), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('shapes') ? ['grect', 'gsquare'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
+    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease' && name !== 'shapes').map(name => name), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('shapes') ? ['grect', 'gsquare'] : []), ...(libraryUsed.includes('arrayfiles') ? ['arraysave', 'arrayload'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
     if (!statement.some(x => isIdentTok(x) && heads.includes(x.value))) return statement;
     const pieces = [[]];
     const colons = [];
@@ -595,6 +596,19 @@ export function preprocess(tokens, { readFile = null } = {}) {
       need(2, 'a variable and a line number: noteget text, 2');
       if (args.length > 2) fail('noteget takes a variable and a line number.', site);
       return [...args[0], equals, ...piece('__noteget', site), ...group(args[1])];
+    }
+    if (name === 'arraysave' || name === 'arrayload') {
+      need(2, `a file name and a text array: ${name} "scores.txt", names`);
+      if (args.length > 2) fail(`${name} takes a file name and a text array.`, site);
+      if (args[1].length !== 1 || !isIdentTok(args[1][0])) fail(`${name} needs the name of a text array: ${name} "scores.txt", names.`, site);
+      const array = args[1][0].value;
+      const n = sdimCounts.get(array), cap = sdimCaps.get(array);
+      if (!n || !cap) fail(`${name}: '${array}' must be a one-dimensional text array made with sdim ${array}, size, N (constants) before it is used here.`, args[1][0]);
+      if (n * cap > 2000) fail(`${name}: '${array}' holds ${n} x ${cap} = ${n * cap} characters; the file buffer takes 2000. Use fewer or shorter elements.`, args[1][0]);
+      const kind = name === 'arraysave' ? 'save' : 'load';
+      const entry = arrayFiles.get(array) ?? { n, cap, save: false, load: false };
+      if (!entry[kind]) { entry[kind] = true; arrayFiles.set(array, entry); lateDeclare(`${arrayHeader(array, kind)}\n`); }
+      return [...piece(`__a${kind}_${array}`, site), ...args[0]];
     }
     if (name === 'bcopy') {
       need(2, 'two file names: bcopy "a.dat","b.dat"');
@@ -814,7 +828,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const libraryText = [];
   const noteWords = [...noteStatements, 'notemax', 'notesize', 'noteinfo', 'notefind'];
   for (const name of Object.keys(stringLibrary)) {
-    const words = name === 'notes' ? noteWords : name === 'ease' ? ['setease', 'getease', 'geteasef'] : name === 'shapes' ? ['grect', 'gsquare'] : [name];
+    const words = name === 'arrayfiles' ? ['arraysave', 'arrayload'] : name === 'notes' ? noteWords : name === 'ease' ? ['setease', 'getease', 'geteasef'] : name === 'shapes' ? ['grect', 'gsquare'] : [name];
     if (!tokens.some(x => isIdentTok(x) && words.includes(x.value)) || words.some(w => declared.has(w)) || declared.has(`__${name}`)) continue;
     libraryUsed.push(name);
     libraryText.push(stringLibrary[name]);
@@ -872,6 +886,11 @@ export function preprocess(tokens, { readFile = null } = {}) {
       run(generated, 1, []);
       moduleEnds.push('__f___modend_all');
     }
+    for (const [array, { n, cap, save, load }] of arrayFiles) for (const kind of [save && 'save', load && 'load'].filter(Boolean)) {
+      const generated = tokenize(arrayRoutine(array, n, cap, kind));
+      generated.pop();
+      run(generated, 1, []);
+    }
     for (const [array, { kind, n }] of sortArrays) {
       const generated = tokenize(sortRoutine(array, n, kind));
       generated.pop();
@@ -885,7 +904,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   out.procs = procs;
   // The arrays of handles that newmod fills are declared at the very start of the program (they hold zero until then).
   const sortSize = Math.max(1, ...[...sortArrays.values()].map(a => a.n));
-  const noteDims = [...(libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, '__nsel = 0'] : []), ...(['sortval', 'sortstr', 'sortget'].some(n => libraryUsed.includes(n)) ? [`dim __sidx, ${sortSize}`] : []), ...(libraryUsed.includes('bcopy') ? ['dim __bcbuf, 576'] : []), ...(libraryUsed.includes('ease') ? ['__ez_start = 0.0', '__ez_diff = 0.0', '__ez_type = 0'] : []), ...(libraryUsed.includes('shapes') ? ['dim __gpx, 4', 'dim __gpy, 4'] : [])];
+  const noteDims = [...(libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, '__nsel = 0'] : []), ...(['sortval', 'sortstr', 'sortget'].some(n => libraryUsed.includes(n)) ? [`dim __sidx, ${sortSize}`] : []), ...(libraryUsed.includes('bcopy') ? ['dim __bcbuf, 576'] : []), ...(arrayFiles.size ? [`sdim __abuf, ${Math.max(...[...arrayFiles.values()].map(a => a.n * a.cap)) + 1}`] : []), ...(libraryUsed.includes('ease') ? ['__ez_start = 0.0', '__ez_diff = 0.0', '__ez_type = 0'] : []), ...(libraryUsed.includes('shapes') ? ['dim __gpx, 4', 'dim __gpy, 4'] : [])];
   if (mathIncluded) {
     for (const x of out) {
       if (isIdentTok(x) && (/^DBL_/i.test(x.value) || x.value.toLowerCase() === 'distance2')) fail(`'${x.value}' of hspmath.as is not provided: ${x.value.toLowerCase() === 'distance2' ? 'it takes a pair of arrays' : 'a 16.16 real has no 64-bit double limits'}.`, x);

@@ -1,0 +1,19 @@
+; A high-score table that is saved to disk and read back.
+sdim names, 12, 3
+names(0) = "ANN 900", "BOB 750", "CAL 600"
+arraysave "scores.txt", names        ; one line of the file for each element
+
+; ... a later run of the game starts with empty names ...
+sdim again, 12, 3
+arrayload "scores.txt", again        ; one element for each line of the file
+repeat 3
+  mes str(cnt + 1) + ". " + again(cnt)
+loop
+
+; a new top score: shift the others down and save again
+again(2) = again(1)
+again(1) = again(0)
+again(0) = "DEE 999"
+arraysave "scores.txt", again
+exist "scores.txt"
+mes "file is " + strsize + " bytes"

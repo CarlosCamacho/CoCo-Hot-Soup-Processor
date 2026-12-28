@@ -1,0 +1,4 @@
+1. ANN 900
+2. BOB 750
+3. CAL 600
+file is 24 bytes

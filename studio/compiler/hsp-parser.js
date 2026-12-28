@@ -21,7 +21,7 @@ const canonical = { '=': '==', '!': '!=' };
 const maxDepth = 64;
 
 export function parse(text, options = {}) {
-  const tokens = preprocess(tokenize(text), options);
+  const tokens = preprocess(tokenize(text.endsWith("\n") ? text : text + "\n"), options);
   const functions = tokens.functions;
   const procs = tokens.procs ?? new Map();
   let pos = 0;

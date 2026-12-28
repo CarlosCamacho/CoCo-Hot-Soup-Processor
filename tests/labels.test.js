@@ -47,3 +47,8 @@ test('ldim and newlab make arrays of labels, 1-D to 4-D, with the same size rule
   const big = buildHsp('ldim t, 100000\nend\n');
   assert.ok(!big.ok, 'an array too big for memory is refused, as dim is');
 });
+
+test('a program whose last line has no newline builds even when library routines are added after it', { skip }, () => {
+  assert.equal(run('dim a, 3\na = 3, 1, 2\nsortval a, 0\nmes a(0)\nstop'), '1\n');
+  assert.equal(run('mes 1\nend'), '1\n');
+});
