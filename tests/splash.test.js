@@ -48,13 +48,13 @@ test('a graphics program starts with the splash: the text, cycling the eight CoC
   assert.ok(shot, 'the text was on the screen');
   assert.equal(colors[0][0], 0, 'the colors start black');
   assert.equal(colors[1][1], 0x35, '320 wide, 4 colors, 200 lines');
-  // The text, from the font's own rows, 2x2 screen pixels to a font pixel (and one more to the right: bold), 12 pixels to a letter, in palette color 1.
+  // The text, from the font's own rows, 2x2 screen pixels to a font pixel (and one more to the right: bold), 16 pixels to a letter, in palette color 1.
   const want = new Uint8Array(320 * 200);
   [...splashText].forEach((ch, cell) => {
     if (ch === ' ') return;
     glyphRows(ch.charCodeAt(0)).forEach((bits, row) => {
       for (let col = 0; col < 5; col++) if (bits & (0x80 >> col)) for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 3; dx++) {          // bold: 2 pixels wide, smeared 1 more to the right
-        want[(splashLayout.top + row * 2 + dy) * 320 + splashLayout.left * 4 + cell * 12 + col * 2 + dx] = 1;
+        want[(splashLayout.top + row * 2 + dy) * 320 + splashLayout.left * 4 + cell * 16 + col * 2 + dx] = 1;
       }
     });
   });
@@ -102,4 +102,26 @@ test('tutorial 68: the lesson\'s splash.png is the text on the screen', { skip }
   if (process.env.UPDATE_SCREENS) writeFileSync(new URL('splash.png', dir), png);
   assert.ok(existsSync(new URL('splash.png', dir)));
   assert.deepEqual(readFileSync(new URL('splash.png', dir)), png);
+});
+
+test('the screen is black before the starter copies the program over the memory it is showing (no garbage after the colors)', { skip }, () => {
+  const dir = new URL('../games/shooter/', import.meta.url).pathname;
+  const source = readFileSync(dir + 'shooter.hsp', 'utf8');
+  const r = buildHsp(source, { exit: 'return', baseDir: dir, splash: true });
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  const machine = gimeMachine(emu);
+  loadImage(machine, r.linked);
+  const seen = [];
+  const write = machine.mmu.write.bind(machine.mmu);
+  const first = r.linked.origin;
+  machine.mmu.write = (addr, v) => {
+    addr &= 0xffff;
+    // The first byte the starter writes into the program's own place: what the screen shows now must be black.
+    if (addr >= first && addr < first + 0x20 && seen.length === 0) seen.push([0xffb0, 0xffb1, 0xffb2, 0xffb3].map(a => machine.read8(a) & 0x3f), machine.read8(0xff98) & 0x80);
+    return write(addr, v);
+  };
+  try { machine.call(r.linked.exec, [], { dp: 0, maxCycles: 6_000_000 }); } catch { /* it runs on into the game; only the start matters */ }
+  assert.ok(seen.length, 'the starter reached the program\'s place');
+  assert.deepEqual(seen[0], [0, 0, 0, 0], 'palette entries 0-3 are black while the image is copied');
+  assert.equal(seen[1], 0x80, 'the splash screen is still the one on show (so black matters)');
 });

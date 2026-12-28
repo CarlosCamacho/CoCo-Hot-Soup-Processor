@@ -18,13 +18,14 @@ export const cocoColors = [
   ['buff', [3, 3, 3]], ['cyan', [0, 3, 3]], ['magenta', [3, 0, 3]], ['orange', [3, 2, 0]],
 ].map(([name, rgb]) => ({ name, rgb, value: gime(...rgb) }));
 
-const SCALE = 2, CELL_BYTES = 3, GLYPH_ROWS = FONT.height, ROW_BYTES = 80;      // a cell is 12 pixels (3 bytes) of 2 bits wide
+// A letter is 12 pixels (3 bytes of 2-bit pixels) wide, and each takes a 16-pixel (4-byte) cell: a 5-pixel gap between letters.
+const SCALE = 2, GLYPH_BYTES = 3, CELL_BYTES = 4, GLYPH_ROWS = FONT.height, ROW_BYTES = 80;
 const hex = v => '$' + v.toString(16).toUpperCase();
 const fcb = list => '        FCB     ' + list.map(hex).join(',');
 
 // A glyph row (5 pixels, bit 7 first) as the 3 bytes of 2-bit pixels it takes at double width: color 1 where lit. Bold: every lit
 // pixel is smeared one screen pixel to the right, so the strokes are 3 pixels wide (a screen pixel is taller than it is wide, so
-// the 2-row horizontal strokes come out about as heavy) and the letters keep a 1-pixel gap in their 12-pixel cell.
+// the 2-row horizontal strokes come out about as heavy) and the letters are spaced out in 16-pixel cells.
 const expand = bits => {
   let word = 0;
   for (let i = 0; i < FONT.width; i++) if (bits & (0x80 >> i)) word |= (1 << (22 - 4 * i)) | (1 << (20 - 4 * i));
@@ -44,7 +45,7 @@ export function splashPixels() {
     if (ch === ' ') return;
     glyphRows(ch.charCodeAt(0)).forEach((bits, row) => {
       const bytes = expand(bits);
-      for (let y = 0; y < SCALE; y++) for (let b = 0; b < 3; b++) for (let p = 0; p < 4; p++) {
+      for (let y = 0; y < SCALE; y++) for (let b = 0; b < GLYPH_BYTES; b++) for (let p = 0; p < 4; p++) {
         px[(splashLayout.top + row * SCALE + y) * 320 + (splashLayout.left + cell * CELL_BYTES + b) * 4 + p] = (bytes[b] >> (6 - 2 * p)) & 3;
       }
     });
@@ -77,10 +78,12 @@ export function splashProgram(at, block) {
     'LDA     #7', 'STA     >sp_n',
     'sp_row', 'LDA     ,Y+', 'STA     ,U', 'STA     80,U', 'LDA     ,Y+', 'STA     1,U', 'STA     81,U', 'LDA     ,Y+', 'STA     2,U', 'STA     82,U',
     'LEAU    160,U', 'DEC     >sp_n', 'BNE     sp_row',
-    `LEAU    -${GLYPH_ROWS * 2 * ROW_BYTES - CELL_BYTES},U`, 'BRA     sp_char',        // back to the top, one cell on
+    `LEAU    -${GLYPH_ROWS * 2 * ROW_BYTES - CELL_BYTES},U`, 'BRA     sp_char',        // back to the top, one 4-byte cell on
     'sp_gap', `LEAU    ${CELL_BYTES},U`, 'BRA     sp_char',
     'sp_shown', 'LDX     #sp_colors', 'LDB     #8',
     'sp_cycle', 'LDA     ,X+', 'STA     >$FFB1', 'PSHS    B,X', 'BSR     sp_wait', 'BSR     sp_wait', 'PULS    B,X', 'DECB', 'BNE     sp_cycle',
+    'LDX     #$FFB0', 'sp_off', 'CLR     ,X+', 'CMPX    #$FFC0', 'BNE     sp_off',       // black again before anything else happens: the starter is about to
+                                                                                      // copy the program over the memory the screen is showing
     'LDD     #$3C3D', 'STA     >$FFA4', 'STB     >$FFA5',     // BASIC's own blocks back in the window
     'RTS',
     'sp_wait', 'LDX     #$3400', 'sp_w1', 'LEAX    -1,X', 'BNE     sp_w1', 'RTS',          // about 0.12 s at 0.9 MHz (8 cycles a pass)
