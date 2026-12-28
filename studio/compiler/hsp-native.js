@@ -8,6 +8,7 @@ import {
 } from '../../shared/core/sdk.js';
 // Not in sdk.js yet (worth asking Core to export it): the DECB writer that also loads banked pages.
 import { toDECBBanked } from '../../shared/core/src/driver/formats.js';
+import { splashProgram } from './hsp-splash.js';
 
 // The image loads at $3000. Disk BASIC's program text starts at $2601 (PCLEAR 4, the default), so with no BASIC
 // program in memory CLEAR 200,&H2FFF leaves BASIC about 2.5K below $3000 for its strings and stack. CoCo BASIC
@@ -83,7 +84,7 @@ export const spriteBankWindow = 0xe000;
 export const bankLoadWindow = 0x4000;
 const bankRoom = 0xfe00 - spriteBankWindow;
 
-export function compileNativeImage(module, helpers, { optLevel = 2, objects: assembly = [], screenBytes = 0, bank = true, ignoreBudget = false, diskName = 'PROGRAM' } = {}) {
+export function compileNativeImage(module, helpers, { optLevel = 2, objects: assembly = [], screenBytes = 0, bank = true, ignoreBudget = false, diskName = 'PROGRAM', splash = false } = {}) {
   // A screen of all eight blocks (the 160x200 map, or 320 wide with a scroll buffer) leaves $37 to the screen: banks use $3C-$3E.
   const pages = screenBytes <= 7 * 0x2000 ? spriteBankPages : [...spriteBankPages.filter(page => page !== 0x37), 0x3f];
   const banked = bank;
@@ -228,12 +229,36 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     for (let k = 0; k * 0x2000 < image.length; k++) { pages.push(next); staged.push({ page: next++, bytes: image.slice(k * 0x2000, (k + 1) * 0x2000) }); }
     if (next - 1 > 0x37) throw new CompileError(`The program needs screen blocks $30-$${(next - 1).toString(16)} to load; there are 8 ($30-$37).`);
     if (spilled.includes(0x3f) && next - 1 >= 0x37) throw new CompileError('The program image needs screen block $37 to load, but page $3F is staged there.');
-    const stub = starter(pages, linked.origin, image.length, linked.exec);
+    let stub = starter(pages, linked.origin, image.length, linked.exec);
+    if (splash && screenBytes > 0) {
+      // The start-up screen (hsp-splash.js): the starter calls it first, from the same record. Its picture is shown from block
+      // $3A-$3B, BASIC's own RAM at $4000-$7FFF, which is free until the starter copies the image over it.
+      const withCall = starter(pages, linked.origin, image.length, linked.exec, starterAt + stub.length + 3);
+      stub = [...withCall, ...splashProgram(starterAt + withCall.length, 0x3a).bytes];
+      linked.splash = true;
+    }
     linked.exec = starterAt;
     linked.starter = stub;
     bin = toDECBBanked(stub, starterAt, starterAt, staged, { loadWindow: bankLoadWindow });
   } else {
-    bin = staged.length ? toDECBBanked(linked.bytes, linked.origin, linked.exec, staged, { loadWindow: bankLoadWindow }) : toDECB(linked.bytes, linked.origin, linked.entry);
+    // A graphics program that does not stage its image: a small stub at $0E00 runs the start-up screen on a stack of its own
+    // (BASIC's is put back first) and then starts the program. The screen is shown from two free blocks of $30-$36.
+    const free = [0x30, 0x31, 0x32, 0x33, 0x34, 0x35].find(b => !staged.some(s => s.page === b || s.page === b + 1));
+    const stubLength = 22;
+    if (splash && screenBytes > 0 && free !== undefined) {
+      const program = splashProgram(starterAt + stubLength, free);
+      const end = starterAt + stubLength + program.bytes.length;
+      if (end <= linked.origin) {
+        const w = v => [(v >> 8) & 0xff, v & 0xff];
+        const saveS = starterAt + stubLength - 2;
+        const stub = [0x1a, 0x50, 0x10, 0xff, ...w(saveS), 0x10, 0xce, ...w(starterAt), 0xbd, ...w(starterAt + stubLength), 0x10, 0xfe, ...w(saveS), 0x7e, ...w(linked.exec ?? linked.entry), 0, 0];
+        const bytes = [...stub, ...program.bytes, ...new Array(linked.origin - end).fill(0), ...linked.bytes];
+        bin = toDECBBanked(bytes, starterAt, starterAt, staged, { loadWindow: bankLoadWindow, gap: [end, linked.origin] });
+        linked.exec = starterAt;
+        linked.splash = true;
+      }
+    }
+    if (!bin) bin = staged.length ? toDECBBanked(linked.bytes, linked.origin, linked.exec, staged, { loadWindow: bankLoadWindow }) : toDECB(linked.bytes, linked.origin, linked.entry);
   }
   const dsk = toDSK(linked.bytes, linked.origin, linked.exec, { file: bin, name: diskName });
   linked.bin = bin;                      // the tests load this the way LOADM would, banked pages included
@@ -268,9 +293,10 @@ const lowStagePage = 0x33;
 export const starterAt = 0x0e00;
 // Where low RAM starts once BASIC's ROM copy is overwritten (see compileNativeImage); the terrain's tiles use it too.
 export const lowBasicGone = 0x0100;
-function starter(pages, origin, length, boot) {
+function starter(pages, origin, length, boot, splashAt = null) {
   const w = v => [(v >> 8) & 0xff, v & 0xff];
   const out = [0x1a, 0x50, 0xae, 0xe4, 0x10, 0xce, ...w(starterAt), 0x34, 0x10];
+  if (splashAt !== null) out.push(0xbd, ...w(splashAt));                // JSR the start-up screen (a placeholder of the same size when measuring)
   pages.forEach((page, k) => {
     const n = Math.min(0x2000, length - k * 0x2000), even = n + (n & 1);
     out.push(0x86, page, 0xb7, 0xff, 0xa4, 0x8e, 0x80, 0x00, 0xce, ...w(origin + k * 0x2000), 0xec, 0x81, 0xed, 0xc1, 0x8c, ...w(0x8000 + even), 0x25, 0xf7);

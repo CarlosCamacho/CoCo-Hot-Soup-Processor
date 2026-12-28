@@ -46,7 +46,7 @@ export function runImage(emu, linked, { maxCycles = 400_000_000, setup, onChar }
 // Load a linked program the way LOADM does: when it has banked pages, replay the .BIN's records through the CPU's
 // view (the page-select records remap the load window), otherwise copy the plain image.
 export function loadImage(machine, linked) {
-  if (!linked.banks?.length) return machine.load(linked.bytes, linked.origin);
+  if (!linked.banks?.length && !linked.splash) return machine.load(linked.bytes, linked.origin);   // (a start-up screen is in the .BIN's own records)
   for (const segment of fromDECB(linked.bin).segments) segment.bytes.forEach((b, i) => machine.write8((segment.origin + i) & 0xffff, b));
   // The ROM shim only lets a program run code it wrote itself, and it sees the bank load go in through $2000: tell it the
   // banked code is the program's, where it will run.

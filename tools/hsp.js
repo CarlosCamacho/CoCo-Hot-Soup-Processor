@@ -1,15 +1,16 @@
 #!/usr/bin/env node
-// Usage: node tools/hsp.js program.hsp [--bin out.BIN] [--dsk out.DSK] [--int16]
+// Usage: node tools/hsp.js program.hsp [--bin out.BIN] [--dsk out.DSK] [--int16] [--no-splash]
+// A graphics program starts with the "MADE WITH COCO HSP" screen unless --no-splash is given.
 // Exit codes: 0 built, 1 the program or a file could not be handled, 2 a bad command line.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
 
-const usage = 'usage: hsp.js program.hsp [--bin out.BIN] [--dsk out.DSK] [--int16]';
+const usage = 'usage: hsp.js program.hsp [--bin out.BIN] [--dsk out.DSK] [--int16] [--no-splash]';
 const usageError = message => { console.error(`hsp.js: ${message}\n${usage}`); process.exit(2); };
 
 const withValue = new Set(['--bin', '--dsk']);
-const flags = new Set(['--int16']);
+const flags = new Set(['--int16', '--no-splash']);
 const options = new Map();
 const inputs = [];
 const args = process.argv.slice(2);
@@ -31,7 +32,7 @@ const input = inputs[0];
 let source;
 try { source = readFileSync(input, 'utf8'); } catch (error) { console.error(`${input}: cannot read file (${error.code ?? error.message})`); process.exit(1); }
 
-const r = buildHsp(source, { intBits: options.has('--int16') ? 16 : 32, baseDir: dirname(resolve(input)), diskName: basename(input).replace(/\.[^.]*$/, '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'PROGRAM' });
+const r = buildHsp(source, { intBits: options.has('--int16') ? 16 : 32, splash: !options.has('--no-splash'), baseDir: dirname(resolve(input)), diskName: basename(input).replace(/\.[^.]*$/, '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'PROGRAM' });
 if (!r.ok) {
   for (const d of r.diagnostics) console.error(`${input}:${d.line}:${d.column}: error: ${d.message}`);
   process.exit(1);
