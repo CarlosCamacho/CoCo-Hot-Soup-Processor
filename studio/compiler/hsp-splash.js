@@ -24,12 +24,12 @@ const hex = v => '$' + v.toString(16).toUpperCase();
 const fcb = list => '        FCB     ' + list.map(hex).join(',');
 
 // A glyph row (5 pixels, bit 7 first) as the 3 bytes of 2-bit pixels it takes at double width: color 1 where lit. Bold: every lit
-// pixel is smeared one screen pixel to the right, so the strokes are 3 pixels wide (a screen pixel is taller than it is wide, so
-// the 2-row horizontal strokes come out about as heavy) and the letters are spaced out in 16-pixel cells.
+// pixel is smeared two screen pixels to the right, so the vertical strokes are 4 pixels wide (a letter fills its 12 pixels) and
+// the letters are spaced out in 16-pixel cells.
 const expand = bits => {
   let word = 0;
   for (let i = 0; i < FONT.width; i++) if (bits & (0x80 >> i)) word |= (1 << (22 - 4 * i)) | (1 << (20 - 4 * i));
-  word |= word >> 2;
+  word |= (word >> 2) | (word >> 4);
   return [(word >> 16) & 255, (word >> 8) & 255, word & 255];
 };
 const letters = [...new Set(splashText.replace(/ /g, ''))];                      // the twelve different letters, in order of appearance

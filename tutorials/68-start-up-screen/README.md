@@ -16,7 +16,7 @@ node tools/hsp.js startup.hsp --no-splash --bin STARTUP.BIN                  # w
 - About **470 bytes** in the `.BIN`: a little 6809 code, the shapes of the twelve different letters (each row already doubled in
   width when the compiler builds it, from Kit's font) and the text. It sits in BASIC's graphics pages (`$0E00` up), beside the
   loader, and is overwritten as soon as the program starts: **the program's own memory is not used**.
-- It draws the text once, at twice the font's size and bold (each lit pixel is smeared one screen pixel to the right when the shapes are built), each letter in a 16-pixel cell, into a 320x200 4-color GIME screen kept in two spare 8K blocks, and then
+- It draws the text once, at twice the font's size and bold (each lit pixel is smeared two screen pixels to the right, so vertical strokes are 4 pixels wide when the shapes are built), each letter in a 16-pixel cell, into a 320x200 4-color GIME screen kept in two spare 8K blocks, and then
   rewrites one palette entry to step the color. Nothing is redrawn.
 - The waits count cycles at the CoCo's slow speed (about a quarter of a second a color), not the vertical sync, so the time is
   the same on every machine and needs no interrupts.
