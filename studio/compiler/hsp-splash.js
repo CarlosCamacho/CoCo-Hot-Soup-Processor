@@ -1,50 +1,60 @@
-// The start-up screen every compiled graphics program shows first: the screen fades up from black to "MADE WITH / COCO HSP",
-// holds, and fades to black again; then the program starts. It is one small piece of hand-written 6809 code plus a picture,
-// loaded into BASIC's graphics pages ($0E00-$25FF, which a fresh Disk BASIC does not use) beside the starter. The picture is
-// the logo's own pixel art (assets/splash/made-with-cocohsp.png, reduced to four colors by tools/make-splash-art.py) and none of the program's own memory
-// is used: the picture is shown from two spare 8K blocks (320x200, 4 colors, 80 bytes a row) and the program's own screen
-// code takes the display over when it starts.
+// The start-up screen every compiled graphics program shows first: "MADE WITH COCO HSP" in the standard 5x7 font, white-on-black
+// in a 320x200 4-color GIME screen, its color stepping through the CoCo's eight colors (green, yellow, blue, red, buff, cyan,
+// magenta, orange), then the program starts. It is a small piece of hand-written 6809 code, the shapes of the twelve different
+// letters (expanded to twice their size when it is built, from Kit's font) and the text, about 400 bytes in all, loaded into BASIC's
+// graphics pages ($0E00-$25FF, which a fresh Disk BASIC does not use) beside the starter. None of the program's own memory is
+// used: the text is shown from two spare 8K blocks and the program's own screen code takes the display over when it starts.
 //
-// Evidence: Core's JS emulator only (tests/splash.test.js). Timing is by counting cycles at the CoCo's slow speed, not by
-// the vertical sync; the colors are the GIME's RGB values (on a composite monitor they show as the nearest hues).
+// Evidence: Core's JS emulator only (tests/splash.test.js). Timing is by counting cycles at the CoCo's slow speed, not by the
+// vertical sync; the colors are GIME RGB values (on a composite monitor they show as the nearest hues).
 import { Assembler, DiagnosticEngine, Cpu, HostOS, Machine, Target, link } from '../../shared/core/sdk.js';
+import { FONT, glyphRows } from '../../shared/kit/text/index.js';
 
-import { splashArt } from './hsp-splash-art.js';
+export const splashText = 'MADE WITH COCO HSP';
+// The eight colors of the CoCo's own display, as GIME palette values (R1 G1 B1 R0 G0 B0, two bits a channel).
+const gime = (r, g, b) => ((r >> 1) << 5) | ((g >> 1) << 4) | ((b >> 1) << 3) | ((r & 1) << 2) | ((g & 1) << 1) | (b & 1);
+export const cocoColors = [
+  ['green', [0, 3, 0]], ['yellow', [3, 3, 0]], ['blue', [1, 1, 3]], ['red', [3, 0, 0]],
+  ['buff', [3, 3, 3]], ['cyan', [0, 3, 3]], ['magenta', [3, 0, 3]], ['orange', [3, 2, 0]],
+].map(([name, rgb]) => ({ name, rgb, value: gime(...rgb) }));
 
-// Palette entries 0-3 at full brightness, as (r,g,b) levels 0-3 (the picture's own colors, from the logo: black, purple, blue, cream).
-export const splashColors = splashArt.colors.map(c => c.map(v => Math.round(v / 85)));
-const SCREEN_ROWS = 200, ROW_BYTES = 80;
-const gimeValue = ([r, g, b]) => ((r >> 1) << 5) | ((g >> 1) << 4) | ((b >> 1) << 3) | ((r & 1) << 2) | ((g & 1) << 1) | (b & 1);
-// Four steps of brightness, 0 (black) to 3 (full): each channel's level scaled by step/3 and rounded.
-export const fadeSteps = Array.from({ length: 4 }, (_, k) => splashColors.map(c => gimeValue(c.map(v => Math.round(v * k / 3)))));
-
-// The picture, made once from the owner's logo by tools/make-splash-art.py (the font style is the logo's own): the packed
-// bytes as stored (run-length coded, for the .BIN), and the same as rows of palette indexes for the tests and the lesson.
-export function splashPicture() {
-  const rle = Uint8Array.from(atob(splashArt.rle), c => c.charCodeAt(0));
-  const bytes = [];
-  for (let i = 0; rle[i] !== 0; i += 2) for (let k = 0; k < rle[i]; k++) bytes.push(rle[i + 1]);
-  const pixels = [];
-  for (let y = 0; y < splashArt.rows; y++) {
-    const line = [];
-    for (let x = 0; x < ROW_BYTES; x++) { const b = bytes[y * ROW_BYTES + x]; line.push(b >> 6, (b >> 4) & 3, (b >> 2) & 3, b & 3); }
-    pixels.push(line);
-  }
-  return { rows: splashArt.rows, bytes, rle: Array.from(rle), pixels };
-}
-
+const SCALE = 2, CELL_BYTES = 3, GLYPH_ROWS = FONT.height, ROW_BYTES = 80;      // a cell is 12 pixels (3 bytes) of 2 bits wide
 const hex = v => '$' + v.toString(16).toUpperCase();
 const fcb = list => '        FCB     ' + list.map(hex).join(',');
-const CODE_ROOM = 0x100;                            // the code is padded to this; the run-length coded picture follows
+
+// A glyph row (5 pixels, bit 7 first) as the 3 bytes of 2-bit pixels it takes at double width: color 1 where lit.
+const expand = bits => {
+  let word = 0;
+  for (let i = 0; i < FONT.width; i++) if (bits & (0x80 >> i)) word |= (1 << (22 - 4 * i)) | (1 << (20 - 4 * i));
+  return [(word >> 16) & 255, (word >> 8) & 255, word & 255];
+};
+const letters = [...new Set(splashText.replace(/ /g, ''))];                      // the twelve different letters, in order of appearance
+export const splashLayout = {
+  cells: splashText.length, rows: GLYPH_ROWS * SCALE,
+  left: Math.floor((ROW_BYTES - splashText.length * CELL_BYTES) / 2),             // in bytes
+  top: Math.floor((200 - GLYPH_ROWS * SCALE) / 2),
+};
+// The picture as palette indexes (0 or 1), 320 x 200: what the screen shows once the text is drawn. For the tests and the lesson.
+export function splashPixels() {
+  const px = new Uint8Array(320 * 200);
+  [...splashText].forEach((ch, cell) => {
+    if (ch === ' ') return;
+    glyphRows(ch.charCodeAt(0)).forEach((bits, row) => {
+      const bytes = expand(bits);
+      for (let y = 0; y < SCALE; y++) for (let b = 0; b < 3; b++) for (let p = 0; p < 4; p++) {
+        px[(splashLayout.top + row * SCALE + y) * 320 + (splashLayout.left + cell * CELL_BYTES + b) * 4 + p] = (bytes[b] >> (6 - 2 * p)) & 3;
+      }
+    });
+  });
+  return px;
+}
 
 // The splash as bytes for `at` (its entry is `at`; it returns with RTS). `block` is the first of two 8K physical blocks it may
 // show the picture from, and the CPU window it writes through is $8000-$BFFF.
 export function splashProgram(at, block) {
-  const picture = splashPicture();
-  const firstRow = Math.floor((SCREEN_ROWS - picture.rows) / 2);
   const base = (block * 0x2000) >> 3;
-  const picAt = at + CODE_ROOM;
-  const rev = [...fadeSteps].reverse();
+  const glyphBytes = letters.flatMap(ch => glyphRows(ch.charCodeAt(0)).flatMap(expand));        // 21 bytes a letter
+  const text = [...splashText].map(ch => (ch === ' ' ? 254 : letters.indexOf(ch))).concat(255);
   const L = [];
   const o = (...lines) => L.push(...lines.map(l => (/^(sp_|hsp_)\w*$/.test(l) ? l : '        ' + l)));
   L.push('        SECTION .text', '        EXPORT  hsp_splash', 'hsp_splash');
@@ -58,26 +68,29 @@ export function splashProgram(at, block) {
     'LDA     #$35', 'STA     >$FF99',                // 200 lines, 320 wide, 4 colors
     'LDA     #$80', 'STA     >$FF98',                // graphics on
     'LDX     #$8000', 'LDD     #0', 'sp_clr', 'STD     ,X++', 'CMPX    #$BE80', 'BLO     sp_clr',   // the 16,000 bytes of the screen
-    `LDX     #${hex(picAt)}`, `LDU     #${hex(0x8000 + firstRow * ROW_BYTES)}`,
-    'sp_rle', 'LDB     ,X+', 'BEQ     sp_shown', 'LDA     ,X+', 'sp_run', 'STA     ,U+', 'DECB', 'BNE     sp_run', 'BRA     sp_rle',   // (count, value) pairs
-    'sp_shown',
-    `LDX     #sp_up`, 'BSR     sp_fade',
-    'LDB     #14', 'sp_hold', 'PSHS    B', 'BSR     sp_wait', 'PULS    B', 'DECB', 'BNE     sp_hold',
-    `LDX     #sp_down`, 'BSR     sp_fade',
+    'LDX     #sp_text', `LDU     #${hex(0x8000 + splashLayout.top * ROW_BYTES + splashLayout.left)}`,
+    'sp_char', 'LDA     ,X+', 'CMPA    #$FF', 'BEQ     sp_shown', 'CMPA    #$FE', 'BEQ     sp_gap',
+    'LDB     #21', 'MUL', 'ADDD    #sp_glyphs', 'TFR     D,Y',                  // Y: this letter's 7 rows of 3 bytes
+    'LDA     #7', 'STA     >sp_n',
+    'sp_row', 'LDA     ,Y+', 'STA     ,U', 'STA     80,U', 'LDA     ,Y+', 'STA     1,U', 'STA     81,U', 'LDA     ,Y+', 'STA     2,U', 'STA     82,U',
+    'LEAU    160,U', 'DEC     >sp_n', 'BNE     sp_row',
+    `LEAU    -${GLYPH_ROWS * 2 * ROW_BYTES - CELL_BYTES},U`, 'BRA     sp_char',        // back to the top, one cell on
+    'sp_gap', `LEAU    ${CELL_BYTES},U`, 'BRA     sp_char',
+    'sp_shown', 'LDX     #sp_colors', 'LDB     #8',
+    'sp_cycle', 'LDA     ,X+', 'STA     >$FFB1', 'PSHS    B,X', 'BSR     sp_wait', 'BSR     sp_wait', 'PULS    B,X', 'DECB', 'BNE     sp_cycle',
     'LDD     #$3C3D', 'STA     >$FFA4', 'STB     >$FFA5',     // BASIC's own blocks back in the window
     'RTS',
-    'sp_fade', 'LDB     #4', 'sp_step', 'LDA     ,X+', 'STA     >$FFB0', 'LDA     ,X+', 'STA     >$FFB1', 'LDA     ,X+', 'STA     >$FFB2', 'LDA     ,X+', 'STA     >$FFB3',
-    'PSHS    B,X', 'BSR     sp_wait', 'PULS    B,X', 'DECB', 'BNE     sp_step', 'RTS',
     'sp_wait', 'LDX     #$3400', 'sp_w1', 'LEAX    -1,X', 'BNE     sp_w1', 'RTS',          // about 0.12 s at 0.9 MHz (8 cycles a pass)
-    'sp_up', fcb(fadeSteps.flat()), 'sp_down', fcb(rev.flat()));
+    'sp_n', 'FCB     0',
+    'sp_colors', fcb(cocoColors.map(c => c.value)),
+    'sp_text', fcb(text),
+    'sp_glyphs');
+  for (let i = 0; i < glyphBytes.length; i += 21) L.push(fcb(glyphBytes.slice(i, i + 21)));
   const diags = new DiagnosticEngine({ errorLimit: 20 });
   const target = new Target({ machine: Machine.COCO3, cpu: Cpu.M6809, os: HostOS.RSDOS, ramKB: 128 });
   const assembled = new Assembler(diags, target, { relocatable: true }).assemble(L.join('\n') + '\n', 'hsp_splash.asm');
   if (!assembled.ok || !assembled.object) throw new Error('Assembly hsp_splash.asm failed: ' + diags.format());
   const linked = link([assembled.object], { origin: at });
   if (linked.errors?.length) throw new Error('Link hsp_splash failed: ' + linked.errors.join('; '));
-  const code = Array.from(linked.bytes);
-  if (code.length > CODE_ROOM) throw new Error(`The splash code is ${code.length} bytes; it must fit ${CODE_ROOM}.`);
-  while (code.length < CODE_ROOM) code.push(0);
-  return { bytes: [...code, ...picture.rle], rows: picture.rows, firstRow, base, picAt };
+  return { bytes: Array.from(linked.bytes), base };
 }
