@@ -1,0 +1,6 @@
+try 1
+  error 19 caught; fixing it and trying again
+try 2
+  error 19 caught; fixing it and trying again
+try 3
+finished after 3 tries

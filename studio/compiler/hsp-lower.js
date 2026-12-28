@@ -82,12 +82,17 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   const gosubSites = [];
   let returnBlock = null;
   let labelJump = null;                      // computed goto/gosub: { global (the label's number), block (the shared jump) }
+  let errorSlot = null;
+  const errorHandler = () => (errorSlot ??= module.addGlobal(new GlobalValue('hsp_errh', { size: 2, linkage: 'internal' })));    // onerror's label number (0 = none)
+  const jumpTable = () => (labelJump ??= { global: module.addGlobal(new GlobalValue('hsp_lab', { size: 2, linkage: 'internal' })), block: main.createBlock('label_jump') });
   let stackGlobals = null;
   // 'cnt' is dynamic in HSP: a subroutine sees the innermost loop of its caller.
   // That is not modeled yet, so 'cnt' is refused where a subroutine is being lowered.
   const subroutines = new Set();
   const labelIds = new Map();              // label name -> the number its value has (*name used as a value)
   let computedGosub = false;
+  let usesOnerror = false;                 // the program has onerror: a run-time error jumps to its label instead of stopping
+  const errorExtras = new Set();           // wparam / lparam / iparam, when the program reads them
   const functions = program.functions ?? new Map();   // #defcfunc functions: called as name(args) inside expressions
   let callCount = 0;
   let usesSpeed = false;
@@ -97,6 +102,8 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       if (value.type === 'gosub' || value.type === 'fcall') subroutines.add(value.label.name);
       if (value.type === 'labelref' && !labelIds.has(value.name)) labelIds.set(value.name, labelIds.size + 1);      // label values: 1, 2, 3... (0 is no label)
       if (value.type === 'cgosub') computedGosub = true;
+      if (value.type === 'onerror') { usesOnerror = true; if (value.label && !labelIds.has(value.label.name)) labelIds.set(value.label.name, labelIds.size + 1); }
+      if (value.type === 'var' && (value.name === 'wparam' || value.name === 'lparam' || value.name === 'iparam')) errorExtras.add(value.name);
       if (value.type === 'call') subroutines.add(functions.get(value.name).label);
       if (value.type === 'speed') usesSpeed = true;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') scan(child);
@@ -730,11 +737,28 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   // HSP stops with an error dialog on a zero divisor. A CoCo program has no
   // dialog, so it prints a message and ends. (No oracle: the real runtime's
   // behavior here is a Windows error box.)
+  const errorCodes = { 'ARRAY OVERFLOW': 7, 'RETURN WITHOUT GOSUB': 10, 'FILE I/O ERROR': 12, 'DIVISION BY ZERO': 19, 'GOSUB STACK OVERFLOW': 29, 'INVALID LABEL': 8, 'MODULE POOL FULL': 26, 'BAD OBJECT': 30 };
   function fatal(message) {
     if (!fatals.has(message)) {
       const origin = ir.block;
       const block = main.createBlock('fatal');
       ir.setBlock(block);
+      if (usesOnerror) {
+        // onerror: with a handler set, store the HSP error number and jump to it; with none (or after onerror 0) stop as usual.
+        const handler = ir.load(I16, errorHandler());
+        const caught = main.createBlock('caught');
+        const stop = main.createBlock('uncaught');
+        ir.condbr(ir.icmp('ne', handler, k16(0)), caught, stop);
+        ir.setBlock(caught);
+        const code = INT === I16 ? k16(errorCodes[message] ?? 1) : k32(errorCodes[message] ?? 1);
+        const token = program.body[0]?.token ?? null;
+        ir.store(code, bindTarget('err', 'int', token).global);
+        if (errorExtras.has('wparam')) ir.store(code, bindTarget('wparam', 'int', token).global);
+        for (const extra of ['lparam', 'iparam']) if (errorExtras.has(extra)) ir.store(INT === I16 ? k16(0) : k32(0), bindTarget(extra, 'int', token).global);
+        ir.store(handler, jumpTable().global);
+        ir.br(jumpTable().block);
+        ir.setBlock(stop);
+      }
       if (graphics) ir.call(IRType.VOID, graphics.hsp_fatal, []);     // the ROM is paged out: no printing
       else { out.text(message + '\r'); restoreSpeed(); }
       ir.ret();
@@ -1069,14 +1093,17 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         returnBlock ??= main.createBlock('return');
         return jump(returnBlock);
       case 'goto': return jump(labelOf(node.label.name, node.label.token).block);
+      case 'onerror':
+        if (node.label) labelOf(node.label.name, node.label.token);
+        ir.store(k16(node.label ? labelIds.get(node.label.name) : 0), errorHandler());
+        return;
       case 'cgoto': case 'cgosub': {
         // goto/gosub a label held in a variable: its number goes to hsp_lab and one shared block (made at the end, when every label
         // taken as a value is known) jumps to the label with that number.
         const value = expression(node.value);
-        labelJump ??= { global: module.addGlobal(new GlobalValue('hsp_lab', { size: 2, linkage: 'internal' })), block: main.createBlock('label_jump') };
-        ir.store(INT === I16 ? value : ir.convert(Op.TRUNC, I16, value), labelJump.global);
-        if (node.type === 'cgoto') return jump(labelJump.block);
-        return gosub({ type: 'gosub', block: labelJump.block });
+        ir.store(INT === I16 ? value : ir.convert(Op.TRUNC, I16, value), jumpTable().global);
+        if (node.type === 'cgoto') return jump(jumpTable().block);
+        return gosub({ type: 'gosub', block: jumpTable().block });
       }
       case 'end': if (nesting === 0) inSubroutine = false; finish(); ir.ret(); dead(); return;
       case 'onevent': if (node.label) labelOf(node.label.name, node.label.token); return;
@@ -2449,7 +2476,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   }
   if (labelJump) {
     ir.setBlock(labelJump.block);
-    ir.switchOn(ir.load(I16, labelJump.global), fatal('INVALID LABEL'), [...labelIds].map(([name, id]) => ({ value: id, block: labels.get(name).block })));
+    ir.switchOn(ir.load(I16, labelJump.global), fatal('INVALID LABEL'), [...labelIds].map(([name, id]) => ({ value: id, block: labelOf(name, null).block })));
   }
   if (returnBlock) {
     ir.setBlock(returnBlock);

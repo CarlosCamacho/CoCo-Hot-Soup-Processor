@@ -1,0 +1,9 @@
+1: return without gosub
+  handler: step 1 err 10 wparam 10
+2: divide by zero
+  handler: step 2 err 19 wparam 19
+3: array overflow
+  handler: step 3 err 7 wparam 7
+4: switching off, then a good statement
+stack overflow next
+  last handler: err 29

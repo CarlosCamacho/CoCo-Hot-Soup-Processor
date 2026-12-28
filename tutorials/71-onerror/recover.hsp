@@ -1,0 +1,14 @@
+; onerror: catch a run-time error and carry on instead of stopping.
+onerror goto *oops
+zero = 0
+tries = 0
+*retry
+tries = tries + 1
+mes "try " + tries
+if tries < 3 : ratio = 100 / zero     ; error 19 the first two times
+mes "finished after " + tries + " tries"
+end
+
+*oops
+mes "  error " + err + " caught; fixing it and trying again"
+goto *retry

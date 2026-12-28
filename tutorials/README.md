@@ -86,5 +86,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 68 | `68-start-up-screen` | the "MADE WITH COCO HSP" start-up screen (eight cycling colors), `--no-splash` |
 | 69 | `69-label-values` | `*label` as a value, `ldim`, `goto`/`gosub` through a variable or table |
 | 70 | `70-array-files` | `arraysave` / `arrayload`: a text array to a disk file and back (no OpenHSP oracle) |
+| 71 | `71-onerror` | `onerror goto`: catch run-time errors, `err`, `wparam` |
 
 The whole game built from these lessons is `games/shooter/`.

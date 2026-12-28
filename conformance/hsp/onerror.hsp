@@ -1,0 +1,32 @@
+; onerror: a run-time error jumps to the handler, with err and wparam holding the HSP error number.
+onerror goto *handler
+zero = 0
+step = 0
+*again
+step = step + 1
+if step = 1 : mes "1: return without gosub" : return
+if step = 2 : mes "2: divide by zero" : q = 10 / zero : mes "not here"
+if step = 3 {
+  mes "3: array overflow"
+  dim table, 3
+  i = 5
+  mes table(i)
+}
+if step = 4 {
+  mes "4: switching off, then a good statement"
+  onerror 0
+  onerror goto *last
+  mes "stack overflow next"
+  gosub *deep
+}
+mes "done"
+end
+*deep
+  gosub *deep
+  return
+*handler
+  mes "  handler: step " + step + " err " + err + " wparam " + wparam
+  goto *again
+*last
+  mes "  last handler: err " + err
+  end

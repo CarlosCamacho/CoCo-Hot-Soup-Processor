@@ -13,7 +13,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting', 'hspmath', 'exgoto', 'varinfo', 'getpath', 'easing', 'doubleparams', 'labelvalues'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting', 'hspmath', 'exgoto', 'varinfo', 'getpath', 'easing', 'doubleparams', 'labelvalues', 'onerror'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -352,12 +352,11 @@ test('module objects: members take the type of their first value; refusals are n
   assert.match(message('x = 1\ndelmod x\n'), /no 'newmod x, module' tells which module/);
 });
 
-test('window event handlers are checked and never run; onerror is refused', { skip }, () => {
+test('window event handlers are checked and never run', { skip }, () => {
   assert.equal(runs('onexit goto *q\nmes "a"\nend\n*q\nmes "never"\nend\n'), 'a\n');
   assert.equal(runs('onexit 0\nonkey gosub *q\noncmd goto *q, 0x111\nmes "b"\nend\n*q\nreturn\n'), 'b\n');
   const message = source => { const r = buildHsp(source); assert.equal(r.ok, false, source); return r.diagnostics[0].message; };
   assert.match(message('onexit goto *missing\nmes 1\n'), /Label '\*missing' is not defined/);
-  assert.match(message('onerror goto *e\n*e\nend\n'), /cannot be handled/);
   assert.match(message('onexit 1, 2\n'), /takes goto\/gosub and a label/);
 });
 

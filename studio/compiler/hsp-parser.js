@@ -432,8 +432,19 @@ export function parse(text, options = {}) {
         if (!args.length || args[0].type !== 'var') fail(`'${word}' needs a variable to read the result into.`, token);
         return { type: 'input', name: word, target: args[0].name, args: args.slice(1), token };
       }
-      case 'onerror':
-        fail("'onerror' is not supported yet: a run-time error stops the program (ARRAY OVERFLOW and the like) and cannot be handled.", token); break;
+      case 'onerror': {
+        // onerror goto *label: a run-time error jumps there (err, wparam = the HSP error number) instead of stopping the program.
+        // onerror 0 switches it off. A handler entered with gosub could not return to the half-finished statement, so gosub is refused.
+        next();
+        if (isWord(peek(), 'gosub')) fail("'onerror gosub' is not supported: a CoCo run-time error leaves no place to return to. Use 'onerror goto *label'.", token);
+        if (isWord(peek(), 'goto') || isOp(peek(), '*')) {
+          if (isWord(peek(), 'goto')) next();
+          return { type: 'onerror', label: parseLabelRef(), token };
+        }
+        const args = parseArgs();
+        if (args.length !== 1) fail("'onerror' takes goto and a label, or 0 to switch it off.", token);
+        return { type: 'onerror', label: null, token };
+      }
       case 'onexit': case 'onkey': case 'onclick': case 'oncmd': {
         // Window events (closing the window, a key or click message, a Windows message) never happen on a CoCo: the handler is
         // checked (its label must exist) and then never runs. 'onexit 0' and the like only switch it off or on.
