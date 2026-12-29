@@ -3,6 +3,7 @@
 // (HSP's dynamic retyping is diagnosed). A string on the left of '+' converts
 // an int on the right to text (HSP's left operand decides the type; verified).
 // Strings are fixed-capacity buffers; see hsp-strings.js.
+import { notApplicableMessage } from './hsp-dispositions.js';
 import { parseMidi, midiToStream, DEVICES } from './hsp-music.js';
 import { CompileError } from './hsp-lexer.js';
 import { GlobalValue, IRBuilder, IRFunction, IRModule, IRType, Op, constInt } from '../../shared/core/sdk.js';
@@ -642,7 +643,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
 
   function arrayOf(node) {
     const array = arrays.get(node.name);
-    if (!array) bad(variables.has(node.name) ? `'${node.name}' is a variable, not an array.` : `'${node.name}' is not an array (no 'dim ${node.name},...' found; functions are not supported yet).`, node);
+    if (!array) bad(variables.has(node.name) ? `'${node.name}' is a variable, not an array.` : notApplicableMessage(node.name)?.replace(/^Command/, 'Function') ?? `'${node.name}' is not an array (no 'dim ${node.name},...' found; functions are not supported yet).`, node);
     if (node.args && node.args.length > array.sizes.length) bad(`Array '${node.name}' has ${array.sizes.length} dimension(s), but ${node.args.length} subscripts were given.`, node);
     return array;
   }

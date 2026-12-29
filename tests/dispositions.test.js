@@ -39,3 +39,11 @@ test('and, or, xor and not are HSP\'s operator words', async () => {
   assert.equal(buildHsp('a = 5 : b = 3\nmes a and b\nmes a or b\nmes a xor b\nmes a not b\n').ok, true);
   assert.match(buildHsp('#define and 1\n').diagnostics[0].message, /already defines/);
 });
+
+test('the Unicode and string-map commands are refused as not applicable, as a command and as a function', async () => {
+  const { buildHsp } = await import('../studio/compiler/hsp-build.js');
+  for (const source of ['sdim w,64\ncnvstow w,"hi"\n', 'sdim w,64\ncnvstoa w,"hi"\n', 'strexchange "a.map",0\n'])
+    assert.match(buildHsp(source).diagnostics[0].message, /^Command '\w+' is not applicable on a CoCo/, source);
+  for (const name of ['cnvwtos', 'cnvatos'])
+    assert.match(buildHsp(`sdim w,64\nt = ${name}(w)\n`).diagnostics[0].message, new RegExp(`^Function '${name}' is not applicable on a CoCo`));
+});

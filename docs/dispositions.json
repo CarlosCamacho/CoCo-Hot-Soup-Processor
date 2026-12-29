@@ -1130,14 +1130,14 @@
  {
   "name": "cnvwtos",
   "kind": "function",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "a CoCo string is one 7-bit byte per character, so there is no UTF-16, ANSI or UTF-8 form to convert to or from (these exist for DLLs and COM)"
  },
  {
   "name": "cnvstow",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "a CoCo string is one 7-bit byte per character, so there is no UTF-16, ANSI or UTF-8 form to convert to or from (these exist for DLLs and COM)"
  },
  {
   "name": "strtrim",
@@ -1166,20 +1166,20 @@
  {
   "name": "cnvatos",
   "kind": "function",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "a CoCo string is one 7-bit byte per character, so there is no UTF-16, ANSI or UTF-8 form to convert to or from (these exist for DLLs and COM)"
  },
  {
   "name": "cnvstoa",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "a CoCo string is one 7-bit byte per character, so there is no UTF-16, ANSI or UTF-8 form to convert to or from (these exist for DLLs and COM)"
  },
  {
   "name": "strexchange",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "it swaps the script's strings using a file made by hspcmp, and a compiled CoCo program has no string table to swap"
  },
  {
   "name": "int",
