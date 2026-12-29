@@ -1,0 +1,27 @@
+// Declaring variables, a distance, and asking whether a module variable is in use.
+#include "hspmath.as"
+#varint score
+#varstr player
+#vardouble speed
+
+#module ship hp
+#modinit int h
+  hp = h
+  return
+#global
+
+mes "score "+score
+mes "player ["+player+"]"
+mes "speed "+speed
+
+player+="ACE"
+mes "player ["+player+"]"
+
+here=10,20
+there=310,220
+mes "distance "+int(distance2(here,there)+0.5)
+
+newmod boss, ship, 40
+mes "boss in use "+varuse(boss)
+delmod boss
+mes "boss in use "+varuse(boss)

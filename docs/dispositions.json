@@ -440,31 +440,31 @@
  {
   "name": "#var",
   "kind": "directive",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "#varint",
   "kind": "directive",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "#varstr",
   "kind": "directive",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "#vardouble",
   "kind": "directive",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "#varlabel",
   "kind": "directive",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -1256,7 +1256,7 @@
  {
   "name": "dirinfo",
   "kind": "function",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -1364,7 +1364,7 @@
  {
   "name": "varuse",
   "kind": "function",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -2342,7 +2342,7 @@
  {
   "name": "distance2",
   "kind": "command",
-  "status": "not yet",
-  "note": "part of hspmath.as; it takes a pair of arrays"
+  "status": "supported",
+  "note": "after #include \"hspmath.as\""
  }
 ]

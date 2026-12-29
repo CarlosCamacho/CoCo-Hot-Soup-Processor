@@ -13,7 +13,7 @@ const predefined = new Set(predefinedConstants.map(entry => entry[0].toLowerCase
 // ginfo_* names that ginfo(n) answers on a CoCo (see docs/COMMANDS.md); where the last mes ended (mesx, mesy) is refused.
 const ginfoSupported = new Set(Object.keys(ginfoNames).filter(name => !['mesx', 'mesy'].includes(name)).map(name => `ginfo_${name}`));
 // Functions and values the compiler builds from HSP source or a rewrite; a one-line probe cannot show them.
-const libraryNames = new Set(['strtrim', 'getpath', 'setease', 'getease', 'geteasef', 'vartype', 'varsize', 'hspver', 'notefind', 'notemax', 'notesize', 'noteinfo']);
+const libraryNames = new Set(['strtrim', 'getpath', 'setease', 'getease', 'geteasef', 'vartype', 'varsize', 'hspver', 'notefind', 'notemax', 'notesize', 'noteinfo', 'dirinfo', 'varuse']);
 export const sources = ['i_prog', 'i_prep', 'i_stdio', 'i_file', 'i_graph', 'i_object', 'i_mem', 'i_mmedia', 'i_string', 'i_stdfunc', 'i_hsp3util', 'sysval', 'hspdef', 'hspmath'];
 
 // System variables and constants that are not probe-able (an unknown name is just a new variable that reads 0).
@@ -73,7 +73,6 @@ export function build(helpDir) {
     if (keywords.includes(name)) r = { status: 'supported', note: '' };
     else if (ignoredDirectives.includes(name)) r = { status: 'mapped', note: 'accepted and ignored' };
     else if (mathModule.test(name) && /^DBL_/.test(name)) r = { status: 'not applicable', note: 'limits of a 64-bit double; a CoCo real is 16.16' };
-    else if (mathModule.test(name) && name === 'distance2') r = { status: 'not yet', note: 'part of hspmath.as; it takes a pair of arrays' };
     else if (mathModule.test(name)) r = { status: 'supported', note: 'after #include "hspmath.as"' };
     else if (libraryNames.has(name)) r = { status: 'supported', note: '' };
     else if (ginfoSupported.has(name)) r = { status: 'supported', note: 'ginfo(n) on a CoCo' };

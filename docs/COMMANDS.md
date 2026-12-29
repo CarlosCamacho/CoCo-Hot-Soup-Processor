@@ -38,6 +38,8 @@ Turned copies (map screen pictures): `grotate id,sx,sy,angle[,dw,dh]` draws the 
 
 Addresses: `varptr(name)` is the 16-bit address of a number variable, array or `sdim` text variable (not a string array, element or real). A 6809 keeps an int high byte first, so `peek`, `wpeek` and `lpeek` turn it around for you; a PC's address is far bigger, so only comparisons match (conformance `varptr`, lesson 74).
 
+Declarations: `#var` and `#varlabel` are accepted and add nothing (a variable already has one type and starts at zero); `#varint`, `#varstr` and `#vardouble` give the variable its type at the start of the program, and declaring a name twice is refused, as in HSP. `varuse(v)` is 1 while a module variable holds an instance (any other variable is refused; HSP gives an error there too). `distance2(a,b)` of `hspmath.as` takes two arrays by name. `dirinfo(n)` is an empty string: RS-DOS has no folders (conformance `declare`, lesson 80).
+
 Gradients: `gradf x,y,w,h,mode,$rrggbb,$rrggbb` (left to right (mode 0) or top to bottom (1), in bands of the nearest of the 16 colors; all seven values are needed, and a `#int16` program cannot hold the color codes; checked against a JS model, no OpenHSP check; lesson 73).
 
 Shapes: `grect x,y,angle,w,h` (a rectangle turned by an angle in radians) and `gsquare -n,xs,ys` (a four-sided shape from two 4-element arrays, filled with palette entry n-1) fill each row from its leftmost to its rightmost edge crossing, clipped to the screen. Written in HSP and added only to programs that use them. A copy source window id, gradient fills (`gsquare_grad`) and the `gmode` blend modes are refused or ignored; checked against an independent JS rasterizer, not OpenHSP (hsp3cl has no graphics). Lesson 66.

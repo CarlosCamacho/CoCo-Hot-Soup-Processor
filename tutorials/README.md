@@ -87,5 +87,14 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 69 | `69-label-values` | `*label` as a value, `ldim`, `goto`/`gosub` through a variable or table |
 | 70 | `70-array-files` | `arraysave` / `arrayload`: a text array to a disk file and back (no OpenHSP oracle) |
 | 71 | `71-onerror` | `onerror goto`: catch run-time errors, `err`, `wparam` |
+| 72 | `72-system-variables` | system variables on a CoCo |
+| 73 | `73-gradients` | `gradf` |
+| 74 | `74-varptr` | `varptr`: where a variable lives |
+| 75 | `75-gzoom` | `gzoom`: zooming a picture |
+| 76 | `76-grotate` | `grotate`: turning a picture |
+| 77 | `77-pictures-any-screen` | pictures on 256 and 320 wide screens |
+| 78 | `78-memfile` | `memfile`: a variable as a file |
+| 79 | `79-no-clock` | the time commands give zeros |
+| 80 | `80-declare-and-distance` | `#varint` and friends, `distance2`, `varuse` |
 
 The whole game built from these lessons is `games/shooter/`.

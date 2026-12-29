@@ -1,0 +1,7 @@
+score 0
+player []
+speed 0.000000
+player [ACE]
+distance 361
+boss in use 1
+boss in use 0

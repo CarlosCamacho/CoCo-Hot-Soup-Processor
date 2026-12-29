@@ -20,7 +20,7 @@
 // Not supported yet, with a named diagnostic: the %t tag macros of hspdef.as, var/array parameters, module members that are arrays.
 import { CompileError, tokenize } from './hsp-lexer.js';
 import { predefinedConstants, ginfoNames, stringConstants, realConstants, refusedSystemVariables } from './hsp-defs.js';
-import { mathLibrary } from './hsp-math.js';
+import { mathLibrary, hypotRoutine } from './hsp-math.js';
 import { stringLibrary, sortRoutine, sortHeader, arrayRoutine, arrayHeader } from './hsp-strlib.js';
 
 const ignored = new Set(['pack', 'epack', 'packdir', 'epackdir', 'ahtmes', 'packopt', 'cmpopt', 'runtime', 'bootopt', 'regcmd', 'cmd', 'usecom', 'ahtmodel', 'ahtman', 'aht', 'version', 'pragma']);
@@ -82,6 +82,8 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const implicitDims = new Map();  // handle array -> { pool, mod } to declare at the start of the program
   const moduleEnds = [];           // the routine that ends every live instance when the program ends
   const firstSeen = new Map();     // identifier -> where it first appears (HSP ends module variables in this order)
+  const declaredVariables = new Set();   // '#var' names, to refuse a second declaration
+  const typedVariables = [];       // '#varint', '#varstr', '#vardouble': assignments for the start of the program
   const userDimSizes = new Map();  // dim name, N written with a constant N
   const endList = new Map();       // handle array (as written in the program) -> { module, size } for the routine above
   const moduleNames = new Set();   // HSP refuses a second #module with the same name ('symbol in use')
@@ -748,6 +750,28 @@ export function preprocess(tokens, { readFile = null } = {}) {
     run(generated, 1, []);
   }
 
+  // Two functions that need no run-time code. dirinfo(n) is an empty string (RS-DOS has no folders). varuse(v) tells whether
+  // a module variable holds an instance: its handle is not zero. (Real HSP gives an error for an ordinary variable.)
+  function rewriteCalls(statement) {
+    for (let at = 0; at < statement.length; at++) {
+      const x = statement[at];
+      if (!isIdentTok(x) || (x.value !== 'dirinfo' && x.value !== 'varuse') || declared.has(x.value) || !isOpTok(statement[at + 1] ?? {}, '(')) continue;
+      let close = at + 2;
+      for (let d = 0; close < statement.length; close++) {
+        if (isOpTok(statement[close], '(')) d++;
+        else if (isOpTok(statement[close], ')') && d-- === 0) break;
+      }
+      const inner = statement.slice(at + 2, close);
+      if (close === statement.length || !inner.length) fail(`${x.value} takes one argument: ${x.value}(${x.value === 'dirinfo' ? 'n' : 'module_variable'}).`, x);
+      if (x.value === 'dirinfo') statement.splice(at, close - at + 1, { type: 'string', value: '', text: '""', line: x.line, column: x.column, offset: x.offset, end: statement[close].end });
+      else {
+        if (!isIdentTok(inner[0]) || !newmodTargets.has(inner[0].value.replace(/@.*$/, ''))) fail(`varuse needs a module variable, one that 'newmod' fills.`, inner[0]);
+        statement.splice(at, close - at + 1, ...piece('(', x), ...inner, ...piece('!= 0)', x));
+      }
+    }
+    return statement;
+  }
+
   function run(list, depth, files) {
     let atLineStart = true;
     for (let i = 0; i < list.length; i++) {
@@ -776,8 +800,25 @@ export function preprocess(tokens, { readFile = null } = {}) {
       statement = rewriteMembers(rewriteModuleStatements(statement));
       const stray = statement.find(x => x.type === 'hash');
       if (stray) fail("'#' must be the first thing on a line.", stray);
-      for (const e of expand(statement)) push(module && isIdentTok(e) ? { ...e, mod: module } : e);
+      for (const e of rewriteCalls(expand(statement))) push(module && isIdentTok(e) ? { ...e, mod: module } : e);
       i = end - 1;
+    }
+  }
+
+  // '#var a,b' declares variables. A variable here already has a single type and starts at zero, so '#var' and '#varlabel'
+  // add nothing; '#varint', '#varstr' and '#vardouble' give the variable its type at the start of the program.
+  function declareVariables(directiveName, line, hash) {
+    const list = line.slice(1);
+    if (!list.length) fail(`#${directiveName} needs variable names: #${directiveName} a,b.`, hash);
+    for (let k = 0; k < list.length; k++) {
+      const x = list[k];
+      if (k % 2 ? !isOpTok(x, ',') || k === list.length - 1 : !isIdentTok(x)) fail(`#${directiveName} takes variable names separated by commas.`, x);
+      if (k % 2) continue;
+      const key = module ? `${x.value}@${module}` : x.value;
+      if (declaredVariables.has(key)) fail(`Already defined variable '${x.text ?? x.value}'.`, x);
+      declaredVariables.add(key);
+      const zero = { varint: '0', varstr: '""', vardouble: '0.0' }[directiveName];
+      if (zero !== undefined) typedVariables.push(`${x.value} = ${zero}`);
     }
   }
 
@@ -818,6 +859,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
       return;
     }
     if (name === 'const') return constant(line, hash);
+    if (name === 'var' || name === 'varint' || name === 'varstr' || name === 'vardouble' || name === 'varlabel') return declareVariables(name, line, hash);
     if (name === 'enum') return enumeration(line, hash);
     if (name === 'include' || name === 'addition') {
       const file = line[1];
@@ -875,6 +917,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
     libraryUsed.push(name);
     libraryText.push(stringLibrary[name]);
   }
+  if (tokens.some(x => isIdentTok(x) && x.value === 'distance2')) libraryText.push(hypotRoutine);
   if (libraryUsed.includes('notes')) {
     // The note variables read like HSP's: notemax and notesize are values, noteinfo and notefind are functions.
     const parenSite = x => ({ line: x.line, column: x.column, offset: x.offset, end: x.end });
@@ -902,7 +945,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   // At the end of the program every instance still alive gets its #modterm, in the order HSP uses: the module variables in
   // order of first appearance, each one's elements in order. (An instance no variable holds any more is not ended.)
   const ending = [...endList].filter(([, e]) => modules.get(e.module)?.term).sort((a, b) => a[1].order - b[1].order);
-  if (ending.length || libraryUsed.length) {
+  if (ending.length || libraryText.length) {
     const site = { line: 0, column: 0, offset: 0, end: 1 };
     const last = out.at(-1)?.type === 'eof' ? out.pop() : null;
     emitLabel(site, '__module_end_all', true);
@@ -949,11 +992,11 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const noteDims = [...(libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, '__nsel = 0'] : []), ...(['sortval', 'sortstr', 'sortget'].some(n => libraryUsed.includes(n)) ? [`dim __sidx, ${sortSize}`] : []), ...(libraryUsed.includes('bcopy') ? ['dim __bcbuf, 576'] : []), ...(arrayFiles.size ? [`sdim __abuf, ${Math.max(...[...arrayFiles.values()].map(a => a.n * a.cap)) + 1}`] : []), ...(libraryUsed.includes('ease') ? ['__ez_start = 0.0', '__ez_diff = 0.0', '__ez_type = 0'] : []), ...(libraryUsed.includes('shapes') ? ['dim __gpx, 4', 'dim __gpy, 4'] : [])];
   if (mathIncluded) {
     for (const x of out) {
-      if (isIdentTok(x) && (/^DBL_/i.test(x.value) || x.value.toLowerCase() === 'distance2')) fail(`'${x.value}' of hspmath.as is not provided: ${x.value.toLowerCase() === 'distance2' ? 'it takes a pair of arrays' : 'a 16.16 real has no 64-bit double limits'}.`, x);
+      if (isIdentTok(x) && /^DBL_/i.test(x.value)) fail(`'${x.value}' of hspmath.as is not provided: a 16.16 real has no 64-bit double limits.`, x);
     }
   }
   const preludeSite = { line: 0, column: 0, offset: 0, end: 1 };
-  const prelude = [...noteDims, ...[...implicitDims.values()].map(({ pool, name }) => `dim ${name}, ${pool}`)].flatMap(text => piece(text, preludeSite).concat([{ type: 'nl', value: '', ...preludeSite }]));
+  const prelude = [...noteDims, ...[...implicitDims.values()].map(({ pool, name }) => `dim ${name}, ${pool}`), ...typedVariables].flatMap(text => piece(text, preludeSite).concat([{ type: 'nl', value: '', ...preludeSite }]));
   out.unshift(...prelude);
   out.modules = { members: new Map([...modules].flatMap(([name, info]) => [...info.members].map(member => [`${member}@${name}`, info.pool + 1]))), ends: moduleEnds };
   return out;
