@@ -6,7 +6,7 @@ Each release is one idea, ships with a test, a conformance program where OpenHSP
 |---|---|---|---|
 | 1 | `gradf`, and the window/DLL/COM/fixed-buffer commands refused as not applicable | done | commit 311f28d |
 | 2 | `varptr(var)` | done | the address of a variable's first byte; the portable facts match OpenHSP, the number is checked against the linker |
-| 3 | `gzoom` on the pictures the map screen already has | small | nearest-neighbor, whole pictures and sub-rectangles, `gmode 0` and `2` (see-through) |
+| 3 | `gzoom` on the pictures the map screen already has | done | nearest-neighbor, any rectangle, `gmode 0` and `2` (see-through); lesson 75 |
 | 4 | `grotate` on the same pictures | small | rotates about the `pos` point by inverse mapping; same source rules as `gzoom` |
 | 5 | `buffer` and `picload` on 256 and 320 wide screens | medium | pictures stored in the image, no copying yet; the picture size limits are the work |
 | 6 | `gcopy` on those screens | medium | the same nibble copy as the map screen, with the screen's own row pitch and its bank windows |

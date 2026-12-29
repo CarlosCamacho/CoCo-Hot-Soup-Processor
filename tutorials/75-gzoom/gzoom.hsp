@@ -1,0 +1,24 @@
+; Lesson 75: gzoom copies part of a picture to the screen at another size. The sheet is 64x32; its first cell is 16x16.
+screen 0, 160, 200, 24, 2
+terrain "../../games/shooter/art/terrain.gif", 16, 0, 16, 24, 2
+terrfill
+buffer 1
+picload "../../games/shooter/art/powerups.gif"
+gsel 0
+repeat 2                       ; both pages get the pictures
+  gmode 0
+  pos 8, 8
+  gcopy 1, 0, 0, 16, 16        ; the first cell at its own size
+  pos 32, 8
+  gzoom 32, 32, 1, 0, 0, 16, 16     ; the same cell, twice as big
+  pos 72, 8
+  gzoom 64, 64, 1, 0, 0, 16, 16     ; four times as big
+  pos 8, 60
+  gzoom 8, 8, 1, 0, 0, 16, 16       ; half the size
+  gmode 2
+  pos 30, 120
+  gzoom 96, 32, 1, 16, 0, 16, 16    ; the next cell, stretched wide, see-through
+  pos 11, 160
+  gzoom 24, 24, 1, 32, 16, 16, 16   ; a cell at an odd x
+  redraw
+loop

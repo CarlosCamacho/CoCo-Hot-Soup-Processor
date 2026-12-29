@@ -710,7 +710,7 @@
  {
   "name": "gzoom",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {

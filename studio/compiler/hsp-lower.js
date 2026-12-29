@@ -428,7 +428,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       if (value.type === 'gfx' && value.name === 'mmload') musicNodes.push(value);
       if (value.type === 'gfx' && (value.name === 'mmplay' || value.name === 'mmstop')) usesSfx ??= value;
       if (value.type === 'gfx' && value.name === 'mmplay') playNodes.push(value);
-      if (value.type === 'gfx' && ['buffer', 'picload', 'gsel', 'gmode', 'gcopy', 'celload', 'celdiv', 'celput'].includes(value.name)) pictureNodes.push(value);
+      if (value.type === 'gfx' && ['buffer', 'picload', 'gsel', 'gmode', 'gcopy', 'gzoom', 'celload', 'celdiv', 'celput'].includes(value.name)) pictureNodes.push(value);
       if (value.type === 'mes') usesMes ??= value;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') findScreen(child);
     }
@@ -437,7 +437,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   // HSP always has a window to draw in. A program that draws without a 'screen' command gets one here, 256x200 (the 640x480
   // of the PC does not fit a CoCo), set up before its first statement.
   if (!screenNode) {
-    const drawing = new Set(['redraw', 'pos', 'color', 'palcolor', 'hsvcolor', 'rgbcolor', 'pset', 'boxf', 'line', 'circle', 'pget', 'palette', 'palrgb', 'palmode', 'gmode', 'gcopy', 'gsel', 'buffer', 'picload', 'scroll']);
+    const drawing = new Set(['redraw', 'pos', 'color', 'palcolor', 'hsvcolor', 'rgbcolor', 'pset', 'boxf', 'line', 'circle', 'pget', 'palette', 'palrgb', 'palmode', 'gmode', 'gcopy', 'gzoom', 'gsel', 'buffer', 'picload', 'scroll']);
     let first = null;
     const look = value => {
       if (first || !value || typeof value !== 'object') return;
@@ -1272,6 +1272,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     let current = null;
     const cels = new Map(), celFiles = new Map();
     const taken = new Set();
+    let zoomUsed = false;
     for (const node of pictureNodes) {
       if (node.name === 'buffer' && node.args[0]?.type === 'int') taken.add(node.args[0].value);
       if (node.name === 'celload' && node.args[1]?.type === 'int' && node.args[1].value >= 1) taken.add(node.args[1].value);
@@ -1345,6 +1346,14 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         if (![0, 2, 5, 6].includes(mode)) throw new CompileError("'gmode' supports 0 (copy), 2 (see-through), 5 (add) and 6 (subtract) here.", node.token);
         if (node.args.length > 1) throw new CompileError("'gmode' takes only the mode here: gcopy names its width and height.", node.token);
         modes.add(mode);
+      } else if (node.name === 'gzoom') {
+        // gzoom dw,dh,id,sx,sy,sw,sh[,mode]: the picture's rectangle (sx,sy,sw,sh) scaled to dw x dh at pos, nearest pixel.
+        if (node.args.length < 7 || node.args.length > 8) throw new CompileError("'gzoom' takes the size, the buffer and the area: gzoom dw,dh,id,sx,sy,sw,sh.", node.token);
+        const id = constant(node.args[2], 'the buffer id');
+        if (!pictures.has(id)) throw new CompileError(`Buffer ${id} has no picture ('buffer ${id}' then 'picload' first).`, node.token);
+        const quality = node.args[7];
+        if (quality && (quality.type !== 'int' || (quality.value !== 0 && quality.value !== 1))) throw new CompileError("'gzoom' mode is 0 or 1 (a CoCo has no halftone: both copy the nearest pixel).", node.token);
+        zoomUsed = true;
       } else if (node.name === 'gcopy') {
         if (node.args.length !== 5) throw new CompileError("'gcopy' takes the buffer and the area: gcopy id,x,y,width,height.", node.token);
         if (!pictures.has(constant(a, 'the buffer id'))) throw new CompileError(`Buffer ${a.value} has no picture ('buffer ${a.value}' then 'picload' first).`, node.token);
@@ -1352,7 +1361,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     }
     if (current !== null) throw new CompileError("After 'buffer' and 'picload', use 'gsel 0' to draw on the screen again.", pictureNodes.at(-1).token);
     if (pictures.size) {
-      try { added.definePictures(pictures, modes); } catch (error) { throw new CompileError(error.message, pictureNodes[0].token); }
+      try { added.definePictures(pictures, modes, zoomUsed); } catch (error) { throw new CompileError(error.message, pictureNodes[0].token); }
     }
   }
 
@@ -1586,6 +1595,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       case 'mmstop': need(0, 0); return call('hsp_mmstop', []);
       case 'gmode': if (graphics.hsp_gfx_gmode) ir.store(constInt(I8, args[0].value), graphics.hsp_gfx_gmode); return;
       case 'gcopy': return call('hsp_gcopy', [k16(args[0].value), ...args.slice(1).map(coord)]);
+      case 'gzoom': return call('hsp_gzoom', [coord(args[0]), coord(args[1]), k16(args[2].value), ...args.slice(3, 7).map(coord)]);
       case 'celload': {
         // stat = the window id the picture went to
         ir.store(INT === I16 ? k16(node.celId) : k32(node.celId), bindTarget('stat', 'int', node.token).global);

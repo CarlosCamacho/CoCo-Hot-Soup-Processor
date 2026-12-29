@@ -1583,11 +1583,12 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   }
 
   // Pictures for gcopy (hsp-pictures.js): the 160x200 map screen only for now.
-  function definePictures(pictures, modes) {
-    if (!mapMode) throw new Error("'gcopy' needs the 160x200 map screen for now: screen 0,160,200,24,2.");
+  function definePictures(pictures, modes, zoom = false) {
+    if (!mapMode) throw new Error("'gcopy' and 'gzoom' need the 160x200 map screen for now: screen 0,160,200,24,2.");
     refs.hsp_gfx_gmode = global('hsp_gfx_gmode', 1);
     refs.hsp_gcopy = module.addGlobal(new GlobalValue('hsp_gcopy', { isFunction: true }));
-    objects.push({ name: 'hsp_pic.asm', text: picturesAssembly(pictures, modes, paletteRGB), resident: true });
+    if (zoom) refs.hsp_gzoom = module.addGlobal(new GlobalValue('hsp_gzoom', { isFunction: true }));
+    objects.push({ name: 'hsp_pic.asm', text: picturesAssembly(pictures, modes, paletteRGB, zoom), resident: true });
   }
 
   if (sound) {
