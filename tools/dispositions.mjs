@@ -13,7 +13,7 @@ const predefined = new Set(predefinedConstants.map(entry => entry[0].toLowerCase
 // ginfo_* names that ginfo(n) answers on a CoCo (see docs/COMMANDS.md); mesx and mesy need a screen.
 const ginfoSupported = new Set(Object.keys(ginfoNames).map(name => `ginfo_${name}`));
 // Functions and values the compiler builds from HSP source or a rewrite; a one-line probe cannot show them.
-const libraryNames = new Set(['strtrim', 'getpath', 'setease', 'getease', 'geteasef', 'vartype', 'varsize', 'hspver', 'notefind', 'notemax', 'notesize', 'noteinfo', 'dirinfo', 'varuse']);
+const libraryNames = new Set(['strtrim', 'getpath', 'setease', 'getease', 'geteasef', 'vartype', 'varsize', 'hspver', 'notefind', 'notemax', 'notesize', 'noteinfo', 'dirinfo', 'varuse', 'emes', 'textmode', 'text']);
 export const sources = ['i_prog', 'i_prep', 'i_stdio', 'i_file', 'i_graph', 'i_object', 'i_mem', 'i_mmedia', 'i_string', 'i_stdfunc', 'i_hsp3util', 'sysval', 'hspdef', 'hspmath'];
 
 // System variables and constants that are not probe-able (an unknown name is just a new variable that reads 0).
@@ -27,6 +27,7 @@ const systemVariables = {
 const keywords = ['while', 'wend', 'until', 'do', 'for', 'next', 'switch', 'swend', 'default', 'case', 'swbreak', '_continue', '_break', 'and', 'or', 'xor', 'not', 'loop', 'repeat', 'break', 'continue', 'foreach'];
 const ignoredDirectives = ['#packdir', '#epackdir', '#ahtmes', '#pack', '#epack', '#packopt', '#cmpopt', '#runtime', '#bootopt', '#regcmd', '#cmd', '#usecom', '#aht', '#version', '#pragma'];
 const mapped = { gettime: 'always 0: a CoCo has no clock', getdatestr: 'always "0000/00/00": no clock', gettimestr: 'always "00:00:00": no clock', logmes: 'debug output; does nothing on a CoCo', logmesv: 'debug output; does nothing', logmesva: 'debug output; does nothing', assert: 'a debug-only check; does nothing', onexit: 'accepted; window events never happen on a CoCo, so it never fires', onkey: 'accepted; never fires', onclick: 'accepted; never fires', oncmd: 'accepted; never fires',
+  mmvol: 'accepted, nothing happens: the music is MIDI, whose volume HSP cannot set either', mmpan: 'accepted, nothing happens: a CoCo is mono', mmstat: 'modes 0-3 only; "is it playing" (16) is refused',
   print: 'same as mes', rad2deg: '16.16 fixed point', deg2rad: '16.16 fixed point', sin: '16.16 fixed point', cos: '16.16 fixed point', tan: '16.16 fixed point', atan: '16.16 fixed point', sqrt: '16.16 fixed point' };
 const mathModule = /^(pow|log10|log2|asin|acos|sinh|cosh|tanh|asinh|acosh|atanh|isfinite|isnan|round|sgn|intf|floor|ceil|fmod|distance2|M_[A-Z0-9_]+|DBL_[A-Z0-9_]+|INT_[A-Z0-9_]+)$/;
 

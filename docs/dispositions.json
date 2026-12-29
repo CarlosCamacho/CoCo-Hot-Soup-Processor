@@ -1034,20 +1034,20 @@
  {
   "name": "mmvol",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "accepted, nothing happens: the music is MIDI, whose volume HSP cannot set either"
  },
  {
   "name": "mmpan",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "accepted, nothing happens: a CoCo is mono"
  },
  {
   "name": "mmstat",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "modes 0-3 only; \"is it playing\" (16) is refused"
  },
  {
   "name": "getstr",
@@ -1418,19 +1418,19 @@
  {
   "name": "text",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "textmode",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "emes",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {

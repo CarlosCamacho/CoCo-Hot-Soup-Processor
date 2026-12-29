@@ -86,6 +86,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const firstSeen = new Map();     // identifier -> where it first appears (HSP ends module variables in this order)
   const declaredVariables = new Set();   // '#var' names, to refuse a second declaration
   const typedVariables = [];       // '#varint', '#varstr', '#vardouble': assignments for the start of the program
+  const loadModes = new Map();      // mmload id -> mode, for mmstat
   const userDimSizes = new Map();  // dim name, N written with a constant N
   const endList = new Map();       // handle array (as written in the program) -> { module, size } for the routine above
   const moduleNames = new Set();   // HSP refuses a second #module with the same name ('symbol in use')
@@ -290,13 +291,13 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const declared = new Map();
   // Headers that come with HSP. hspdef.as is built in (see hsp-defs.js); hsp3cl.as and hsp3dish.as only pick a runtime, and
   // strict.as asks for stricter checks; none of them adds a command a CoCo program needs.
-  const standardHeaders = new Set(['hspdef.as', 'hsp3cl.as', 'hsp3dish.as', 'strict.as']);
+  const standardHeaders = new Set(['hspdef.as', 'hsp3cl.as', 'hsp3dish.as', 'strict.as', 'hsp3util.as']);
   const unavailableHeaders = new Map([
     ['hgimg4.as', 'it is the 3D library for the PC and mobile runtimes'], ['hgimg3.as', 'it is the 3D library for the PC runtime'],
     ['obaq.as', 'it is the physics library for the PC and mobile runtimes'], ['dotfw.as', 'it is the HSPdish framework for the PC and mobile runtimes'],
     ['hspinet.as', 'a CoCo has no network'], ['hspsock.as', 'a CoCo has no network'], ['hspext.as', 'it is a Windows plugin'],
     ['hspcv.as', 'it is a Windows plugin'], ['hspda.as', 'it is a Windows plugin'], ['kernel32.as', 'it is Windows-only'], ['user32.as', 'it is Windows-only'],
-    ['gdi32.as', 'it is Windows-only'], ['mmsystem.as', 'it is Windows-only'], ['hsp3util.as', 'its helpers are not built in here yet'],
+    ['gdi32.as', 'it is Windows-only'], ['mmsystem.as', 'it is Windows-only'],
   ]);
   function declare(line, hash, isC) {
     const kind = isC ? '#defcfunc' : '#deffunc';
@@ -491,9 +492,12 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const piece = (text, site) => tokenize(text).filter(x => x.type !== 'eof' && x.type !== 'nl').map(x => ({ ...x, line: site.line, column: site.column, offset: site.offset, end: site.end }));
   const joinWith = (lists, separator) => lists.flatMap((list, k) => (k ? [separator, ...list] : list));
 
+  // Is the word before this token a command, not a variable being assigned to or indexed?
+  const commandForm = next => !next || !(next.type === 'op' && /^(\(|=|\+\+|--|[-+*\/\\&|^]=|<<=|>>=)$/.test(next.value));
+
   // newmod var, module, args... and delmod var become calls to the module's generated routines (see generateModule).
   function rewriteModuleStatements(statement) {
-    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert', 'varprop', 'getdatestr', 'gettimestr'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'pcopy' && name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease' && name !== 'shapes').map(name => name), ...(libraryUsed.includes('grotate') || libraryUsed.includes('pcopy') ? ['gmode'] : []), ...(libraryUsed.includes('pcopy') ? ['gcopy', 'gzoom'] : []), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('shapes') ? ['grect', 'gsquare'] : []), ...(libraryUsed.includes('arrayfiles') ? ['arraysave', 'arrayload'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
+    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert', 'varprop', 'getdatestr', 'gettimestr', 'mmvol', 'mmpan', 'mmstat'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'pcopy' && name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease' && name !== 'shapes' && name !== 'emes').map(name => name), ...(libraryUsed.includes('emes') ? ['emes', 'textmode', 'text'] : []), ...(libraryUsed.includes('grotate') || libraryUsed.includes('pcopy') ? ['gmode'] : []), ...(libraryUsed.includes('pcopy') ? ['gcopy', 'gzoom'] : []), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('shapes') ? ['grect', 'gsquare'] : []), ...(libraryUsed.includes('arrayfiles') ? ['arraysave', 'arrayload'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
     if (!statement.some(x => isIdentTok(x) && heads.includes(x.value))) return statement;
     const pieces = [[]];
     const colons = [];
@@ -510,6 +514,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
       let lead = 0;
       while (isOpTok(tokens[lead] ?? {}, '{')) lead++;
       let head = tokens[lead];
+      if (head && ['emes', 'textmode', 'text'].includes(head.value) && !commandForm(tokens[lead + 1])) { result.push(...tokens); return; }
       if (!head || !isIdentTok(head) || !heads.includes(head.value)) {
         // a command right after 'if cond {' or '} else {' on the same line
         const at = tokens.findIndex((x, q) => isOpTok(x, '{') && isIdentTok(tokens[q + 1] ?? {}) && heads.includes(tokens[q + 1].value));
@@ -541,6 +546,37 @@ export function preprocess(tokens, { readFile = null } = {}) {
     const group = (...lists) => [paren('('), ...joinWith(lists, comma), paren(')')];
     const need = (count, usage) => { if (args.length < count || args.slice(0, count).some(a => !a.length)) fail(`${name} needs ${usage}.`, site); };
     if (name === 'logmes' || name === 'logmesv' || name === 'logmesva' || name === 'assert' || name === 'varprop') return piece('stat = stat', site);   // debug output and debug-only checks: nothing on a CoCo
+    if (name === 'emes') {
+      need(1, 'a text: emes "hello"');
+      if (args.length > 1) fail('emes takes one text.', site);
+      return [...piece('__emes', site), ...args[0]];
+    }
+    if (name === 'textmode') {
+      if (args.length > 2) fail('textmode takes a mode (0 plain, 1 shadow, 2 outline) and an adjustment.', site);
+      return [...piece('__textmode', site), ...joinWith([args[0]?.length ? args[0] : piece('0', site), args[1]?.length ? args[1] : piece('0', site)], comma)];
+    }
+    if (name === 'text') {
+      if (args.length > 1) fail('text takes the wait in milliseconds for each character.', site);
+      return [...piece('__textwait', site), ...(args[0]?.length ? args[0] : piece('0', site))];
+    }
+    if (name === 'mmvol' || name === 'mmpan') {
+      // The only music here is MIDI, and HSP cannot set the volume or pan of MIDI either: accepted, nothing happens.
+      need(1, `a media id: ${name} 0, 0`);
+      if (args.length > 2) fail(`${name} takes a media id and a value.`, site);
+      return piece('stat = stat', site);
+    }
+    if (name === 'mmstat') {
+      // Mode 0 the mmload mode, 1 volume and 2 pan (0, the defaults, as nothing changes them), 3 playback rate (0, the original).
+      need(1, 'a variable: mmstat v, id, mode');
+      if (args.length > 3) fail('mmstat takes a variable, a media id and a mode.', site);
+      const constant = (list, fallback) => (!list?.length ? fallback : list.length === 1 && list[0].type === 'int' ? list[0].value : null);
+      const id = constant(args[1], 0), mode = constant(args[2], 0);
+      if (mode === 16) fail("'mmstat' mode 16 (is it playing) is not supported: the CoCo player does not report it.", site);
+      if (id === null || ![0, 1, 2, 3].includes(mode)) fail("'mmstat' needs a constant media id and a mode of 0, 1, 2 or 3.", site);
+      let value = 0;
+      if (mode === 0) value = loadModes.get(id) ?? 0;
+      return [...args[0], equals, ...piece(String(value), site)];
+    }
     if (name === 'getdatestr' || name === 'gettimestr') {
       // A CoCo has no clock (RS-DOS reads none): the date is 0000/00/00 and the time 00:00:00, in HSP's formats.
       if (args.length !== 1 || !args[0].length) fail(`${name} takes one variable: ${name} s.`, site);
@@ -936,10 +972,24 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const mapScreen = tokens.some((x, k) => isIdentTok(x) && x.value === 'screen' && (k === 0 || tokens[k - 1].type === 'nl' || tokens[k - 1].type === 'colon')
     && (() => { let d = 0, n = 0, at = -1; for (let q = k + 1; q < tokens.length && tokens[q].type !== 'nl' && tokens[q].type !== 'colon'; q++) { if (isOpTok(tokens[q], ',') && !d) { if (++n === 1) { at = q + 1; break; } } } return at > 0 && tokens[at].type === 'int' && tokens[at].value === 160; })());
   const libraryText = [];
+  tokens.forEach((x, k) => {
+    // mmload "tune.mid",id,mode
+    if (isIdentTok(x) && x.value === 'mmload' && tokens[k + 1]?.type === 'string' && tokens[k + 3]?.type === 'int') loadModes.set(tokens[k + 3].value, tokens[k + 5]?.type === 'int' && isOpTok(tokens[k + 4] ?? {}, ',') ? tokens[k + 5].value : 0);
+  });
+  const usedAsCommand = word => tokens.some((x, k) => isIdentTok(x) && x.value === word
+    && (k === 0 || tokens[k - 1].type === 'nl' || tokens[k - 1].type === 'colon' || isOpTok(tokens[k - 1], '{')) && commandForm(tokens[k + 1]));
   const noteWords = [...noteStatements, 'notemax', 'notesize', 'noteinfo', 'notefind'];
   for (const name of Object.keys(stringLibrary)) {
     const words = name === 'arrayfiles' ? ['arraysave', 'arrayload'] : name === 'notes' ? noteWords : name === 'ease' ? ['setease', 'getease', 'geteasef'] : name === 'shapes' ? ['grect', 'gsquare'] : name === 'gradf' ? ['gradf'] : name === 'grotate' ? ['grotate'] : name === 'pcopy' ? ['gcopy', 'gzoom'] : [name];
     if (name === 'pcopy' && mapScreen) continue;     // the 160x200 map screen has the fast assembly gcopy and gzoom
+    if (name === 'emes') {
+      // 'text' is a common variable name, so these count only where one is written as a command.
+      if (!['emes', 'textmode', 'text'].some(usedAsCommand) || ['__emes', '__textmode', '__textwait'].some(w => declared.has(w))) continue;
+      if (usedAsCommand('emes') && !tokens.some(x => isIdentTok(x) && x.value === 'screen')) fail("'emes' needs a graphics screen: use 'screen' first.", tokens.find(x => isIdentTok(x) && x.value === 'emes'));
+      libraryUsed.push(name);
+      libraryText.push(stringLibrary[name]);
+      continue;
+    }
     if (!tokens.some(x => isIdentTok(x) && words.includes(x.value)) || words.some(w => declared.has(w)) || declared.has(`__${name}`)) continue;
     libraryUsed.push(name);
     libraryText.push(stringLibrary[name]);

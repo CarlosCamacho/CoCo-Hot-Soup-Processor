@@ -1,0 +1,26 @@
+; Lesson 84: textmode and emes draw text with a shadow or an outline.
+screen 0, 256, 200
+color 0, 0, 160
+boxf 0, 0, 255, 199
+
+color 0, 0, 0
+textmode 1
+color 255, 255, 255
+pos 40, 40
+emes "A SHADOWED TITLE"
+
+color 0, 0, 0
+textmode 2
+color 255, 255, 0
+pos 40, 80
+emes "AN OUTLINED TITLE"
+
+color 255, 0, 0
+textmode 1, 1
+color 255, 255, 255
+pos 40, 120
+emes "A DEEPER SHADOW"
+
+textmode 0
+pos 40, 160
+emes "PLAIN AGAIN"

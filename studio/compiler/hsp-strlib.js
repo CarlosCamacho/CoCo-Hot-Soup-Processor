@@ -607,6 +607,66 @@ const rawLibrary = {
   stat = 0
   return
 `,
+  // emes draws text a character at a time, so that 'text ms' can pace it: with no wait, every shadow or outline first and then
+  // every letter; with a wait, each letter with its decoration. textmode 1 is a shadow, 2 an outline, in the drawing color of
+  // the moment textmode ran; the adjustment adds to the 1-dot distance. A character is 6 dots, a line 8 (as mes).
+  emes: `
+#deffunc __textmode int m, int adj
+  __tm_mode = m
+  __tm_color = __gcolor(0)
+  __tm_off = adj + 1
+  return
+#deffunc __textwait int ms
+  __tm_wait = ms
+  return
+#deffunc __emes str t, local x, local y, local x0, local y0, local main, local i, local c, local s, local k, local p
+  x0 = ginfo(22)
+  y0 = ginfo(23)
+  main = __gcolor(0)
+  p = 0
+  if __tm_wait > 0 : p = 1
+  while p < 2
+    x = x0
+    y = y0
+    i = 0
+    while i < strlen(t)
+      c = peek(t, i)
+      if c = 13 | c = 10 {
+        if c = 13 : if peek(t, i + 1) = 10 : i++
+        x = x0
+        y += 8
+      } else {
+        s = strmid(t, i, 1)
+        if __tm_mode = 1 | __tm_mode = 2 {
+          if p = 0 | __tm_wait > 0 {
+            k = __gsetcolor(__tm_color)
+            if __tm_mode = 1 {
+              pos x + __tm_off, y + __tm_off
+              mes s, 1
+            } else {
+              k = 0
+              while k < 9
+                if k != 4 : pos x + (k \\ 3 - 1) * __tm_off, y + (k / 3 - 1) * __tm_off : mes s, 1
+                k++
+              wend
+            }
+            k = __gsetcolor(main)
+          }
+        }
+        if p = 1 {
+          pos x, y
+          mes s, 1
+          if __tm_wait > 0 : await __tm_wait
+        }
+        x += 6
+      }
+      i++
+    wend
+    p++
+  wend
+  pos x0, y + 8
+  return
+`,
   // arraysave and arrayload write a text array to a file, a line to an element, and read it back (one routine for each array, from
   // arrayRoutines below); this entry only marks that a program uses them.
   arrayfiles: '',

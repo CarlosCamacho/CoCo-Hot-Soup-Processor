@@ -66,7 +66,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   const intrinsics = { rnd: 1, abs: 1, limit: 3 };
   // String and memory functions. strmid, str and strf give strings; the rest give ints.
   const builtins = {
-    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2, varptr: 1, __picget: 3, __picinfo: 3, __gcrow: 4, gettime: 1, length: 1, length2: 1, length3: 1, length4: 1, ginfo: 1, vartype: 1, varsize: 1,
+    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2, varptr: 1, __picget: 3, __picinfo: 3, __gcrow: 4, gettime: 1, __gcolor: 1, __gsetcolor: 1, length: 1, length2: 1, length3: 1, length4: 1, ginfo: 1, vartype: 1, varsize: 1,
     double: 1, sin: 1, cos: 1, tan: 1, atan: -1, sqrt: 1, deg2rad: 1, rad2deg: 1, absf: 1, limitf: 3, powf: -1, expf: -1, logf: -1,
   };
   scopeModules(program, { builtins: new Set([...Object.keys(builtins), ...Object.keys(intrinsics)]) });
@@ -1877,7 +1877,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     const want = (arg, kind) => { if (typeOf(arg) !== kind) bad(`'${node.name}' needs ${kind === 'str' ? 'a string' : 'an integer'} here.`, arg); };
     switch (node.name) {
       case 'strlen': want(node.args[0], 'str'); return 'int';
-      case 'ginfo': return 'int';
+      case 'ginfo': case '__gcolor': case '__gsetcolor': return 'int';
       case '__picget': case '__picinfo': case '__gcrow': return 'int';
       case 'gettime': if (typeOf(node.args[0]) !== 'int') bad("'gettime' takes a number from 0 to 7.", node.args[0]); return 'int';
       case 'varptr':
@@ -1970,6 +1970,13 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         if (sarrays.has(name)) return imm(sarrays.get(name).cap);
         const type = typeOf(node.args[0]);
         return imm(type === 'str' ? variables.get(name).capacity : type === 'dbl' ? 8 : 4);
+      }
+      case '__gcolor': case '__gsetcolor': {
+        // For emes (hsp-strlib.js): the drawing color as it is stored, so it can be put back.
+        if (!graphicsAdded) bad("'emes' and 'textmode' need a graphics screen: use 'screen' first.", node);
+        if (node.name === '__gcolor') return fromI16(ir.convert(Op.ZEXT, I16, ir.load(I8, graphics.hsp_gfx_cur)), true);
+        ir.store(ir.convert(Op.TRUNC, I8, narrow(expression(node.args[0]))), graphics.hsp_gfx_cur);
+        return imm(0);
       }
       case 'ginfo': {
         // ginfo(n) with a constant n. What a CoCo screen has to report: its size (as the window and the display too) and the
