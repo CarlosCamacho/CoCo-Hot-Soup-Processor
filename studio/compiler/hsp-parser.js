@@ -377,6 +377,12 @@ export function parse(text, options = {}) {
         if (isOp(peek(), ',')) fail("'speed' takes only 'fast' or 'normal'.", token);
         return { type: 'speed', fast: name === 'fast', token };
       }
+      case 'memfile': {
+        next();
+        const args = [parseExpression()];
+        while (isOp(peek(), ',')) { next(); args.push(parseExpression()); }
+        return { type: 'memfile', args, token };
+      }
       case 'exist': case 'bload': case 'bsave': case 'delete': {
         next();
         const args = [parseExpression()];

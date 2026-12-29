@@ -1,0 +1,33 @@
+sdim src, 32
+src = "ABCDEFGHIJ"
+sdim dst, 32
+memfile src
+bload "MEM:x", dst, 4
+mes "[" + dst + "]"
+dst = "zzzzzzzzzzzz"
+memfile src, 2, 5
+bload "MEM:x", dst, 9
+mes "[" + dst + "]"
+dst = "yyyy"
+memfile src, 12, 5
+bload "MEM:x", dst, 3
+mes "[" + dst + "]"
+memfile src, 0, 0
+bload "MEM:x", dst
+mes "[" + dst + "]"
+memfile src, 3
+bload "MEM:y", dst, 4, 9
+mes "[" + dst + "]"
+dim nums, 4
+nums(0) = $01020304, $11223344
+sdim raw, 16
+memfile nums
+bload "MEM:n", raw, 8
+mes strf("%d %d %d %d", peek(raw, 0), peek(raw, 3), peek(raw, 4), peek(raw, 7))
+memfile nums, 1, 6
+bload "MEM:n", raw, 8
+mes strf("%d %d %d %d", peek(raw, 0), peek(raw, 1), peek(raw, 5), peek(raw, 6))
+dim back, 4
+memfile src, 4, 4
+bload "MEM:q", back
+mes strf("%x", back(0))

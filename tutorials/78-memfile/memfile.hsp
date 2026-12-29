@@ -1,0 +1,16 @@
+; Lesson 78: memfile makes a variable act as a file, so bload "MEM:name" reads from memory instead of the disk.
+sdim packed, 32
+packed = "HEADERbody-bytes"
+sdim part, 32
+memfile packed, 6, 10          ; the stream is 10 bytes of packed, starting 6 bytes in
+bload "MEM:any", part, 32      ; asks for 32, gets the 10 the stream holds
+mes "[" + part + "]"
+memfile packed                 ; a memfile serves one load: set it again before the next
+bload "MEM:any", part, 6
+mes "[" + part + "]"
+dim values, 2
+values(0) = $01020304
+sdim raw, 8
+memfile values                 ; an int array's bytes come out low byte first, as on a PC
+bload "MEM:any", raw, 4
+mes strf("%d %d %d %d", peek(raw, 0), peek(raw, 1), peek(raw, 2), peek(raw, 3))

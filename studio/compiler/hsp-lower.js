@@ -995,6 +995,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       case 'poke': return poke(node);
       case 'typedinput': return inputStatement(node);
       case 'file': return fileStatement(node);
+      case 'memfile': return memfileStatement(node);
       case 'speed': return speedStatement(node);
       case 'assign': {
         if (node.rest) return assignSeveral(node);
@@ -2228,8 +2229,75 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     return ir.load(I16, refs.count);
   }
   const fastNow = () => (speedFlag ? ir.convert(Op.ZEXT, I16, ir.load(I8, speedFlag)) : k16(0));
+  // memfile var[,offset[,size]]: the variable stands in for a file named "MEM:something" (bload only here). The state is four values kept
+  // at run time: where the variable starts, how its integers are laid out, where reading starts and how many bytes there are.
+  let memRefs = null;
+  const memState = () => (memRefs ??= {
+    base: module.addGlobal(new GlobalValue('hsp_mf_base', { size: 2, linkage: 'internal' })), mask: module.addGlobal(new GlobalValue('hsp_mf_mask', { size: 2, linkage: 'internal' })),
+    off: module.addGlobal(new GlobalValue('hsp_mf_off', { size: 2, linkage: 'internal' })), len: module.addGlobal(new GlobalValue('hsp_mf_len', { size: 2, linkage: 'internal' })),
+    count: module.addGlobal(new GlobalValue('hsp_mf_tmp', { size: 2, linkage: 'internal' })),
+  });
+  function memfileStatement(node) {
+    if (node.args.length > 3) bad("'memfile' takes a variable, an offset and a size.", node);
+    const source = peekTarget(node.args[0], 'memfile');
+    const mem = memState();
+    const off = node.args[1] ? clamped(node.args[1], source.bytes, mem) : k16(0);
+    ir.store(off, mem.off);
+    // a size of 0 or none means the rest of the variable; a bigger one is cut to it
+    const rest = ir.binary(Op.SUB, I16, k16(source.bytes), off);
+    let len = rest;
+    if (node.args[2]) {
+      const asked = clamped(node.args[2], source.bytes, mem);
+      const useRest = main.createBlock('mf_rest'), useAsked = main.createBlock('mf_asked'), done = main.createBlock('mf_done');
+      ir.condbr(ir.binary(Op.OR, IRType.I1, ir.icmp('eq', asked, k16(0)), ir.icmp('ugt', asked, rest)), useRest, useAsked);
+      ir.setBlock(useRest); ir.store(rest, mem.count); ir.br(done);
+      ir.setBlock(useAsked); ir.store(asked, mem.count); ir.br(done);
+      ir.setBlock(done);
+      len = ir.load(I16, mem.count);
+    }
+    ir.store(ir.convert(Op.PTRTOINT, I16, source.base), mem.base);
+    ir.store(k16(source.eb - 1), mem.mask);
+    ir.store(len, mem.len);
+  }
+  // bload "MEM:name", var, size: copy up to `size` bytes (and no more than the stream holds) from the memfile variable; the rest of var stays.
+  function memLoad(node) {
+    if (node.args.length < 2 || node.args.length > 4) bad("'bload' takes a file name, a variable, a size and a file offset.", node);
+    if (!memRefs) bad("'bload' from \"MEM:\" needs 'memfile' first.", node);
+    const target = node.args[1].type === 'var' ? peekTarget(node.args[1], 'bload') : bad("'bload' needs a variable to load into.", node.args[1]);
+    const mem = memState();
+    const asked = node.args[2] ? clamped(node.args[2], target.bytes, mem) : k16(target.bytes);
+    const length = ir.load(I16, mem.len);
+    const none = ir.icmp('eq', ir.load(I16, mem.base), k16(0));
+    const ready = main.createBlock('mf_ready');
+    ir.condbr(none, fatal('FILE I/O ERROR'), ready);
+    ir.setBlock(ready);
+    const index = ir.alloca(2, 'mf_i'), limit = ir.alloca(2, 'mf_n');
+    ir.store(k16(0), index);
+    const useLen = main.createBlock('mf_uselen'), useAsk = main.createBlock('mf_useask'), loopHead = main.createBlock('mf_head'), body = main.createBlock('mf_body'), done = main.createBlock('mf_end');
+    ir.condbr(ir.icmp('ult', length, asked), useLen, useAsk);
+    ir.setBlock(useLen); ir.store(length, limit); ir.br(loopHead);
+    ir.setBlock(useAsk); ir.store(asked, limit); ir.br(loopHead);
+    ir.setBlock(loopHead);
+    ir.condbr(ir.icmp('ult', ir.load(I16, index), ir.load(I16, limit)), body, done);
+    ir.setBlock(body);
+    const i = ir.load(I16, index);
+    const at = ir.binary(Op.ADD, I16, ir.load(I16, mem.off), i);
+    const within = ir.binary(Op.AND, I16, at, ir.load(I16, mem.mask));
+    const swapped = ir.binary(Op.SUB, I16, ir.binary(Op.ADD, I16, at, ir.load(I16, mem.mask)), ir.binary(Op.SHL, I16, within, k16(1)));
+    const from = ir.convert(Op.INTTOPTR, IRType.PTR, ir.binary(Op.ADD, I16, ir.load(I16, mem.base), swapped));
+    ir.store(ir.load(I8, from), byteAddress(target, i));
+    ir.store(ir.binary(Op.ADD, I16, i, k16(1)), index);
+    ir.br(loopHead);
+    ir.setBlock(done);
+    ir.store(k16(0), mem.base);          // as in HSP, a memfile serves one load: the next "MEM:" load needs a new memfile
+    statementOf({ type: 'assign', name: 'stat', op: '=', value: { type: 'int', value: 0, token: node.token }, token: node.token });
+  }
   function fileStatement(node) {
     const command = node.command;
+    if (node.args[0]?.type === 'str' && /^MEM:/i.test(node.args[0].value)) {
+      if (command !== 'bload') bad(`'${command}' with a "MEM:" file is not supported (only 'bload' reads from a memfile).`, node.args[0]);
+      return memLoad(node);
+    }
     if (graphics) bad(`'${command}' works in text mode only: a program with a screen cannot reach the disk ROM yet.`, node);
     const [low, high] = { exist: [1, 1], delete: [1, 1], bload: [2, 4], bsave: [2, 4] }[command];
     if (node.args.length < low || node.args.length > high) {
