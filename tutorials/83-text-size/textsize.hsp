@@ -1,0 +1,25 @@
+; Lesson 83: ginfo_mesx and ginfo_mesy give the size of the text mes just drew.
+screen 0, 256, 200
+cls 4
+
+; Draw each word once to measure it, clear it, then draw a box that fits and the word inside.
+repeat 3
+	name = "HI"
+	if cnt = 1 : name = "COLOR COMPUTER"
+	if cnt = 2 : name = "A LONGER LINE OF TEXT"
+	y = 30 + cnt * 40
+	color 0, 0, 0
+	pos 20, y
+	mes name
+	w = ginfo_mesx
+	h = ginfo_mesy
+	color 0, 0, 0
+	boxf 20, y, 20 + w, y + h
+	color 255, 255, 0
+	boxf 18, y - 2, 21 + w, y + h + 1
+	color 0, 0, 0
+	boxf 19, y - 1, 20 + w, y + h
+	color 255, 255, 255
+	pos 20, y
+	mes name
+loop

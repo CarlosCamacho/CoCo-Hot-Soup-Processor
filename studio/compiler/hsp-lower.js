@@ -378,6 +378,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   let assemblyObjects = [];
   let screenNode = null;
   let usesMes = null;
+  let readsMesSize = false;    // ginfo(14) or ginfo(15), which make 'mes' record the size it drew
   const spriteNodes = [];
   const pictureNodes = [];
   const musicNodes = [], playNodes = [];
@@ -430,6 +431,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       if (value.type === 'gfx' && value.name === 'mmplay') playNodes.push(value);
       if (value.type === 'gfx' && ['buffer', 'picload', 'gsel', 'gmode', 'gcopy', 'gzoom', 'celload', 'celdiv', 'celput'].includes(value.name)) pictureNodes.push(value);
       if (value.type === 'mes') usesMes ??= value;
+      if (value.name === 'ginfo' && (value.args?.[0]?.value === 14 || value.args?.[0]?.value === 15)) readsMesSize = true;
       for (const [key, child] of Object.entries(value)) if (key !== 'token') findScreen(child);
     }
   };
@@ -791,7 +793,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   // the whole font once a string variable or a string function is shown.
   let textCodes = null, gmes = null;
   function graphicsMes(node, nocr) {
-    if (!textCodes) { textCodes = new Set(); gmes = graphicsAdded.defineText(textCodes); }
+    if (!textCodes) { textCodes = new Set(); gmes = graphicsAdded.defineText(textCodes, readsMesSize); }
     const add = text => { for (const ch of text) textCodes.add(ch.charCodeAt(0)); };
     for (const part of parts(node.value)) {
       if (part.text !== undefined) add(part.text);
@@ -1989,9 +1991,9 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
           const shifted = ir.binary(Op.LSHR, I32, constInt(I32, packed | 0), ir.binary(Op.SHL, I32, entry, constInt(I32, 1)));
           return ir.binary(Op.MUL, I32, ir.binary(Op.AND, I32, shifted, constInt(I32, 3)), constInt(I32, 85));
         }
-        if (n === 19 || n === 2 || n === 3 || (n >= 0 && n <= 9) || [14, 15, 24, 25].includes(n)) {
-          // 3 (the selected screen) is 0, the only one; 14/15 (the end of the last 'mes') are not tracked.
-          if (n === 14 || n === 15) bad(`'ginfo(${n})' (where the last 'mes' ended) is not supported.`, node);
+        if (n === 14 || n === 15) { screen('width'); return fromI16(ir.load(I16, graphicsAdded.mesSize()[n - 14]), true); }
+        if (n === 19 || n === 2 || n === 3 || (n >= 0 && n <= 9) || [24, 25].includes(n)) {
+          // 3 (the selected screen) is 0, the only one.
           return imm(0);
         }
         bad(`'ginfo(${n})' is not available on a CoCo.`, node);

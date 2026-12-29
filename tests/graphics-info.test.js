@@ -53,7 +53,6 @@ test('ginfo on a 320 wide screen, and palette: entries and refusals', { skip }, 
   assert.match(text('mes ginfo(10)\n'), /needs a graphics screen/);
   assert.match(text('screen 0,256,200\nn = 3\nmes ginfo(n)\n'), /needs a constant number/);
   assert.match(text('screen 0,256,200\npget 1\n'), /takes x,y or nothing/);
-  assert.match(text('screen 0,256,200\nmes ginfo(14)\n'), /not supported/);
   assert.match(text('screen 0,256,200\nmes ginfo(99)\n'), /not available on a CoCo/);
   assert.match(text('screen 0,256,200\npalette 20,1,2,3\n'), /entry 0-15/);
   assert.match(text('screen 0,256,200\nmes ginfo_r\npalette 2,1,2,3\n'), /after 'ginfo_r\/g\/b'/);
@@ -110,4 +109,27 @@ test('color with values known only at run time picks the same palette entry as t
   const r = build('screen 0,256,200\nr = 1.5\ncolor r,0,0\n');
   assert.equal(r.ok, false);
   assert.match(r.diagnostics[0].message, /integers|whole-number/);
+});
+
+// The size of the last line 'mes' drew, in dots: 6 a character across (the 5x7 font's advance) and one line down.
+test('ginfo_mesx and ginfo_mesy: the last line mes drew', { skip }, () => {
+  const out = spans(`pos 0,100
+boxf 0,0,ginfo_mesx,0
+mes "HELLO"
+a = ginfo_mesx
+b = ginfo_mesy
+mes "AB\\nCDEFG"
+c = ginfo_mesx
+mes "XY",1
+d = ginfo_mesx
+mes "Z"
+e = ginfo_mesx
+palcolor 11
+boxf 0,1,a,1
+boxf 0,2,b,2
+boxf 0,3,c,3
+boxf 0,4,d,4
+boxf 0,5,e,5`, 6);
+  assert.deepEqual(out, [0, 30, 8, 30, 12, 6]);
+  assert.match(JSON.stringify(buildHsp('mes ginfo_mesx\n').diagnostics), /needs a graphics screen/);
 });

@@ -98,5 +98,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 80 | `80-declare-and-distance` | `#varint` and friends, `distance2`, `varuse` |
 | 81 | `81-sort-lines` | `sortnote` |
 | 82 | `82-lines-and-arrays` | `note2array`, `array2note` (no OpenHSP oracle) |
+| 83 | `83-text-size` | `ginfo_mesx`, `ginfo_mesy` (graphics; no OpenHSP oracle) |
 
 The whole game built from these lessons is `games/shooter/`.

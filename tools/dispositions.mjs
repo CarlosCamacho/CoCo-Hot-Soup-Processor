@@ -10,8 +10,8 @@ import { predefinedConstants, ginfoNames, refusedSystemVariables } from '../stud
 import { notApplicable } from '../studio/compiler/hsp-dispositions.js';
 
 const predefined = new Set(predefinedConstants.map(entry => entry[0].toLowerCase()));
-// ginfo_* names that ginfo(n) answers on a CoCo (see docs/COMMANDS.md); where the last mes ended (mesx, mesy) is refused.
-const ginfoSupported = new Set(Object.keys(ginfoNames).filter(name => !['mesx', 'mesy'].includes(name)).map(name => `ginfo_${name}`));
+// ginfo_* names that ginfo(n) answers on a CoCo (see docs/COMMANDS.md); mesx and mesy need a screen.
+const ginfoSupported = new Set(Object.keys(ginfoNames).map(name => `ginfo_${name}`));
 // Functions and values the compiler builds from HSP source or a rewrite; a one-line probe cannot show them.
 const libraryNames = new Set(['strtrim', 'getpath', 'setease', 'getease', 'geteasef', 'vartype', 'varsize', 'hspver', 'notefind', 'notemax', 'notesize', 'noteinfo', 'dirinfo', 'varuse']);
 export const sources = ['i_prog', 'i_prep', 'i_stdio', 'i_file', 'i_graph', 'i_object', 'i_mem', 'i_mmedia', 'i_string', 'i_stdfunc', 'i_hsp3util', 'sysval', 'hspdef', 'hspmath'];

@@ -1730,14 +1730,14 @@
  {
   "name": "ginfo_mesx",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_mesy",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "ginfo(n) on a CoCo"
  },
  {
   "name": "ginfo_r",

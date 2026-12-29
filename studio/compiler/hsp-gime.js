@@ -1478,7 +1478,14 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   // (shared/kit/text), the background left as it is; each line moves the position down 8 rows, as mes does, and a CR
   // starts a new line. Glyph pixels go through hsp_pset, so clipping, scrolling, mirror rows and pages are as for pset.
   // 'codes' is the set of character codes the program can show; only those glyphs are linked (read when linking).
-  function defineText(codes) {
+  // ginfo_mesx / ginfo_mesy: the size in dots of the last line 'mes' drew. Kept only when a program reads them (measure).
+  function mesSize() {
+    refs.hsp_gfx_mesw ??= global('hsp_gfx_mesw', 2);
+    refs.hsp_gfx_mesh ??= global('hsp_gfx_mesh', 2);
+    return [refs.hsp_gfx_mesw, refs.hsp_gfx_mesh];
+  }
+
+  function defineText(codes, measure = false) {
     refs.hsp_txt_glyph = module.addGlobal(new GlobalValue('hsp_txt_glyph', { isFunction: true }));
     objects.push({ name: 'hsp_txt.asm', resident: true, get text() { return textAssembly({ codes: [...codes], prefix: 'hsp_' }); } });
     // hsp_pchar_raw(x, row, glyph): the 7 rows of a glyph (7 bytes at 'glyph', bit 7 of a row = its leftmost pixel) drawn in the
@@ -1569,6 +1576,11 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     ir.store(ir.binary(Op.ADD, PTR, ir.load(PTR, p), k16(1)), p);
     ir.br(next);
     ir.setBlock(done);
+    if (measure) {
+      const [mesw, mesh] = mesSize();
+      ir.store(ir.binary(Op.SUB, I16, ir.load(I16, x), ir.load(I16, posX)), mesw);     // x went back to posX at each line break
+      ir.store(k16(FONT.line), mesh);
+    }
     // mes text,1 (mesopt_nocr): no line feed; the position stays after the last character, so the next mes continues the line.
     const stay = fn.createBlock('stay'); const down = fn.createBlock('down');
     ir.condbr(ir.icmp('ne', nocr, k16(0)), stay, down);
@@ -1645,5 +1657,5 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     ir.store(ir.binary(Op.MUL, I8, picked, k8(17)), cur);
     ir.ret();
   }
-  return { refs, sprites, tiles, groups, paged, pageRows, defineSprite, defineTile, defineTerrain, defineObjects, definePictures, defineText, defineColor3, geometry: { width, height, pitch, total }, objects };
+  return { refs, sprites, tiles, groups, paged, pageRows, defineSprite, defineTile, defineTerrain, defineObjects, definePictures, defineText, mesSize, defineColor3, geometry: { width, height, pitch, total }, objects };
 }
