@@ -1,0 +1,9 @@
+0 [cat]
+1 [dog]
+2 []
+3 [fish]
+lines 4
+cat
+dog
+fish
+owl

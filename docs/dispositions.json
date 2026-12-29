@@ -542,7 +542,7 @@
  {
   "name": "sortnote",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -1478,13 +1478,13 @@
  {
   "name": "note2array",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
   "name": "array2note",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {

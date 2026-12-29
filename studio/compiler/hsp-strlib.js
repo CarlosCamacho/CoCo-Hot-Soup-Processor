@@ -247,6 +247,35 @@ const rawLibrary = {
     k++
   wend
   return -1
+#deffunc __sortnote int order, local p, local bp, local e, local k, local x, local y, local n
+  __nsort = ""
+  while strlen(__note) > 0
+    bp = 0
+    p = 0
+    while p < strlen(__note)
+      e = __nlineend(p)
+      __nline = strmid(__note, p, e - p)
+      n = 0
+      if p = 0 : n = 1
+      k = 0
+      while n = 0
+        x = peek(__nline, k)
+        y = peek(__nbest, k)
+        if order != 0 : e = x : x = y : y = e
+        if x < y : n = 1
+        if x > y : n = -1
+        if x = y : if x = 0 : n = -1
+        k++
+      wend
+      if n > 0 : __nbest = __nline : bp = p
+      p = __nnext(p)
+    wend
+    __nsort += __nbest + strf("%c", 10)
+    e = __nnext(bp)
+    __note = strmid(__note, 0, bp) + strmid(__note, e, strlen(__note) - e)
+  wend
+  __note = __nsort
+  return
 `,
   // gradf fills a rectangle with a gradient between two RGB color codes, one column (mode 0) or row (mode 1) at a time with boxf.
   // The colors are mixed in whole numbers (the fraction in 128ths, so the products stay small). The color codes are 24 bits, so a #int16 program cannot give them and each step is the nearest of
@@ -703,6 +732,42 @@ ${sortHeader(name)}
     wend
     ${name}(__j + 1) = __v
     __sidx(__j + 1) = __x
+    __i++
+  wend
+  return
+`;
+}
+
+// note2array and array2note, one routine for each array a program names (a routine cannot take an array here). Lines past the
+// array's size stop the program with ARRAY OVERFLOW, and elements past the last line are cleared.
+export const noteArrayHeader = (name, kind) => kind === 'split'
+  ? `#deffunc __n2a_${name} local __i, local __p, local __e`
+  : `#deffunc __a2n_${name} local __i`;
+export function noteArrayRoutine(name, n, kind) {
+  if (kind === 'join') {
+    return `
+${noteArrayHeader(name, kind)}
+  __note = ""
+  __i = 0
+  while __i < ${n}
+    __note = __note + ${name}(__i) + strf("%c", 10)
+    __i++
+  wend
+  return
+`;
+  }
+  return `
+${noteArrayHeader(name, kind)}
+  __i = 0
+  __p = 0
+  while __p < strlen(__note)
+    __e = __nlineend(__p)
+    ${name}(__i) = strmid(__note, __p, __e - __p)
+    __p = __nnext(__p)
+    __i++
+  wend
+  while __i < ${n}
+    ${name}(__i) = ""
     __i++
   wend
   return

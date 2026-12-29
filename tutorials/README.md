@@ -96,5 +96,7 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 78 | `78-memfile` | `memfile`: a variable as a file |
 | 79 | `79-no-clock` | the time commands give zeros |
 | 80 | `80-declare-and-distance` | `#varint` and friends, `distance2`, `varuse` |
+| 81 | `81-sort-lines` | `sortnote` |
+| 82 | `82-lines-and-arrays` | `note2array`, `array2note` (no OpenHSP oracle) |
 
 The whole game built from these lessons is `games/shooter/`.

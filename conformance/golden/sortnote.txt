@@ -1,0 +1,20 @@
+lines 5
+A to Z
+[Apple]
+[apple]
+[banana]
+[fig]
+[pear]
+Z to A
+[pear]
+[fig]
+[banana]
+[apple]
+[Apple]
+[100]
+[30]
+[4]
+lines 3
+[]
+[a]
+[b]

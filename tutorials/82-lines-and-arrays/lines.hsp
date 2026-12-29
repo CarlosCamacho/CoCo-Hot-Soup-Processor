@@ -1,0 +1,21 @@
+// Turning lines of text into an array and back with note2array and array2note.
+sdim text, 200
+sdim out, 200
+sdim pet, 16, 4
+text = "cat\ndog\n\nfish"
+
+note2array pet, text
+repeat 4
+	mes "" + cnt + " [" + pet(cnt) + "]"
+loop
+
+pet(2) = "owl"
+array2note out, pet
+notesel out
+mes "lines " + notemax
+sortnote out
+sdim one, 16
+repeat notemax
+	noteget one, cnt
+	mes one
+loop

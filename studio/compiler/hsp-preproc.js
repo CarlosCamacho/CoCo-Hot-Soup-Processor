@@ -21,7 +21,7 @@
 import { CompileError, tokenize } from './hsp-lexer.js';
 import { predefinedConstants, ginfoNames, stringConstants, realConstants, refusedSystemVariables } from './hsp-defs.js';
 import { mathLibrary, hypotRoutine } from './hsp-math.js';
-import { stringLibrary, sortRoutine, sortHeader, arrayRoutine, arrayHeader } from './hsp-strlib.js';
+import { stringLibrary, sortRoutine, sortHeader, arrayRoutine, arrayHeader, noteArrayRoutine, noteArrayHeader } from './hsp-strlib.js';
 
 const ignored = new Set(['pack', 'epack', 'packdir', 'epackdir', 'ahtmes', 'packopt', 'cmpopt', 'runtime', 'bootopt', 'regcmd', 'cmd', 'usecom', 'ahtmodel', 'ahtman', 'aht', 'version', 'pragma']);
 const unsupported = {
@@ -70,10 +70,12 @@ export function preprocess(tokens, { readFile = null } = {}) {
   let noteCapacity = 64;
   let mathIncluded = false;
   const libraryUsed = [];          // string commands the program uses (hsp-strlib.js)
-  const noteStatements = ['notesel', 'noteunsel', 'noteadd', 'notedel', 'noteget', 'noteload', 'notesave'];
+  const noteStatements = ['notesel', 'noteunsel', 'noteadd', 'notedel', 'noteget', 'noteload', 'notesave', 'sortnote', 'note2array', 'array2note'];
   const noteBuffers = new Map();   // qualified variable name -> id, for every notesel (the buffer __nsel selects)
   const sdimCaps = new Map();      // sdim name -> capacity, to size the note buffer
   const arrayFiles = new Map();    // text array a program saves or loads -> { n, cap, save, load }; routines are written for each
+  const noteArrays = new Map();    // text array -> { n, split: note2array is used, join: array2note is used }
+  let noteTextSize = 0;            // the longest text sortnote, note2array or array2note handles, to size the note buffer
   const sdimCounts = new Map();    // sdim name,cap,N -> N
   const sortArrays = new Map();    // array a program sorts -> { kind, n }; one routine is written for each
   let defaultPool = 16;            // #pragma modpool N
@@ -621,6 +623,31 @@ export function preprocess(tokens, { readFile = null } = {}) {
         const loadArgs = name === 'noteload' ? [args[0], args[1]?.length ? args[1] : piece('-1', site)] : [args[0]];
         return [...piece(name === 'noteload' ? '__note_loadfile' : '__note_savefile', site), ...joinWith(loadArgs, comma)];
       }
+      // sortnote, note2array and array2note use the note buffer as work space (the selected note is reloaded before each use).
+      if (name === 'sortnote') {
+        need(1, 'a text variable: sortnote text[, 1]');
+        if (args.length > 2 || args[0].length !== 1 || !isIdentTok(args[0][0])) fail('sortnote takes a text variable and 0 (ascending) or 1 (descending).', site);
+        noteTextSize = Math.max(noteTextSize, sdimCaps.get(args[0][0].value) ?? 64);
+        return [...piece('__note =', site), ...args[0], colon, ...piece('__sortnote', site), ...(args[1]?.length ? args[1] : piece('0', site)), colon, ...args[0], equals, ...piece('__note', site)];
+      }
+      if (name === 'note2array' || name === 'array2note') {
+        const split = name === 'note2array';
+        const form = split ? 'note2array names, text' : 'array2note text, names';
+        need(2, `a text array and a text variable: ${form}`);
+        if (args.length > 2) fail(`${name} takes two names: ${form}.`, site);
+        const [arrayArg, textArg] = split ? [args[0], args[1]] : [args[1], args[0]];
+        const array = arrayArg.length === 1 && isIdentTok(arrayArg[0]) ? arrayArg[0].value : null;
+        const n = sdimCounts.get(array), cap = sdimCaps.get(array);
+        if (!n || !cap) fail(`${name}: the array must be a one-dimensional text array made with sdim names, size, N (constants) before it is used here.`, arrayArg[0] ?? site);
+        if (n * cap > 2000) fail(`${name}: '${array}' holds ${n} x ${cap} = ${n * cap} characters; the note buffer takes 2000. Use fewer or shorter elements.`, arrayArg[0]);
+        if (!split && (textArg.length !== 1 || !isIdentTok(textArg[0]))) fail('array2note puts the text in a variable: array2note text, names.', textArg[0] ?? site);
+        noteTextSize = Math.max(noteTextSize, n * cap + 1, textArg.length === 1 ? sdimCaps.get(textArg[0].value) ?? 64 : 64);
+        const kind = split ? 'split' : 'join';
+        const entry = noteArrays.get(array) ?? { n, split: false, join: false };
+        if (!entry[kind]) { entry[kind] = true; noteArrays.set(array, entry); lateDeclare(`${noteArrayHeader(array, kind)}\n`); }
+        return split ? [...piece('__note =', site), ...textArg, colon, ...piece(`__n2a_${array}`, site)]
+          : [...piece(`__a2n_${array}`, site), colon, ...textArg, equals, ...piece('__note', site)];
+      }
       const load = [...piece('__note_load', site), colon];
       const store = [colon, ...piece('__note_store', site)];
       if (name === 'noteadd') {
@@ -954,7 +981,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
       const lines = ['#deffunc __note_load', ...buffers.map(([name, b]) => `  if __nsel = ${b.id} : __note = ${name}`), '  return',
         '#deffunc __note_store', ...buffers.map(([name, b]) => `  if __nsel = ${b.id} : ${name} = __note`), '  return'];
       // noteload replaces the whole text with the file (at most the size limit, and what the buffer holds); notesave writes the text.
-      noteCapacity = Math.min(2048, Math.max(64, ...buffers.map(([, b]) => b.cap)));
+      noteCapacity = Math.min(2048, Math.max(64, noteTextSize, ...buffers.map(([, b]) => b.cap)));
       lines.push('#deffunc __note_loadfile str __f, int __lim, local __n', '  exist __f', '  __n = strsize', `  if __n > ${noteCapacity - 1} : __n = ${noteCapacity - 1}`,
         '  if __lim >= 0 : if __lim < __n : __n = __lim', '  __note = ""', '  if __n > 0 : bload __f, __note, __n', '  if __n < 0 : bload __f, __note', '  poke __note, __n, 0', '  __note_store', '  stat = 0', '  return',
         '#deffunc __note_savefile str __f, local __n', '  __note_load', '  __n = strlen(__note)', '  bsave __f, __note, __n', '  return');
@@ -976,6 +1003,11 @@ export function preprocess(tokens, { readFile = null } = {}) {
       generated.pop();
       run(generated, 1, []);
     }
+    for (const [array, { n, split, join }] of noteArrays) for (const kind of [split && 'split', join && 'join'].filter(Boolean)) {
+      const generated = tokenize(noteArrayRoutine(array, n, kind));
+      generated.pop();
+      run(generated, 1, []);
+    }
     for (const [array, { kind, n }] of sortArrays) {
       const generated = tokenize(sortRoutine(array, n, kind));
       generated.pop();
@@ -989,7 +1021,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   out.procs = procs;
   // The arrays of handles that newmod fills are declared at the very start of the program (they hold zero until then).
   const sortSize = Math.max(1, ...[...sortArrays.values()].map(a => a.n));
-  const noteDims = [...(libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, '__nsel = 0'] : []), ...(['sortval', 'sortstr', 'sortget'].some(n => libraryUsed.includes(n)) ? [`dim __sidx, ${sortSize}`] : []), ...(libraryUsed.includes('bcopy') ? ['dim __bcbuf, 576'] : []), ...(arrayFiles.size ? [`sdim __abuf, ${Math.max(...[...arrayFiles.values()].map(a => a.n * a.cap)) + 1}`] : []), ...(libraryUsed.includes('ease') ? ['__ez_start = 0.0', '__ez_diff = 0.0', '__ez_type = 0'] : []), ...(libraryUsed.includes('shapes') ? ['dim __gpx, 4', 'dim __gpy, 4'] : [])];
+  const noteDims = [...(libraryUsed.includes('notes') ? [`sdim __note, ${noteCapacity}`, `sdim __nsort, ${noteCapacity}`, `sdim __nline, ${noteCapacity}`, `sdim __nbest, ${noteCapacity}`, '__nsel = 0'] : []), ...(['sortval', 'sortstr', 'sortget'].some(n => libraryUsed.includes(n)) ? [`dim __sidx, ${sortSize}`] : []), ...(libraryUsed.includes('bcopy') ? ['dim __bcbuf, 576'] : []), ...(arrayFiles.size ? [`sdim __abuf, ${Math.max(...[...arrayFiles.values()].map(a => a.n * a.cap)) + 1}`] : []), ...(libraryUsed.includes('ease') ? ['__ez_start = 0.0', '__ez_diff = 0.0', '__ez_type = 0'] : []), ...(libraryUsed.includes('shapes') ? ['dim __gpx, 4', 'dim __gpy, 4'] : [])];
   if (mathIncluded) {
     for (const x of out) {
       if (isIdentTok(x) && /^DBL_/i.test(x.value)) fail(`'${x.value}' of hspmath.as is not provided: a 16.16 real has no 64-bit double limits.`, x);

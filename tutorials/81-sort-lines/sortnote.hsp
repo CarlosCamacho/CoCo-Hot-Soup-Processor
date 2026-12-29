@@ -1,0 +1,32 @@
+// Sorting the lines of a text with sortnote.
+sdim names, 200
+sdim one, 64
+names = "pear\napple\nfig\nApple\nbanana\n"
+
+notesel names
+mes "lines " + notemax
+sortnote names
+mes "A to Z"
+gosub *show
+
+sortnote names, 1
+mes "Z to A"
+gosub *show
+
+// Numbers in text sort as text: "100" comes before "30".
+names = "30\n4\n100"
+sortnote names
+gosub *show
+
+names = "b\n\na"
+sortnote names
+mes "lines " + notemax
+gosub *show
+stop
+
+*show
+repeat notemax
+	noteget one, cnt
+	mes "[" + one + "]"
+loop
+return
