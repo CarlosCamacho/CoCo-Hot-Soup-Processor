@@ -24,6 +24,8 @@ export const notApplicable = new Map([
   ...['callfunc', 'libptr', 'mcall', 'comevdisp'].map(n => [n, dll]),
   ['memexpand', fixed],
   ['gfade', fade],
+  ['objinfo', gui],
+  ['sysinfo', 'it reports the PC and its operating system (memory, CPU, user name); a CoCo has one fixed machine'],
   ['groll', roll],
 ]);
 

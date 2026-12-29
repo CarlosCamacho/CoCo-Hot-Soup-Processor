@@ -20,12 +20,12 @@ export const sources = ['i_prog', 'i_prep', 'i_stdio', 'i_file', 'i_graph', 'i_o
 const systemVariables = {
   supported: ['cnt', 'stat', 'strsize', 'looplev', 'sublev', 'thismod', 'rad2deg', 'deg2rad', 'err', 'wparam', 'lparam', 'iparam'],
   mapped: ['refstr', 'refdval', 'hspstat', 'dir_cur', 'dir_exe', 'dir_win', 'dir_sys', 'dir_cmdline', 'dir_desktop', 'dir_mydoc', 'dir_tv'],
-  notApplicable: ['hwnd', 'hdc', 'hinstance', 'mousex', 'mousey', 'mousew'],
+  notApplicable: ['hwnd', 'hdc', 'hinstance', 'mousex', 'mousey', 'mousew', 'ginfo_accelx', 'ginfo_accely', 'ginfo_accelz', 'ginfo_gyrox', 'ginfo_gyroy', 'ginfo_gyroz', 'objinfo_mode', 'objinfo_bmscr', 'objinfo_hwnd'],
 };
 
 // Keywords and operators that are not statements a one-line probe can show, and directives that are accepted and ignored.
 const keywords = ['while', 'wend', 'until', 'do', 'for', 'next', 'switch', 'swend', 'default', 'case', 'swbreak', '_continue', '_break', 'and', 'or', 'xor', 'not', 'loop', 'repeat', 'break', 'continue', 'foreach'];
-const ignoredDirectives = ['#pack', '#epack', '#packopt', '#cmpopt', '#runtime', '#bootopt', '#regcmd', '#cmd', '#usecom', '#aht', '#version', '#pragma'];
+const ignoredDirectives = ['#packdir', '#epackdir', '#ahtmes', '#pack', '#epack', '#packopt', '#cmpopt', '#runtime', '#bootopt', '#regcmd', '#cmd', '#usecom', '#aht', '#version', '#pragma'];
 const mapped = { gettime: 'always 0: a CoCo has no clock', getdatestr: 'always "0000/00/00": no clock', gettimestr: 'always "00:00:00": no clock', logmes: 'debug output; does nothing on a CoCo', logmesv: 'debug output; does nothing', logmesva: 'debug output; does nothing', assert: 'a debug-only check; does nothing', onexit: 'accepted; window events never happen on a CoCo, so it never fires', onkey: 'accepted; never fires', onclick: 'accepted; never fires', oncmd: 'accepted; never fires',
   print: 'same as mes', rad2deg: '16.16 fixed point', deg2rad: '16.16 fixed point', sin: '16.16 fixed point', cos: '16.16 fixed point', tan: '16.16 fixed point', atan: '16.16 fixed point', sqrt: '16.16 fixed point' };
 const mathModule = /^(pow|log10|log2|asin|acos|sinh|cosh|tanh|asinh|acosh|atanh|isfinite|isnan|round|sgn|intf|floor|ceil|fmod|distance2|M_[A-Z0-9_]+|DBL_[A-Z0-9_]+|INT_[A-Z0-9_]+)$/;
@@ -72,7 +72,8 @@ export function build(helpDir) {
     let r;
     if (keywords.includes(name)) r = { status: 'supported', note: '' };
     else if (ignoredDirectives.includes(name)) r = { status: 'mapped', note: 'accepted and ignored' };
-    else if (mathModule.test(name) && (/^DBL_/.test(name) || name === 'distance2')) r = { status: 'not yet', note: 'part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays' };
+    else if (mathModule.test(name) && /^DBL_/.test(name)) r = { status: 'not applicable', note: 'limits of a 64-bit double; a CoCo real is 16.16' };
+    else if (mathModule.test(name) && name === 'distance2') r = { status: 'not yet', note: 'part of hspmath.as; it takes a pair of arrays' };
     else if (mathModule.test(name)) r = { status: 'supported', note: 'after #include "hspmath.as"' };
     else if (libraryNames.has(name)) r = { status: 'supported', note: '' };
     else if (ginfoSupported.has(name)) r = { status: 'supported', note: 'ginfo(n) on a CoCo' };

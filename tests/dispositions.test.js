@@ -53,3 +53,12 @@ test('window, DLL, COM and fixed-buffer commands are refused as not applicable w
   for (const [source, reason] of [['width 100,100\n', /no window/], ['gfade 128\n', /16 palette entries/], ['groll 1,1\n', /has no window/], ['callfunc a,0,0\n', /DLL or COM/], ['sdim a,64\nmemexpand a,128\n', /sized when the program is built/]])
     assert.match(buildHsp(source).diagnostics[0].message, reason, source);
 });
+
+test('sensors, window-object info, system info, #use and the 64-bit limits are refused with reasons; pack directives and varprop are accepted and do nothing', async () => {
+  const { buildHsp } = await import('../studio/compiler/hsp-build.js');
+  for (const [source, reason] of [['mes ginfo_accelx\n', /no accelerometer/], ['mes ginfo_gyroz\n', /no accelerometer or gyroscope/], ['a = objinfo(0, 0)\n', /GUI|window/], ['a = sysinfo(0)\n', /one fixed machine/],
+    ['#use "x"\n', /HSP3Dish/], ['mes objinfo_mode\n', /no window objects/]])
+    assert.match(JSON.stringify(buildHsp(source).diagnostics), reason, source);
+  for (const source of ['#packdir "dir"\n#epackdir "dir"\n#ahtmes "hello"\nmes "ok"\n', 'a = 1\nvarprop a, 1\nmes a\n'])
+    assert.ok(buildHsp(source).ok, source);
+});

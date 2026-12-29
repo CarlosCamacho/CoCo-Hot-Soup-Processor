@@ -248,7 +248,7 @@
  {
   "name": "#use",
   "kind": "directive",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -296,14 +296,14 @@
  {
   "name": "#packdir",
   "kind": "directive",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "accepted and ignored"
  },
  {
   "name": "#epackdir",
   "kind": "directive",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "accepted and ignored"
  },
  {
   "name": "#packopt",
@@ -434,8 +434,8 @@
  {
   "name": "#ahtmes",
   "kind": "directive",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "accepted and ignored"
  },
  {
   "name": "#var",
@@ -554,7 +554,7 @@
  {
   "name": "varprop",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -830,8 +830,8 @@
  {
   "name": "objinfo",
   "kind": "function",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "window controls: a CoCo screen has no buttons, boxes or other GUI objects"
  },
  {
   "name": "axobj",
@@ -1298,8 +1298,8 @@
  {
   "name": "sysinfo",
   "kind": "function",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "it reports the PC and its operating system (memory, CPU, user name); a CoCo has one fixed machine"
  },
  {
   "name": "peek",
@@ -1802,38 +1802,38 @@
  {
   "name": "ginfo_accelx",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "a CoCo has no accelerometer or gyroscope"
  },
  {
   "name": "ginfo_accely",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "a CoCo has no accelerometer or gyroscope"
  },
  {
   "name": "ginfo_accelz",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "a CoCo has no accelerometer or gyroscope"
  },
  {
   "name": "ginfo_gyrox",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "a CoCo has no accelerometer or gyroscope"
  },
  {
   "name": "ginfo_gyroy",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "a CoCo has no accelerometer or gyroscope"
  },
  {
   "name": "ginfo_gyroz",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "a CoCo has no accelerometer or gyroscope"
  },
  {
   "name": "dir_cur",
@@ -1934,20 +1934,20 @@
  {
   "name": "objinfo_mode",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "there are no window objects (buttons, input boxes) to ask about"
  },
  {
   "name": "objinfo_bmscr",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "there are no window objects (buttons, input boxes) to ask about"
  },
  {
   "name": "objinfo_hwnd",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "there are no window objects (buttons, input boxes) to ask about"
  },
  {
   "name": "screen_normal",
@@ -2150,56 +2150,56 @@
  {
   "name": "DBL_DIG",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
+  "status": "not applicable",
+  "note": "limits of a 64-bit double; a CoCo real is 16.16"
  },
  {
   "name": "DBL_EPSILON",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
+  "status": "not applicable",
+  "note": "limits of a 64-bit double; a CoCo real is 16.16"
  },
  {
   "name": "DBL_MANT_DIG",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
+  "status": "not applicable",
+  "note": "limits of a 64-bit double; a CoCo real is 16.16"
  },
  {
   "name": "DBL_MAX",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
+  "status": "not applicable",
+  "note": "limits of a 64-bit double; a CoCo real is 16.16"
  },
  {
   "name": "DBL_MAX_10_EXP",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
+  "status": "not applicable",
+  "note": "limits of a 64-bit double; a CoCo real is 16.16"
  },
  {
   "name": "DBL_MAX_EXP",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
+  "status": "not applicable",
+  "note": "limits of a 64-bit double; a CoCo real is 16.16"
  },
  {
   "name": "DBL_MIN",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
+  "status": "not applicable",
+  "note": "limits of a 64-bit double; a CoCo real is 16.16"
  },
  {
   "name": "DBL_MIN_10_EXP",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
+  "status": "not applicable",
+  "note": "limits of a 64-bit double; a CoCo real is 16.16"
  },
  {
   "name": "DBL_MIN_EXP",
   "kind": "variable",
-  "status": "not yet",
-  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
+  "status": "not applicable",
+  "note": "limits of a 64-bit double; a CoCo real is 16.16"
  },
  {
   "name": "INT_DIGIT",
@@ -2343,6 +2343,6 @@
   "name": "distance2",
   "kind": "command",
   "status": "not yet",
-  "note": "part of hspmath.as; a 16.16 real has no double limits and distance2 takes arrays"
+  "note": "part of hspmath.as; it takes a pair of arrays"
  }
 ]

@@ -18,6 +18,8 @@ export const realConstants = ['refdval'];
 export const refusedSystemVariables = new Map([
   ...['mousex', 'mousey', 'mousew'].map(n => [n, 'the CoCo has no mouse position in this runtime; use stick and getkey']),
   ...['hwnd', 'hdc', 'hinstance'].map(n => [n, 'there is no window, device context or program instance handle']),
+  ...['ginfo_accelx', 'ginfo_accely', 'ginfo_accelz', 'ginfo_gyrox', 'ginfo_gyroy', 'ginfo_gyroz'].map(n => [n, 'a CoCo has no accelerometer or gyroscope']),
+  ...['objinfo_mode', 'objinfo_bmscr', 'objinfo_hwnd'].map(n => [n, 'there are no window objects (buttons, input boxes) to ask about']),
 ]);
 export const predefinedConstants = [
   ['hspstat', 0],

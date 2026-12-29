@@ -23,10 +23,11 @@ import { predefinedConstants, ginfoNames, stringConstants, realConstants, refuse
 import { mathLibrary } from './hsp-math.js';
 import { stringLibrary, sortRoutine, sortHeader, arrayRoutine, arrayHeader } from './hsp-strlib.js';
 
-const ignored = new Set(['pack', 'epack', 'packopt', 'cmpopt', 'runtime', 'bootopt', 'regcmd', 'cmd', 'usecom', 'ahtmodel', 'ahtman', 'aht', 'version', 'pragma']);
+const ignored = new Set(['pack', 'epack', 'packdir', 'epackdir', 'ahtmes', 'packopt', 'cmpopt', 'runtime', 'bootopt', 'regcmd', 'cmd', 'usecom', 'ahtmodel', 'ahtman', 'aht', 'version', 'pragma']);
 const unsupported = {
   uselib: 'DLL imports are not supported (there are no DLLs on a CoCo).', func: 'DLL imports are not supported.', cfunc: 'DLL imports are not supported.',
   comfunc: 'COM is not supported.',
+  use: "'#use' loads HSP3Dish extension libraries (3D, sprites, plugins); none of them exist on a CoCo.",
 };
 const maxDepth = 32, maxOutput = 20000;
 
@@ -488,7 +489,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
 
   // newmod var, module, args... and delmod var become calls to the module's generated routines (see generateModule).
   function rewriteModuleStatements(statement) {
-    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert', 'getdatestr', 'gettimestr'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'pcopy' && name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease' && name !== 'shapes').map(name => name), ...(libraryUsed.includes('grotate') || libraryUsed.includes('pcopy') ? ['gmode'] : []), ...(libraryUsed.includes('pcopy') ? ['gcopy', 'gzoom'] : []), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('shapes') ? ['grect', 'gsquare'] : []), ...(libraryUsed.includes('arrayfiles') ? ['arraysave', 'arrayload'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
+    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert', 'varprop', 'getdatestr', 'gettimestr'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'pcopy' && name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease' && name !== 'shapes').map(name => name), ...(libraryUsed.includes('grotate') || libraryUsed.includes('pcopy') ? ['gmode'] : []), ...(libraryUsed.includes('pcopy') ? ['gcopy', 'gzoom'] : []), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('shapes') ? ['grect', 'gsquare'] : []), ...(libraryUsed.includes('arrayfiles') ? ['arraysave', 'arrayload'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
     if (!statement.some(x => isIdentTok(x) && heads.includes(x.value))) return statement;
     const pieces = [[]];
     const colons = [];
@@ -535,7 +536,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
     const equals = { ...site, type: 'op', value: '=', text: '=' };
     const group = (...lists) => [paren('('), ...joinWith(lists, comma), paren(')')];
     const need = (count, usage) => { if (args.length < count || args.slice(0, count).some(a => !a.length)) fail(`${name} needs ${usage}.`, site); };
-    if (name === 'logmes' || name === 'logmesv' || name === 'logmesva' || name === 'assert') return piece('stat = stat', site);   // debug output and debug-only checks: nothing on a CoCo
+    if (name === 'logmes' || name === 'logmesv' || name === 'logmesva' || name === 'assert' || name === 'varprop') return piece('stat = stat', site);   // debug output and debug-only checks: nothing on a CoCo
     if (name === 'getdatestr' || name === 'gettimestr') {
       // A CoCo has no clock (RS-DOS reads none): the date is 0000/00/00 and the time 00:00:00, in HSP's formats.
       if (args.length !== 1 || !args[0].length) fail(`${name} takes one variable: ${name} s.`, site);
