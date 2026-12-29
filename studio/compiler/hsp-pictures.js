@@ -53,6 +53,26 @@ function pictureLookup(L, o, top) {
       'hsp_pg_pop', 'PULS    B', 'hsp_pg_out', 'RTS');
 }
 
+// The fast copy off the map screen. hsp_picinfo(id, what, y): hsp_pickv = the picture's width in pixels (what 0), its height (1) or the address
+// of its row y (2); 0 when there is no such picture or row. hsp_gcmove(dst, src, n): copy n bytes (n up to 255) of picture rows to the screen
+// window, plain or (gmode 2) leaving picture pixels of color 0 alone.
+function pictureCopy(L, o, top) {
+  L.push('        EXPORT  hsp_picinfo', '        EXPORT  hsp_gcmove', '        IMPORT  hsp_gfx_gmode');
+  o('hsp_picinfo', 'LDD     #0', 'STD     >hsp_pickv', 'LDD     2,S', `CMPD    #${top}`, 'BHS     hsp_pi_out', 'LSLB', 'LDX     #hsp_pic_tab', 'LDX     B,X', 'BEQ     hsp_pi_out',
+    'LDD     4,S', 'TSTA', 'BNE     hsp_pi_out', 'CMPB    #1', 'BHI     hsp_pi_row', 'BEQ     hsp_pi_h',
+    'LDB     ,X', 'ASLB', 'CLRA', 'STD     >hsp_pickv', 'RTS',
+    'hsp_pi_h', 'LDB     1,X', 'CLRA', 'STD     >hsp_pickv', 'RTS',
+    'hsp_pi_row', 'LDD     6,S', 'TSTA', 'BNE     hsp_pi_out', 'CMPB    1,X', 'BHS     hsp_pi_out', 'LDA     ,X', 'MUL', 'ADDD    #2', 'LEAX    D,X', 'TFR     X,D', 'STD     >hsp_pickv',
+    'hsp_pi_out', 'RTS');
+  o('hsp_gcmove', 'PSHS    U,Y', 'LDY     6,S', 'LDU     8,S', 'LDB     11,S', 'BEQ     hsp_gm_out', 'LDA     >hsp_gfx_gmode', 'CMPA    #2', 'BEQ     hsp_gm_see',
+    'hsp_gm_c', 'LDA     ,U+', 'STA     ,Y+', 'DECB', 'BNE     hsp_gm_c', 'BRA     hsp_gm_out',
+    'hsp_gm_see', 'LDA     ,U+', 'BEQ     hsp_gm_s', 'BITA    #$F0', 'BEQ     hsp_gm_lo', 'BITA    #$0F', 'BEQ     hsp_gm_hi', 'STA     ,Y', 'BRA     hsp_gm_s',
+    'hsp_gm_lo', 'STA     >hsp_gm_t', 'LDA     ,Y', 'ANDA    #$F0', 'ORA     >hsp_gm_t', 'STA     ,Y', 'BRA     hsp_gm_s',
+    'hsp_gm_hi', 'STA     >hsp_gm_t', 'LDA     ,Y', 'ANDA    #$0F', 'ORA     >hsp_gm_t', 'STA     ,Y',
+    'hsp_gm_s', 'LEAY    1,Y', 'DECB', 'BNE     hsp_gm_see',
+    'hsp_gm_out', 'PULS    U,Y,PC', '        SECTION .bss', 'hsp_gm_t', '        RMB     1', '        SECTION .text');
+}
+
 // The picture table and data: the same on every screen.
 function pictureData(L, pictures, top) {
   L.push('hsp_pic_tab');
@@ -66,7 +86,7 @@ function pictureData(L, pictures, top) {
 }
 
 // pictures: Map id -> { width, height, pixels (palette entries) }; modes: the gmode values the program uses.
-export function picturesAssembly(pictures, modes, colors, zoom = false, rotate = false, mapScreen = true) {
+export function picturesAssembly(pictures, modes, colors, zoom = false, rotate = false, mapScreen = true, fast = false) {
   const ids = [...pictures.keys()];
   const top = Math.max(...ids) + 1;
   const L = [];
@@ -75,6 +95,7 @@ export function picturesAssembly(pictures, modes, colors, zoom = false, rotate =
     // Any other screen: only the lookup (hsp_picget) and the pictures; gcopy, gzoom and grotate there are HSP library routines over it.
     L.push('        SECTION .text');
     pictureLookup(L, o, top);
+    if (fast) pictureCopy(L, o, top);
     pictureData(L, pictures, top);
     return L.join('\n') + '\n';
   }

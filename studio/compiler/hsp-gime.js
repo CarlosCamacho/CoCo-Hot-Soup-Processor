@@ -1583,14 +1583,32 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   }
 
   // Pictures for gcopy (hsp-pictures.js): the 160x200 map screen only for now.
-  function definePictures(pictures, modes, zoom = false, rotate = false) {
+  function definePictures(pictures, modes, zoom = false, rotate = false, fast = false) {
     if (!mapMode) {
       // Other screens: pictures plus a lookup; gcopy, gzoom and grotate are HSP library routines over it (pset follows the scroll and page).
       if ([...modes].some(m => m === 5 || m === 6)) throw new Error("'gmode 5' and 'gmode 6' (add, subtract) need the 160x200 map screen.");
       refs.hsp_gfx_gmode = global('hsp_gfx_gmode', 1);
       refs.hsp_picget = module.addGlobal(new GlobalValue('hsp_picget', { isFunction: true }));
       refs.hsp_pickv = global('hsp_pickv', 2);
-      objects.push({ name: 'hsp_pic.asm', text: picturesAssembly(pictures, modes, paletteRGB, false, true, false) });
+      objects.push({ name: 'hsp_pic.asm', text: picturesAssembly(pictures, modes, paletteRGB, false, true, false, fast) });
+      if (fast) {
+        // hsp_gcrow(x, y, src, n): copy n picture bytes from address src to screen row y at pixel x (even): the row of the scroll, the page
+        // and the mirror row all follow like pset's. hsp_picinfo and hsp_gcmove are assembly (hsp-pictures.js).
+        refs.hsp_picinfo = module.addGlobal(new GlobalValue('hsp_picinfo', { isFunction: true }));
+        const move = module.addGlobal(new GlobalValue('hsp_gcmove', { isFunction: true }));
+        const { fn, ir, params: [x, y, src, n] } = declare('hsp_gcrow', [I16, I16, I16, I16], I16);
+        const copy = row => {
+          const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, row, k16(pitch)), ir.binary(Op.LSHR, I16, x, k16(1)));
+          const block = ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock));
+          select(fn, ir, block);
+          const address = ir.binary(Op.ADD, PTR, at(windowBase), ir.binary(Op.AND, I16, offset, k16(0x1fff)));
+          ir.call(IRType.VOID, move, [ir.convert(Op.PTRTOINT, I16, address), src, n]);
+        };
+        const row = bufferRow(ir, y);
+        copy(row);
+        withMirror(fn, ir, row, copy);
+        ir.ret(k16(0));
+      }
       return;
     }
     refs.hsp_gfx_gmode = global('hsp_gfx_gmode', 1);

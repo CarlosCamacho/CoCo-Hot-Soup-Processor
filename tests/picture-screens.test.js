@@ -15,6 +15,11 @@ const art = fileURLToPath(new URL('../games/shooter/art/', import.meta.url));
 const sheet = readGif(readFileSync(`${art}powerups.gif`));
 const pic = (x, y) => (x >= 0 && y >= 0 && x < sheet.width && y < sheet.height ? sheet.pixels[y * sheet.width + x] : -1);
 
+const cycles = (screen, body) => {
+  const r = buildHsp(`${screen}\nbuffer 1\npicload "powerups.gif"\ngsel 0\ncls 3\n${body}\n`, { exit: 'return', baseDir: art });
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  return runGraphics(emu, r.linked, { maxCycles: 4_000_000_000 }).cycles;
+};
 const run = (screen, body, tail = '') => {
   const r = buildHsp(`${screen}\nbuffer 1\npicload "powerups.gif"\ngsel 0\ncls 3\n${body}\n${tail}`, { exit: 'return', baseDir: art });
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
@@ -42,10 +47,11 @@ for (const [name, source, width, height] of [['256x200', 'screen 0,256,200', 256
     const want = Uint8Array.from(base.pixels);
     copyRef(want, width, 0, 10, 12, 0, 0, 16, 16);
     copyRef(want, width, 2, 31, 40, 16, 0, 16, 16);
+    copyRef(want, width, 2, 100, 100, 16, 0, 16, 16);                       // even position: the fast row copy, see-through
     zoomRef(want, width, 2, 60, 70, 40, 24, 32, 16, 16, 16);
     copyRef(want, width, 0, width - 8, height - 8, 0, 16, 16, 16);          // cut off by the corner
     zoomRef(want, width, 0, 5, height - 20, 12, 12, 48, 0, 16, 16);
-    const got = run(source, 'gmode 0 : pos 10,12 : gcopy 1,0,0,16,16\ngmode 2 : pos 31,40 : gcopy 1,16,0,16,16\npos 60,70 : gzoom 40,24,1,32,16,16,16\n'
+    const got = run(source, 'gmode 0 : pos 10,12 : gcopy 1,0,0,16,16\ngmode 2 : pos 31,40 : gcopy 1,16,0,16,16\npos 100,100 : gcopy 1,16,0,16,16\npos 60,70 : gzoom 40,24,1,32,16,16,16\n'
       + `gmode 0 : pos ${width - 8},${height - 8} : gcopy 1,0,16,16,16\npos 5,${height - 20} : gzoom 12,12,1,48,0,16,16`);
     assert.equal(diff(got, want), 0);
     assert.ok(want.some((v, i) => v !== base.pixels[i]));
@@ -69,4 +75,11 @@ test('grotate works on a 256x200 screen too; gmode 5 and 6 and picture-less copi
   const bad = (src, re) => { const r = buildHsp(src, { exit: 'return', baseDir: art }); assert.ok(!r.ok, src); assert.match(JSON.stringify(r.diagnostics), re); };
   bad('screen 0,256,200\nbuffer 1\npicload "powerups.gif"\ngsel 0\ngmode 5\n', /map screen/);
   bad('screen 0,256,200\ngcopy 1,0,0,8,8\n', /needs a picture/);
+});
+
+test('a whole-byte copy (even x, source x and width) is much faster than the pixel-by-pixel copy it falls back to', { skip }, () => {
+  const none = cycles('screen 0,256,200', 'gmode 0');
+  const fast = cycles('screen 0,256,200', 'gmode 0 : pos 40,40 : gcopy 1,0,0,16,16') - none;
+  const slow = cycles('screen 0,256,200', 'gmode 0 : pos 41,40 : gcopy 1,0,0,16,16') - none;
+  assert.ok(fast * 6 < slow, `the fast copy took ${fast} cycles, the pixel copy ${slow}`);
 });

@@ -292,8 +292,29 @@ const rawLibrary = {
   // gcopy and gzoom off the 160x200 map screen: the same copy as the fast assembly one there, a pixel at a time through pset, so it
   // follows the scroll, the page and the mirror rows of any screen. gmode 0 copies every pixel, gmode 2 skips picture entry 0.
   pcopy: `
-#deffunc __gcopy int cid, int cx, int cy, int cw, int ch, local px, local py, local a, local b, local e
+#deffunc __gcopy int cid, int cx, int cy, int cw, int ch, local px, local py, local a, local b, local e, local iw, local ih, local r
   px = ginfo(22) : py = ginfo(23)
+  if ((px | cx | cw) & 1) = 0 {
+    ; whole bytes (even x, source x and width): clip, then one fast row copy per picture row
+    iw = __picinfo(cid, 0, 0) : ih = __picinfo(cid, 1, 0)
+    if iw <= 0 : return
+    if cx < 0 : cw += cx : px -= cx : cx = 0
+    if cy < 0 : ch += cy : py -= cy : cy = 0
+    if px < 0 : cw += px : cx -= px : px = 0
+    if py < 0 : ch += py : cy -= py : py = 0
+    if cx + cw > iw : cw = iw - cx
+    if cy + ch > ih : ch = ih - cy
+    if px + cw > ginfo(12) : cw = ginfo(12) - px
+    if py + ch > ginfo(13) : ch = ginfo(13) - py
+    if cw <= 0 : return
+    if ch <= 0 : return
+    repeat ch
+      b = cnt
+      r = __picinfo(cid, 2, cy + b)
+      a = __gcrow(px, py + b, r + cx / 2, cw / 2)
+    loop
+    return
+  }
   repeat ch
     b = cnt
     repeat cw
