@@ -1244,8 +1244,8 @@
  {
   "name": "gettime",
   "kind": "function",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "always 0: a CoCo has no clock"
  },
  {
   "name": "str",
@@ -1406,14 +1406,14 @@
  {
   "name": "gettimestr",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "always \"00:00:00\": no clock"
  },
  {
   "name": "getdatestr",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "always \"0000/00/00\": no clock"
  },
  {
   "name": "text",

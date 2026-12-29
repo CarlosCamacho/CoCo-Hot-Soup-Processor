@@ -488,7 +488,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
 
   // newmod var, module, args... and delmod var become calls to the module's generated routines (see generateModule).
   function rewriteModuleStatements(statement) {
-    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'pcopy' && name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease' && name !== 'shapes').map(name => name), ...(libraryUsed.includes('grotate') || libraryUsed.includes('pcopy') ? ['gmode'] : []), ...(libraryUsed.includes('pcopy') ? ['gcopy', 'gzoom'] : []), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('shapes') ? ['grect', 'gsquare'] : []), ...(libraryUsed.includes('arrayfiles') ? ['arraysave', 'arrayload'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
+    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert', 'getdatestr', 'gettimestr'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'pcopy' && name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease' && name !== 'shapes').map(name => name), ...(libraryUsed.includes('grotate') || libraryUsed.includes('pcopy') ? ['gmode'] : []), ...(libraryUsed.includes('pcopy') ? ['gcopy', 'gzoom'] : []), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('shapes') ? ['grect', 'gsquare'] : []), ...(libraryUsed.includes('arrayfiles') ? ['arraysave', 'arrayload'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
     if (!statement.some(x => isIdentTok(x) && heads.includes(x.value))) return statement;
     const pieces = [[]];
     const colons = [];
@@ -536,6 +536,11 @@ export function preprocess(tokens, { readFile = null } = {}) {
     const group = (...lists) => [paren('('), ...joinWith(lists, comma), paren(')')];
     const need = (count, usage) => { if (args.length < count || args.slice(0, count).some(a => !a.length)) fail(`${name} needs ${usage}.`, site); };
     if (name === 'logmes' || name === 'logmesv' || name === 'logmesva' || name === 'assert') return piece('stat = stat', site);   // debug output and debug-only checks: nothing on a CoCo
+    if (name === 'getdatestr' || name === 'gettimestr') {
+      // A CoCo has no clock (RS-DOS reads none): the date is 0000/00/00 and the time 00:00:00, in HSP's formats.
+      if (args.length !== 1 || !args[0].length) fail(`${name} takes one variable: ${name} s.`, site);
+      return [...args[0], ...piece(name === 'getdatestr' ? '= "0000/00/00"' : '= "00:00:00"', site)];
+    }
     if (name === 'exgoto') {
       // exgoto var,flag,value,*label: jump when var >= value (flag >= 0) or var <= value (flag < 0).
       need(4, 'a variable, a flag, a value and a label: exgoto i,1,10,*done');

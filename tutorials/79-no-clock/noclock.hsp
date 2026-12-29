@@ -1,0 +1,9 @@
+; Lesson 79: a CoCo has no clock, so the time and date commands give zeros (in HSP's formats) instead of stopping the program.
+sdim d, 32
+sdim t, 32
+getdatestr d                 ; "yyyy/mm/dd"
+gettimestr t                 ; "hh:mm:ss"
+mes d + " " + t
+mes "year " + gettime(0) + " month " + gettime(1) + " day " + gettime(3)
+mes "hour " + gettime(4) + " minute " + gettime(5) + " second " + gettime(6)
+if gettime(0) = 0 : mes "no clock: ask the player for the date if you need it"
