@@ -284,7 +284,8 @@ const rawLibrary = {
   // turned by angle (radians, clockwise on the screen) and scaled to dw x dh, centered on pos. Each screen pixel in the turned shape
   // looks up its source pixel (nearest), so there are no gaps. Palette entry 0 of the picture is not drawn. Slow: one lookup a pixel.
   grotate: `
-#deffunc __grotate int gid, int gsx, int gsy, double gang, int gdw, int gdh, local c, local s, local sw, local sh, local hx, local hy, local a, local b, local u, local v, local e, local px, local py, local ac, local asn
+#deffunc __grotate int gid, int gsx, int gsy, double gang, int gdw, int gdh, local c, local s, local sw, local sh, local hx, local hy, local a, local b, local u, local v, local e, local px, local py, local ac, local asn, local keep, local gw, local gh
+  keep = __gcolor(0) : gw = ginfo(12) : gh = ginfo(13)
   sw = __gmw : sh = __gmh
   if sw <= 0 : sw = 32
   if sh <= 0 : sh = 32
@@ -298,13 +299,13 @@ const rawLibrary = {
   repeat hy * 2 + 1
     b = cnt - hy
     if py + b >= 0 {
-    if py + b < 200 {
+    if py + b < gh {
     repeat hx * 2 + 1
       a = cnt - hx
       u = (a * c + b * s) / 256 + gdw / 2
       v = (b * c - a * s) / 256 + gdh / 2
       if u >= 0 : if u < gdw : if v >= 0 : if v < gdh {
-        if px + a >= 0 : if px + a < 160 {
+        if px + a >= 0 : if px + a < gw {
           e = __picget(gid, gsx + u * sw / gdw, gsy + v * sh / gdh)
           if e > 0 {
             palcolor e
@@ -316,15 +317,16 @@ const rawLibrary = {
     }
     }
   loop
+  keep = __gsetcolor(keep)
   return
 `,
   // gcopy and gzoom off the 160x200 map screen: the same copy as the fast assembly one there, a pixel at a time through pset, so it
   // follows the scroll, the page and the mirror rows of any screen. gmode 0 copies every pixel, gmode 2 skips picture entry 0.
   pcopy: `
-#deffunc __gcopy int cid, int cx, int cy, int cw, int ch, local px, local py, local a, local b, local e, local iw, local ih, local r
+#deffunc __gcopy int cid, int cx, int cy, int cw, int ch, local px, local py, local a, local b, local e, local iw, local ih, local r, local keep
   px = ginfo(22) : py = ginfo(23)
   if ((px | cx | cw) & 1) = 0 {
-    ; whole bytes (even x, source x and width): clip, then one fast row copy per picture row
+    ; whole bytes (even x, source x and width): clip, then one assembly copy of the rectangle
     iw = __picinfo(cid, 0, 0) : ih = __picinfo(cid, 1, 0)
     if iw <= 0 : return
     if cx < 0 : cw += cx : px -= cx : cx = 0
@@ -337,13 +339,11 @@ const rawLibrary = {
     if py + ch > ginfo(13) : ch = ginfo(13) - py
     if cw <= 0 : return
     if ch <= 0 : return
-    repeat ch
-      b = cnt
-      r = __picinfo(cid, 2, cy + b)
-      a = __gcrow(px, py + b, r + cx / 2, cw / 2)
-    loop
+    r = __picinfo(cid, 2, cy)
+    a = __gcrect(px, py, r + cx / 2, cw / 2, ch, iw / 2)
     return
   }
+  keep = __gcolor(0)
   repeat ch
     b = cnt
     repeat cw
@@ -355,11 +355,25 @@ const rawLibrary = {
       }
     loop
   loop
+  keep = __gsetcolor(keep)
   return
-#deffunc __gzoom int zdw, int zdh, int zid, int zsx, int zsy, int zsw, int zsh, local px, local py, local a, local b, local e
+#deffunc __gzoom int zdw, int zdh, int zid, int zsx, int zsy, int zsw, int zsh, local px, local py, local a, local b, local e, local iw, local ih, local r, local buf, local keep
   if zdw <= 0 : return
   if zdh <= 0 : return
   px = ginfo(22) : py = ginfo(23)
+  ; whole bytes (even x and width), the source inside the picture and the result on the screen: a row at a time in assembly
+  if ((px | zdw) & 1) = 0 : if zsw > 0 : if zsh > 0 : if zsw <= 255 : if zdw <= 320 {
+    iw = __picinfo(zid, 0, 0) : ih = __picinfo(zid, 1, 0)
+    if zsx >= 0 : if zsy >= 0 : if zsx + zsw <= iw : if zsy + zsh <= ih : if px >= 0 : if py >= 0 : if px + zdw <= ginfo(12) : if py + zdh <= ginfo(13) {
+      repeat zdh
+        r = __picinfo(zid, 2, zsy + cnt * zsh / zdh)
+        buf = __gzrow(r, zsx, zsw, zdw)
+        a = __gcrect(px, py + cnt, buf, zdw / 2, 1, 0)
+      loop
+      return
+    }
+  }
+  keep = __gcolor(0)
   repeat zdh
     b = cnt
     repeat zdw
@@ -371,6 +385,7 @@ const rawLibrary = {
       }
     loop
   loop
+  keep = __gsetcolor(keep)
   return
 `,
   gradf: `

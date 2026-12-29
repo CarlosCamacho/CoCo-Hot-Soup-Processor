@@ -1604,21 +1604,35 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
       refs.hsp_pickv = global('hsp_pickv', 2);
       objects.push({ name: 'hsp_pic.asm', text: picturesAssembly(pictures, modes, paletteRGB, false, true, false, fast) });
       if (fast) {
-        // hsp_gcrow(x, y, src, n): copy n picture bytes from address src to screen row y at pixel x (even): the row of the scroll, the page
-        // and the mirror row all follow like pset's. hsp_picinfo and hsp_gcmove are assembly (hsp-pictures.js).
+        // hsp_gcrect(x, y, src, n, rows, stride): copy rows of n picture bytes, the first from address src and each next one stride bytes
+        // on, to screen rows y, y+1... at pixel x (even): the row of the scroll, the page and the mirror row all follow like pset's.
+        // hsp_picinfo and hsp_gcmove are assembly (hsp-pictures.js).
         refs.hsp_picinfo = module.addGlobal(new GlobalValue('hsp_picinfo', { isFunction: true }));
+        refs.hsp_gzrow = module.addGlobal(new GlobalValue('hsp_gzrow', { isFunction: true }));
         const move = module.addGlobal(new GlobalValue('hsp_gcmove', { isFunction: true }));
-        const { fn, ir, params: [x, y, src, n] } = declare('hsp_gcrow', [I16, I16, I16, I16], I16);
+        const { fn, ir, params: [x, y, src, n, rows, stride] } = declare('hsp_gcrect', [I16, I16, I16, I16, I16, I16], I16);
+        const done = ir.alloca(2, 'done'); const from = ir.alloca(2, 'from');
+        ir.store(k16(0), done);
+        ir.store(src, from);
+        const test = fn.createBlock('row_test'); const body = fn.createBlock('row_body'); const out = fn.createBlock('rows_done');
+        ir.br(test);
+        ir.setBlock(test);
+        ir.condbr(ir.icmp('slt', ir.load(I16, done), rows), body, out);
+        ir.setBlock(body);
         const copy = row => {
           const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, row, k16(pitch)), ir.binary(Op.LSHR, I16, x, k16(1)));
           const block = ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock));
           select(fn, ir, block);
           const address = ir.binary(Op.ADD, PTR, at(windowBase), ir.binary(Op.AND, I16, offset, k16(0x1fff)));
-          ir.call(IRType.VOID, move, [ir.convert(Op.PTRTOINT, I16, address), src, n]);
+          ir.call(IRType.VOID, move, [ir.convert(Op.PTRTOINT, I16, address), ir.load(I16, from), n]);
         };
-        const row = bufferRow(ir, y);
+        const row = bufferRow(ir, ir.binary(Op.ADD, I16, y, ir.load(I16, done)));
         copy(row);
         withMirror(fn, ir, row, copy);
+        ir.store(ir.binary(Op.ADD, I16, ir.load(I16, from), stride), from);
+        ir.store(ir.binary(Op.ADD, I16, ir.load(I16, done), k16(1)), done);
+        ir.br(test);
+        ir.setBlock(out);
         ir.ret(k16(0));
       }
       return;

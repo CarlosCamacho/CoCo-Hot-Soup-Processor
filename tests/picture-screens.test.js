@@ -82,4 +82,37 @@ test('a whole-byte copy (even x, source x and width) is much faster than the pix
   const fast = cycles('screen 0,256,200', 'gmode 0 : pos 40,40 : gcopy 1,0,0,16,16') - none;
   const slow = cycles('screen 0,256,200', 'gmode 0 : pos 41,40 : gcopy 1,0,0,16,16') - none;
   assert.ok(fast * 6 < slow, `the fast copy took ${fast} cycles, the pixel copy ${slow}`);
+  assert.ok(fast < 20000, `a 16x16 copy took ${fast} cycles`);       // about 13,000: one assembly copy of the rectangle
+});
+
+test('the fast gzoom matches the reference for many sizes, plain and see-through, and hands odd or clipped cases to the pixel path', { skip }, () => {
+  // [mode, x, y, dw, dh, sx, sy, sw, sh]; the pictures' rows are stretched, shrunk and copied 1:1
+  const cases = [[0, 10, 10, 32, 32, 0, 0, 16, 16], [2, 60, 10, 30, 7, 16, 0, 15, 16], [2, 100, 10, 8, 40, 1, 3, 13, 9], [0, 120, 10, 16, 16, 0, 0, 16, 16],
+    [2, 0, 60, 254, 2, 0, 0, 31, 2], [2, 2, 70, 2, 2, 5, 5, 16, 16], [0, 41, 100, 24, 24, 0, 0, 16, 16], [0, 80, 100, 25, 20, 0, 0, 16, 16], [2, 240, 100, 40, 40, 0, 0, 16, 16]];
+  for (const screen of ['screen 0,256,200', 'screen 0,320,225']) {
+    const width = screen.includes('320') ? 320 : 256;
+    const want = Uint8Array.from(run(screen, '').pixels);
+    for (const [mode, x, y, dw, dh, sx, sy, sw, sh] of cases) zoomRef(want, width, mode, x, y, dw, dh, sx, sy, sw, sh);
+    const got = run(screen, cases.map(([mode, x, y, dw, dh, sx, sy, sw, sh]) => `gmode ${mode} : pos ${x},${y} : gzoom ${dw},${dh},1,${sx},${sy},${sw},${sh}`).join('\n'));
+    assert.equal(diff(got, want), 0, screen);
+  }
+  const none = cycles('screen 0,256,200', 'gmode 0');
+  const fast = cycles('screen 0,256,200', 'gmode 0 : pos 40,40 : gzoom 32,32,1,0,0,16,16') - none;
+  assert.ok(fast < 500000, `a 32x32 zoom took ${fast} cycles`);
+});
+
+test('gcopy, gzoom and grotate leave the drawing color alone on both paths', { skip }, () => {
+  const after = body => run('screen 0,256,200', `palcolor 7\n${body}\nboxf 200,150,210,160`).pixels[155 * 256 + 205];
+  for (const body of ['pos 40,40 : gcopy 1,0,0,16,16', 'pos 41,40 : gcopy 1,0,0,16,16', 'pos 40,40 : gzoom 32,32,1,0,0,16,16', 'pos 41,40 : gzoom 31,31,1,0,0,16,16', 'gmode 2,16,16\npos 40,40 : grotate 1,0,0,0.5,16,16'])
+    assert.equal(after(body), 7, body);
+});
+
+test('grotate draws beyond column 160 and row 200 on the wide screens', { skip }, () => {
+  for (const [screen, width, x, y] of [['screen 0,256,200', 256, 220, 100], ['screen 0,320,225', 320, 280, 210]]) {
+    const base = run(screen, '').pixels;
+    const got = run(screen, `gmode 2,16,16\npos ${x},${y} : grotate 1,0,0,0.0,16,16`).pixels;
+    let changed = 0;
+    for (let i = 0; i < got.length; i++) if (got[i] !== base[i]) changed++;
+    assert.ok(changed > 50, `${screen}: ${changed} pixels changed`);
+  }
 });

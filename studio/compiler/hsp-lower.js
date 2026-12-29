@@ -66,7 +66,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   const intrinsics = { rnd: 1, abs: 1, limit: 3 };
   // String and memory functions. strmid, str and strf give strings; the rest give ints.
   const builtins = {
-    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2, varptr: 1, __picget: 3, __picinfo: 3, __gcrow: 4, gettime: 1, __gcolor: 1, __gsetcolor: 1, length: 1, length2: 1, length3: 1, length4: 1, ginfo: 1, vartype: 1, varsize: 1,
+    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2, varptr: 1, __picget: 3, __picinfo: 3, __gcrect: 6, __gzrow: 4, gettime: 1, __gcolor: 1, __gsetcolor: 1, length: 1, length2: 1, length3: 1, length4: 1, ginfo: 1, vartype: 1, varsize: 1,
     double: 1, sin: 1, cos: 1, tan: 1, atan: -1, sqrt: 1, deg2rad: 1, rad2deg: 1, absf: 1, limitf: 3, powf: -1, expf: -1, logf: -1,
   };
   scopeModules(program, { builtins: new Set([...Object.keys(builtins), ...Object.keys(intrinsics)]) });
@@ -1277,7 +1277,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     const taken = new Set();
     let zoomUsed = false;
     const seekName = name => (function seek(v) { return v && typeof v === 'object' && (v.name === name || Object.values(v).some(c => c && typeof c === 'object' && c !== v.token && seek(c))); })(program);
-    const rotateUsed = seekName('__picget'), fastUsed = seekName('__gcrow');
+    const rotateUsed = seekName('__picget'), fastUsed = seekName('__gcrect');
     for (const node of pictureNodes) {
       if (node.name === 'buffer' && node.args[0]?.type === 'int') taken.add(node.args[0].value);
       if (node.name === 'celload' && node.args[1]?.type === 'int' && node.args[1].value >= 1) taken.add(node.args[1].value);
@@ -1878,7 +1878,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     switch (node.name) {
       case 'strlen': want(node.args[0], 'str'); return 'int';
       case 'ginfo': case '__gcolor': case '__gsetcolor': return 'int';
-      case '__picget': case '__picinfo': case '__gcrow': return 'int';
+      case '__picget': case '__picinfo': case '__gcrect': case '__gzrow': return 'int';
       case 'gettime': if (typeOf(node.args[0]) !== 'int') bad("'gettime' takes a number from 0 to 7.", node.args[0]); return 'int';
       case 'varptr':
         if (node.args[0].type !== 'var') bad("'varptr' needs the name of a variable: varptr(a).", node.args[0]);
@@ -1943,9 +1943,14 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         ir.call(IRType.VOID, graphics.hsp_picinfo, node.args.map(coord));
         return fromI16(ir.load(I16, graphics.hsp_pickv), false);
       }
-      case '__gcrow': {
-        if (!graphics?.hsp_gcrow) bad("'gcopy' needs a picture: 'buffer', 'picload', 'gsel 0' first.", node);
-        return fromI16(ir.call(I16, graphics.hsp_gcrow, node.args.map(coord)), true);
+      case '__gzrow': {
+        if (!graphics?.hsp_gzrow) bad("'gzoom' needs a picture: 'buffer', 'picload', 'gsel 0' first.", node);
+        ir.call(IRType.VOID, graphics.hsp_gzrow, node.args.map(coord));
+        return fromI16(ir.load(I16, graphics.hsp_pickv), false);
+      }
+      case '__gcrect': {
+        if (!graphics?.hsp_gcrect) bad("'gcopy' needs a picture: 'buffer', 'picload', 'gsel 0' first.", node);
+        return fromI16(ir.call(I16, graphics.hsp_gcrect, node.args.map(coord)), true);
       }
       case '__picget': {
         // The palette entry of pixel (x,y) of picture id, or -1 outside the picture (used by grotate's library routine).

@@ -57,7 +57,19 @@ function pictureLookup(L, o, top) {
 // of its row y (2); 0 when there is no such picture or row. hsp_gcmove(dst, src, n): copy n bytes (n up to 255) of picture rows to the screen
 // window, plain or (gmode 2) leaving picture pixels of color 0 alone.
 function pictureCopy(L, o, top) {
-  L.push('        EXPORT  hsp_picinfo', '        EXPORT  hsp_gcmove', '        IMPORT  hsp_gfx_gmode');
+  L.push('        EXPORT  hsp_picinfo', '        EXPORT  hsp_gcmove', '        EXPORT  hsp_gzrow', '        IMPORT  hsp_gfx_gmode');
+  // hsp_gzrow(row, sx, sw, dw): one row of a zoom, dw pixels (even, up to 320) taken from the sw pixels starting at sx of the picture
+  // row at 'row' (pixel i is sx + i * sw / dw, by running sum), packed into a buffer whose address is left in hsp_pickv.
+  o('hsp_gzrow', 'PSHS    U,Y', 'LDU     6,S', 'LDY     #hsp_zr_buf', 'LDD     8,S', 'STB     >hsp_zr_cx', 'LDD     10,S', 'STD     >hsp_zr_sw',
+    'LDD     12,S', 'STD     >hsp_zr_dw', 'LSRA', 'RORB', 'STB     >hsp_zr_n', 'LDD     #0', 'STD     >hsp_zr_acc',
+    'hsp_zr_b', 'BSR     hsp_zr_px', 'ASLA', 'ASLA', 'ASLA', 'ASLA', 'STA     ,Y', 'BSR     hsp_zr_step',
+    'BSR     hsp_zr_px', 'ORA     ,Y', 'STA     ,Y+', 'BSR     hsp_zr_step', 'DEC     >hsp_zr_n', 'BNE     hsp_zr_b',
+    'LDD     #hsp_zr_buf', 'STD     >hsp_pickv', 'PULS    U,Y,PC',
+    // A = the picture pixel at column hsp_zr_cx
+    'hsp_zr_px', 'LDB     >hsp_zr_cx', 'LSRB', 'LDA     B,U', 'LDB     >hsp_zr_cx', 'BITB    #1', 'BNE     hsp_zr_lo', 'LSRA', 'LSRA', 'LSRA', 'LSRA', 'RTS',
+    'hsp_zr_lo', 'ANDA    #$0F', 'RTS',
+    'hsp_zr_step', 'LDD     >hsp_zr_acc', 'ADDD    >hsp_zr_sw', 'hsp_zr_s', 'CMPD    >hsp_zr_dw', 'BLO     hsp_zr_d', 'SUBD    >hsp_zr_dw', 'INC     >hsp_zr_cx', 'BRA     hsp_zr_s',
+    'hsp_zr_d', 'STD     >hsp_zr_acc', 'RTS');
   o('hsp_picinfo', 'LDD     #0', 'STD     >hsp_pickv', 'LDD     2,S', `CMPD    #${top}`, 'BHS     hsp_pi_out', 'LSLB', 'LDX     #hsp_pic_tab', 'LDX     B,X', 'BEQ     hsp_pi_out',
     'LDD     4,S', 'TSTA', 'BNE     hsp_pi_out', 'CMPB    #1', 'BHI     hsp_pi_row', 'BEQ     hsp_pi_h',
     'LDB     ,X', 'ASLB', 'CLRA', 'STD     >hsp_pickv', 'RTS',
@@ -70,7 +82,8 @@ function pictureCopy(L, o, top) {
     'hsp_gm_lo', 'STA     >hsp_gm_t', 'LDA     ,Y', 'ANDA    #$F0', 'ORA     >hsp_gm_t', 'STA     ,Y', 'BRA     hsp_gm_s',
     'hsp_gm_hi', 'STA     >hsp_gm_t', 'LDA     ,Y', 'ANDA    #$0F', 'ORA     >hsp_gm_t', 'STA     ,Y',
     'hsp_gm_s', 'LEAY    1,Y', 'DECB', 'BNE     hsp_gm_see',
-    'hsp_gm_out', 'PULS    U,Y,PC', '        SECTION .bss', 'hsp_gm_t', '        RMB     1', '        SECTION .text');
+    'hsp_gm_out', 'PULS    U,Y,PC', '        SECTION .bss', 'hsp_gm_t', '        RMB     1',
+    'hsp_zr_cx', '        RMB     1', 'hsp_zr_n', '        RMB     1', 'hsp_zr_sw', '        RMB     2', 'hsp_zr_dw', '        RMB     2', 'hsp_zr_acc', '        RMB     2', 'hsp_zr_buf', '        RMB     160', '        SECTION .text');
 }
 
 // The picture table and data: the same on every screen.
