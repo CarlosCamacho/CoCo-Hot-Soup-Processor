@@ -518,8 +518,8 @@
  {
   "name": "mcall",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "it calls a DLL or COM object, and a CoCo program has no libraries to load"
  },
  {
   "name": "setease",
@@ -764,8 +764,8 @@
  {
   "name": "width",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "there is no window, title bar, dialog or display-mode change"
  },
  {
   "name": "sysfont",
@@ -854,13 +854,13 @@
  {
   "name": "groll",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "it picks which part of the drawing surface shows in a window; a CoCo screen has no window (a scrolling screen, screen 0,W,H,V, scrolls the picture)"
  },
  {
   "name": "gradf",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -980,8 +980,8 @@
  {
   "name": "memexpand",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "every buffer is sized when the program is built, so make the sdim or dim big enough to begin with"
  },
  {
   "name": "newmod",
@@ -1322,8 +1322,8 @@
  {
   "name": "callfunc",
   "kind": "function",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "it calls a DLL or COM object, and a CoCo program has no libraries to load"
  },
  {
   "name": "absf",
@@ -1370,14 +1370,14 @@
  {
   "name": "libptr",
   "kind": "function",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "it calls a DLL or COM object, and a CoCo program has no libraries to load"
  },
  {
   "name": "comevdisp",
   "kind": "function",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "it calls a DLL or COM object, and a CoCo program has no libraries to load"
  },
  {
   "name": "powf",
@@ -1436,8 +1436,8 @@
  {
   "name": "gfade",
   "kind": "command",
-  "status": "not yet",
-  "note": ""
+  "status": "not applicable",
+  "note": "it fades a full-color screen; a CoCo screen has 16 palette entries, so fade with palette or palrgb instead"
  },
  {
   "name": "statictext",

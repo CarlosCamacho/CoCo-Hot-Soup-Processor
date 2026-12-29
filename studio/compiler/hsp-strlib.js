@@ -248,6 +248,31 @@ const rawLibrary = {
   wend
   return -1
 `,
+  // gradf fills a rectangle with a gradient between two RGB color codes, one column (mode 0) or row (mode 1) at a time with boxf.
+  // The colors are mixed in whole numbers (the fraction in 128ths, so the products stay small). The color codes are 24 bits, so a #int16 program cannot give them and each step is the nearest of
+  // the 16 palette colors (the same rule color r,g,b uses): a gradient is bands of that many colors, not a smooth blend.
+  gradf: `
+#deffunc __gradf int gx, int gy, int gw, int gh, int gm, int c1, int c2, local n, local i, local t, local r, local g, local b, local r1, local g1, local b1, local r2, local g2, local b2
+  n = gw
+  if gm : n = gh
+  if n <= 0 : return
+  r1 = (c1 >> 16) & 255 : g1 = (c1 >> 8) & 255 : b1 = c1 & 255
+  r2 = (c2 >> 16) & 255 : g2 = (c2 >> 8) & 255 : b2 = c2 & 255
+  repeat n
+    t = 0
+    if n > 1 : t = cnt * 128 / (n - 1)
+    r = r1 + (r2 - r1) * t / 128
+    g = g1 + (g2 - g1) * t / 128
+    b = b1 + (b2 - b1) * t / 128
+    color r, g, b
+    if gm {
+      boxf gx, gy + cnt, gx + gw - 1, gy + cnt
+    } else {
+      boxf gx + cnt, gy, gx + cnt, gy + gh - 1
+    }
+  loop
+  return
+`,
   // grect and gsquare fill a four-sided shape one row at a time: for each row, the leftmost and rightmost points where the four
   // edges cross it, drawn with boxf. The corners are in __gpx/__gpy. A shape that is not convex still fills each row from its
   // leftmost to its rightmost crossing.

@@ -6,6 +6,10 @@ const os = 'there is no operating system to start other programs or send it comm
 const window = 'there is no window, title bar, dialog or display-mode change';
 const text = 'a CoCo string is one 7-bit byte per character, so there is no UTF-16, ANSI or UTF-8 form to convert to or from (these exist for DLLs and COM)';
 const strmap = 'it swaps the script\'s strings using a file made by hspcmp, and a compiled CoCo program has no string table to swap';
+const dll = 'it calls a DLL or COM object, and a CoCo program has no libraries to load';
+const fixed = 'every buffer is sized when the program is built, so make the sdim or dim big enough to begin with';
+const fade = 'it fades a full-color screen; a CoCo screen has 16 palette entries, so fade with palette or palrgb instead';
+const roll = 'it picks which part of the drawing surface shows in a window; a CoCo screen has no window (a scrolling screen, screen 0,W,H,V, scrolls the picture)';
 const mouse = 'the CoCo has no mouse position in this runtime; use stick and getkey';
 
 export const notApplicable = new Map([
@@ -13,10 +17,14 @@ export const notApplicable = new Map([
     'layerobj', 'winobj', 'axobj', 'statictext', 'statictext_set', 'scrollbar', 'progbar', 'progbar_set', 'progbar_step'].map(n => [n, gui]),
   ...['mkdir', 'chdir', 'dirlist', 'chdpm'].map(n => [n, folders]),
   ...['exec', 'run', 'mci', 'sendmsg'].map(n => [n, os]),
-  ...['dialog', 'title', 'bgscr', 'chgdisp', 'sysfont', 'syscolor', 'bmpsave', 'bmppalette'].map(n => [n, window]),
+  ...['dialog', 'title', 'bgscr', 'width', 'chgdisp', 'sysfont', 'syscolor', 'bmpsave', 'bmppalette'].map(n => [n, window]),
   ...['mouse'].map(n => [n, mouse]),
   ...['cnvstow', 'cnvwtos', 'cnvatos', 'cnvstoa'].map(n => [n, text]),
   ['strexchange', strmap],
+  ...['callfunc', 'libptr', 'mcall', 'comevdisp'].map(n => [n, dll]),
+  ['memexpand', fixed],
+  ['gfade', fade],
+  ['groll', roll],
 ]);
 
 export const notApplicableMessage = name => {

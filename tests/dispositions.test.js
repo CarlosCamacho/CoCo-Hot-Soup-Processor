@@ -47,3 +47,9 @@ test('the Unicode and string-map commands are refused as not applicable, as a co
   for (const name of ['cnvwtos', 'cnvatos'])
     assert.match(buildHsp(`sdim w,64\nt = ${name}(w)\n`).diagnostics[0].message, new RegExp(`^Function '${name}' is not applicable on a CoCo`));
 });
+
+test('window, DLL, COM and fixed-buffer commands are refused as not applicable with their own reasons', async () => {
+  const { buildHsp } = await import('../studio/compiler/hsp-build.js');
+  for (const [source, reason] of [['width 100,100\n', /no window/], ['gfade 128\n', /16 palette entries/], ['groll 1,1\n', /has no window/], ['callfunc a,0,0\n', /DLL or COM/], ['sdim a,64\nmemexpand a,128\n', /sized when the program is built/]])
+    assert.match(buildHsp(source).diagnostics[0].message, reason, source);
+});

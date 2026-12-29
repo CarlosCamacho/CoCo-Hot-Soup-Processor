@@ -1,0 +1,7 @@
+; Lesson 73: gradf fills a rectangle with a gradient between two RGB color codes.
+screen 0, 256, 200
+cls 4
+gradf 16, 16, 224, 40, 0, $000000, $ffffff
+gradf 16, 72, 224, 40, 0, $ff0000, $ffff00
+gradf 16, 128, 100, 56, 1, $00ff00, $0000ff
+gradf 140, 128, 100, 56, 1, $ffff00, $ff0000

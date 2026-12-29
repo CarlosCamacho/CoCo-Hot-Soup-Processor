@@ -543,6 +543,12 @@ export function preprocess(tokens, { readFile = null } = {}) {
       const [v, f, c, l] = args;
       return [...piece('if (', site), ...f, ...piece(') >= 0 { if (', site), ...v, ...piece(') >= (', site), ...c, ...piece(') { goto ', site), ...l, ...piece(' } } else { if (', site), ...v, ...piece(') <= (', site), ...c, ...piece(') { goto ', site), ...l, ...piece(' } }', site)];
     }
+    if (name === 'gradf') {
+      // gradf x,y,w,h,mode,color1,color2: all seven are needed (HSP's defaults for the colors are the drawing color, which a CoCo program cannot read back).
+      need(7, 'a position, a size, a mode and two color codes: gradf x,y,w,h,mode,$rrggbb,$rrggbb');
+      if (args.length > 7) fail('gradf takes x, y, width, height, mode and two colors.', site);
+      return [...piece('__gradf', site), ...joinWith(args, comma)];
+    }
     if (name === 'grect') {
       need(5, 'a center, an angle and a size: grect x,y,angle,width,height');
       if (args.length > 5) fail('grect takes x, y, angle, width and height.', site);
@@ -831,7 +837,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const libraryText = [];
   const noteWords = [...noteStatements, 'notemax', 'notesize', 'noteinfo', 'notefind'];
   for (const name of Object.keys(stringLibrary)) {
-    const words = name === 'arrayfiles' ? ['arraysave', 'arrayload'] : name === 'notes' ? noteWords : name === 'ease' ? ['setease', 'getease', 'geteasef'] : name === 'shapes' ? ['grect', 'gsquare'] : [name];
+    const words = name === 'arrayfiles' ? ['arraysave', 'arrayload'] : name === 'notes' ? noteWords : name === 'ease' ? ['setease', 'getease', 'geteasef'] : name === 'shapes' ? ['grect', 'gsquare'] : name === 'gradf' ? ['gradf'] : [name];
     if (!tokens.some(x => isIdentTok(x) && words.includes(x.value)) || words.some(w => declared.has(w)) || declared.has(`__${name}`)) continue;
     libraryUsed.push(name);
     libraryText.push(stringLibrary[name]);
