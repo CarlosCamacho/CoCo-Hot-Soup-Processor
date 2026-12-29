@@ -1,0 +1,13 @@
+; varptr: the address of a variable. Addresses differ between a PC and a CoCo, so this prints only what is true on both.
+dim a, 4
+dim b, 4
+sdim s, 32
+n = 5
+m = 6
+pa = varptr(a)
+pb = varptr(b)
+ps = varptr(s)
+mes "distinct " + (pa != pb) + (pa != ps) + (pb != ps) + (varptr(n) != varptr(m))
+mes "same twice " + (varptr(a) = pa) + (varptr(s) = ps) + (varptr(n) = varptr(n))
+mes "nonzero " + (pa != 0) + (ps != 0) + (varptr(n) != 0)
+mes "spread " + ((varptr(a) - varptr(b)) != 0)

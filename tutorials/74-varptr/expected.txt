@@ -1,0 +1,4 @@
+distinct 1111
+same twice 111
+nonzero 111
+spread 1
