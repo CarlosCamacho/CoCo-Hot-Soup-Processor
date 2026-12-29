@@ -6,7 +6,7 @@
 // Usage: node tools/dispositions.mjs [path-to-OpenHSP/hsphelp_en]   (needs COCO_STUDIO_CORE like the tests)
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { buildHsp } from '../studio/compiler/hsp-build.js';
-import { predefinedConstants, ginfoNames } from '../studio/compiler/hsp-defs.js';
+import { predefinedConstants, ginfoNames, refusedSystemVariables } from '../studio/compiler/hsp-defs.js';
 import { notApplicable } from '../studio/compiler/hsp-dispositions.js';
 
 const predefined = new Set(predefinedConstants.map(entry => entry[0].toLowerCase()));
@@ -18,9 +18,9 @@ export const sources = ['i_prog', 'i_prep', 'i_stdio', 'i_file', 'i_graph', 'i_o
 
 // System variables and constants that are not probe-able (an unknown name is just a new variable that reads 0).
 const systemVariables = {
-  supported: ['cnt', 'stat', 'strsize', 'looplev', 'sublev', 'refstr', 'thismod', 'rad2deg', 'deg2rad'],
-  mapped: [],
-  notApplicable: ['hwnd', 'hdc', 'hinstance', 'iparam', 'wparam', 'lparam', 'mousex', 'mousey', 'mousew'],
+  supported: ['cnt', 'stat', 'strsize', 'looplev', 'sublev', 'thismod', 'rad2deg', 'deg2rad', 'err', 'wparam', 'lparam', 'iparam'],
+  mapped: ['refstr', 'refdval', 'hspstat', 'dir_cur', 'dir_exe', 'dir_win', 'dir_sys', 'dir_cmdline', 'dir_desktop', 'dir_mydoc', 'dir_tv'],
+  notApplicable: ['hwnd', 'hdc', 'hinstance', 'mousex', 'mousey', 'mousew'],
 };
 
 // Keywords and operators that are not statements a one-line probe can show, and directives that are accepted and ignored.
@@ -80,7 +80,8 @@ export function build(helpDir) {
     else if (kind === 'variable') {
       if (predefined.has(name.toLowerCase())) r = { status: 'supported', note: 'a constant HSP defines' };
       else if (systemVariables.supported.includes(name)) r = { status: 'supported', note: '' };
-      else if (systemVariables.notApplicable.includes(name)) r = { status: 'not applicable', note: 'there is no window or Windows message here' };
+      else if (systemVariables.mapped.includes(name)) r = { status: 'mapped', note: name.startsWith('dir_') ? 'an empty string: RS-DOS has no folders' : name === 'hspstat' ? '0: no debug, console or OS flags apply' : 'empty (a string) or 0.0 (refdval); nothing sets it here' };
+      else if (systemVariables.notApplicable.includes(name)) r = { status: 'not applicable', note: refusedSystemVariables.get(name) };
       else r = { status: 'not yet', note: '' };
     } else {
       r = probe(name, group);

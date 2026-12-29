@@ -1502,8 +1502,8 @@
  {
   "name": "hspstat",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "supported",
+  "note": "a constant HSP defines"
  },
  {
   "name": "hspver",
@@ -1520,7 +1520,7 @@
  {
   "name": "err",
   "kind": "variable",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {
@@ -1533,19 +1533,19 @@
   "name": "mousex",
   "kind": "variable",
   "status": "not applicable",
-  "note": "there is no window or Windows message here"
+  "note": "the CoCo has no mouse position in this runtime; use stick and getkey"
  },
  {
   "name": "mousey",
   "kind": "variable",
   "status": "not applicable",
-  "note": "there is no window or Windows message here"
+  "note": "the CoCo has no mouse position in this runtime; use stick and getkey"
  },
  {
   "name": "mousew",
   "kind": "variable",
   "status": "not applicable",
-  "note": "there is no window or Windows message here"
+  "note": "the CoCo has no mouse position in this runtime; use stick and getkey"
  },
  {
   "name": "strsize",
@@ -1556,8 +1556,8 @@
  {
   "name": "refstr",
   "kind": "variable",
-  "status": "supported",
-  "note": ""
+  "status": "mapped",
+  "note": "empty (a string) or 0.0 (refdval); nothing sets it here"
  },
  {
   "name": "looplev",
@@ -1574,44 +1574,44 @@
  {
   "name": "iparam",
   "kind": "variable",
-  "status": "not applicable",
-  "note": "there is no window or Windows message here"
+  "status": "supported",
+  "note": ""
  },
  {
   "name": "wparam",
   "kind": "variable",
-  "status": "not applicable",
-  "note": "there is no window or Windows message here"
+  "status": "supported",
+  "note": ""
  },
  {
   "name": "lparam",
   "kind": "variable",
-  "status": "not applicable",
-  "note": "there is no window or Windows message here"
+  "status": "supported",
+  "note": ""
  },
  {
   "name": "hwnd",
   "kind": "variable",
   "status": "not applicable",
-  "note": "there is no window or Windows message here"
+  "note": "there is no window, device context or program instance handle"
  },
  {
   "name": "hdc",
   "kind": "variable",
   "status": "not applicable",
-  "note": "there is no window or Windows message here"
+  "note": "there is no window, device context or program instance handle"
  },
  {
   "name": "hinstance",
   "kind": "variable",
   "status": "not applicable",
-  "note": "there is no window or Windows message here"
+  "note": "there is no window, device context or program instance handle"
  },
  {
   "name": "refdval",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "empty (a string) or 0.0 (refdval); nothing sets it here"
  },
  {
   "name": "thismod",
@@ -1838,50 +1838,50 @@
  {
   "name": "dir_cur",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "an empty string: RS-DOS has no folders"
  },
  {
   "name": "dir_exe",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "an empty string: RS-DOS has no folders"
  },
  {
   "name": "dir_win",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "an empty string: RS-DOS has no folders"
  },
  {
   "name": "dir_sys",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "an empty string: RS-DOS has no folders"
  },
  {
   "name": "dir_cmdline",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "an empty string: RS-DOS has no folders"
  },
  {
   "name": "dir_desktop",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "an empty string: RS-DOS has no folders"
  },
  {
   "name": "dir_mydoc",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "an empty string: RS-DOS has no folders"
  },
  {
   "name": "dir_tv",
   "kind": "variable",
-  "status": "not yet",
-  "note": ""
+  "status": "mapped",
+  "note": "an empty string: RS-DOS has no folders"
  },
  {
   "name": "gmode_sub",

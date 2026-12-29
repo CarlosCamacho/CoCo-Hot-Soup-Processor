@@ -19,7 +19,7 @@
 //                                        name@ is the global variable, name@module a module's. Execution skips over it.
 // Not supported yet, with a named diagnostic: the %t tag macros of hspdef.as, var/array parameters, module members that are arrays.
 import { CompileError, tokenize } from './hsp-lexer.js';
-import { predefinedConstants, ginfoNames } from './hsp-defs.js';
+import { predefinedConstants, ginfoNames, stringConstants, realConstants, refusedSystemVariables } from './hsp-defs.js';
 import { mathLibrary } from './hsp-math.js';
 import { stringLibrary, sortRoutine, sortHeader, arrayRoutine, arrayHeader } from './hsp-strlib.js';
 
@@ -41,6 +41,8 @@ export function preprocess(tokens, { readFile = null } = {}) {
     const body = Number.isInteger(value) ? [{ type: 'int', value, ...site }] : [{ type: 'real', value: Math.round(value * 65536), ...site }];
     macros.set(name, { body, params: null, ctype: false, predefined: true });
   }
+  for (const name of stringConstants) macros.set(name, { body: [{ type: 'string', value: '', text: '""', line: 0, column: 0, offset: 0, end: 1 }], params: null, ctype: false, predefined: true });
+  for (const name of realConstants) macros.set(name, { body: [{ type: 'real', value: 0, line: 0, column: 0, offset: 0, end: 1 }], params: null, ctype: false, predefined: true });
   for (const [name, n] of Object.entries(ginfoNames)) {
     const site = { line: 0, column: 0, offset: 0, end: 1 };
     macros.set(`ginfo_${name}`, { body: [{ type: 'ident', value: 'ginfo', text: 'ginfo', ...site }, { type: 'op', value: '(', text: '(', ...site }, { type: 'int', value: n, ...site }, { type: 'op', value: ')', text: ')', ...site }], params: null, ctype: false, predefined: true });
@@ -142,6 +144,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
     const result = [];
     for (let i = 0; i < list.length; i++) {
       const t = list[i];
+      if (isIdentTok(t) && refusedSystemVariables.has(t.value)) fail(`System variable '${t.value}' is not applicable on a CoCo: ${refusedSystemVariables.get(t.value)}.`, t);
       const macro = isIdentTok(t) && !guard.has(t.value) ? findMacro(t.value) : null;
       if (!macro) { result.push(t); continue; }
       let produced;

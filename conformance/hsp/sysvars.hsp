@@ -1,0 +1,6 @@
+; System variables that read the same on a CoCo as in OpenHSP: the string and real results of a command start empty.
+mes "[" + refstr + "]"
+mes refdval
+x = refdval + 1.5
+mes x
+mes strlen(refstr)

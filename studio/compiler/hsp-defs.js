@@ -8,7 +8,19 @@ export const ginfoNames = {
   mx: 0, my: 1, act: 2, sel: 3, wx1: 4, wy1: 5, wx2: 6, wy2: 7, vx: 8, vy: 9, sizex: 10, sizey: 11, winx: 12, winy: 13, mesx: 14, mesy: 15,
   r: 16, g: 17, b: 18, paluse: 19, dispx: 20, dispy: 21, cx: 22, cy: 23, intid: 24, newid: 25, sx: 26, sy: 27,
 };
+// System variables whose value on a CoCo is fixed. 'hspstat' is the runtime-information flags (debug, console, Linux ...): none apply, so
+// 0. The strings are empty because an RS-DOS disk has no folders and a CoCo no command line. 'refdval' is the real HSP leaves in
+// a callback; nothing here sets it. They are mapped, not supported: a program that reads them gets the CoCo's answer.
+export const stringConstants = ['refstr', 'dir_cur', 'dir_exe', 'dir_win', 'dir_sys', 'dir_cmdline', 'dir_desktop', 'dir_mydoc', 'dir_tv'];
+export const realConstants = ['refdval'];
+// System variables that read a PC and cannot mean anything on a CoCo: reading one stops the build with the reason (the
+// alternative, a new variable that always reads 0, hides the mistake).
+export const refusedSystemVariables = new Map([
+  ...['mousex', 'mousey', 'mousew'].map(n => [n, 'the CoCo has no mouse position in this runtime; use stick and getkey']),
+  ...['hwnd', 'hdc', 'hinstance'].map(n => [n, 'there is no window, device context or program instance handle']),
+]);
 export const predefinedConstants = [
+  ['hspstat', 0],
   ['screen_normal', 0], ['screen_palette', 1], ['screen_hide', 2], ['screen_fixedsize', 4], ['screen_tool', 8], ['screen_frame', 16],
   ['celid_auto', -1], ['celid_reuse', -2],
   ['gmode_gdi', 0], ['gmode_mem', 1], ['gmode_rgb0', 2], ['gmode_alpha', 3], ['gmode_rgb0alpha', 4], ['gmode_add', 5], ['gmode_sub', 6], ['gmode_pixela', 7],
