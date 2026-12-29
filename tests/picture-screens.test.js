@@ -1,0 +1,72 @@
+// buffer / picload / gcopy / gzoom / grotate on the other screens (256 or 320 wide, plain, scrolling and double buffered). Here they are HSP
+// library routines over a picture lookup (hsp_picget) and pset, so they follow the page, the scroll and the mirror rows. UNQUALIFIED:
+// Core's JS model only. Each case is compared with an independent JS reference of the copy.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { buildHsp } from '../studio/compiler/hsp-build.js';
+import { loadMachine, runGraphics } from './run-native.js';
+import { readGif } from '../studio/gfx/gif.js';
+
+const emu = await loadMachine();
+const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a checkout at the pinned commit';
+const art = fileURLToPath(new URL('../games/shooter/art/', import.meta.url));
+const sheet = readGif(readFileSync(`${art}powerups.gif`));
+const pic = (x, y) => (x >= 0 && y >= 0 && x < sheet.width && y < sheet.height ? sheet.pixels[y * sheet.width + x] : -1);
+
+const run = (screen, body, tail = '') => {
+  const r = buildHsp(`${screen}\nbuffer 1\npicload "powerups.gif"\ngsel 0\ncls 3\n${body}\n${tail}`, { exit: 'return', baseDir: art });
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  return runGraphics(emu, r.linked, { maxCycles: 4_000_000_000 }).screen;
+};
+const copyRef = (screen, width, mode, px, py, sx, sy, w, h) => {
+  for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) {
+    const e = pic(sx + a, sy + b), x = px + a, y = py + b;
+    if (e < 0 || x < 0 || y < 0 || x >= width || y >= screen.length / width) continue;
+    if (e > 0 || mode !== 2) screen[y * width + x] = e;
+  }
+};
+const zoomRef = (screen, width, mode, px, py, dw, dh, sx, sy, sw, sh) => {
+  for (let b = 0; b < dh; b++) for (let a = 0; a < dw; a++) {
+    const e = pic(sx + Math.floor(a * sw / dw), sy + Math.floor(b * sh / dh)), x = px + a, y = py + b;
+    if (e < 0 || x < 0 || y < 0 || x >= width || y >= screen.length / width) continue;
+    if (e > 0 || mode !== 2) screen[y * width + x] = e;
+  }
+};
+const diff = (got, want) => { let n = 0; for (let i = 0; i < want.length; i++) if (got.pixels[i] !== want[i]) n++; return n; };
+
+for (const [name, source, width, height] of [['256x200', 'screen 0,256,200', 256, 200], ['320x225', 'screen 0,320,225', 320, 225]]) {
+  test(`gcopy and gzoom on a ${name} screen: plain, see-through, odd positions, cut off by the edges`, { skip }, () => {
+    const base = run(source, '');
+    const want = Uint8Array.from(base.pixels);
+    copyRef(want, width, 0, 10, 12, 0, 0, 16, 16);
+    copyRef(want, width, 2, 31, 40, 16, 0, 16, 16);
+    zoomRef(want, width, 2, 60, 70, 40, 24, 32, 16, 16, 16);
+    copyRef(want, width, 0, width - 8, height - 8, 0, 16, 16, 16);          // cut off by the corner
+    zoomRef(want, width, 0, 5, height - 20, 12, 12, 48, 0, 16, 16);
+    const got = run(source, 'gmode 0 : pos 10,12 : gcopy 1,0,0,16,16\ngmode 2 : pos 31,40 : gcopy 1,16,0,16,16\npos 60,70 : gzoom 40,24,1,32,16,16,16\n'
+      + `gmode 0 : pos ${width - 8},${height - 8} : gcopy 1,0,16,16,16\npos 5,${height - 20} : gzoom 12,12,1,48,0,16,16`);
+    assert.equal(diff(got, want), 0);
+    assert.ok(want.some((v, i) => v !== base.pixels[i]));
+  });
+}
+
+test('on a scrolling screen the copy follows the scroll and the mirror rows; a double-buffered 256 screen draws into the page being drawn', { skip }, () => {
+  const scrolling = run('screen 0,256,200,300', 'scroll 40\ngmode 0 : pos 20,30 : gcopy 1,0,0,16,16');
+  const plain = run('screen 0,256,200', 'gmode 0 : pos 20,30 : gcopy 1,0,0,16,16');
+  const rows = s => Array.from({ length: 16 }, (_, r) => Array.from({ length: 16 }, (_, c) => s.pixels[(30 + r) * 256 + 20 + c]).join(','));
+  assert.deepEqual(rows(scrolling), rows(plain));
+  const paged = run('screen 0,256,200,24,2', 'repeat 2\ngmode 0 : pos 20,30 : gcopy 1,0,0,16,16\nredraw\nloop');
+  assert.deepEqual(rows(paged), rows(plain));
+});
+
+test('grotate works on a 256x200 screen too; gmode 5 and 6 and picture-less copies are refused with a reason', { skip }, () => {
+  const got = run('screen 0,256,200', 'gmode 2,16,16 : pos 100,100 : grotate 1,0,0,0.0');
+  const want = Uint8Array.from(run('screen 0,256,200', '').pixels);
+  copyRef(want, 256, 2, 92, 92, 0, 0, 16, 16);
+  assert.ok(diff(got, want) <= 4);
+  const bad = (src, re) => { const r = buildHsp(src, { exit: 'return', baseDir: art }); assert.ok(!r.ok, src); assert.match(JSON.stringify(r.diagnostics), re); };
+  bad('screen 0,256,200\nbuffer 1\npicload "powerups.gif"\ngsel 0\ngmode 5\n', /map screen/);
+  bad('screen 0,256,200\ngcopy 1,0,0,8,8\n', /needs a picture/);
+});

@@ -289,6 +289,40 @@ const rawLibrary = {
   loop
   return
 `,
+  // gcopy and gzoom off the 160x200 map screen: the same copy as the fast assembly one there, a pixel at a time through pset, so it
+  // follows the scroll, the page and the mirror rows of any screen. gmode 0 copies every pixel, gmode 2 skips picture entry 0.
+  pcopy: `
+#deffunc __gcopy int cid, int cx, int cy, int cw, int ch, local px, local py, local a, local b, local e
+  px = ginfo(22) : py = ginfo(23)
+  repeat ch
+    b = cnt
+    repeat cw
+      a = cnt
+      e = __picget(cid, cx + a, cy + b)
+      if e >= 0 {
+        if e > 0 : palcolor e : pset px + a, py + b
+        if e = 0 : if __gmm != 2 : palcolor 0 : pset px + a, py + b
+      }
+    loop
+  loop
+  return
+#deffunc __gzoom int zdw, int zdh, int zid, int zsx, int zsy, int zsw, int zsh, local px, local py, local a, local b, local e
+  if zdw <= 0 : return
+  if zdh <= 0 : return
+  px = ginfo(22) : py = ginfo(23)
+  repeat zdh
+    b = cnt
+    repeat zdw
+      a = cnt
+      e = __picget(zid, zsx + a * zsw / zdw, zsy + b * zsh / zdh)
+      if e >= 0 {
+        if e > 0 : palcolor e : pset px + a, py + b
+        if e = 0 : if __gmm != 2 : palcolor 0 : pset px + a, py + b
+      }
+    loop
+  loop
+  return
+`,
   gradf: `
 #deffunc __gradf int gx, int gy, int gw, int gh, int gm, int c1, int c2, local n, local i, local t, local r, local g, local b, local r1, local g1, local b1, local r2, local g2, local b2
   n = gw

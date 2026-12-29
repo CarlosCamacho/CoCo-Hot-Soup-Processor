@@ -41,12 +41,43 @@ export function blendTable(colors, mode) {
   return t;
 }
 
+// hsp_picget(id, x, y): hsp_pickv = the palette entry of that pixel of picture id, or -1 outside the picture.
+function pictureLookup(L, o, top) {
+    // hsp_picget(id, x, y): hsp_pickv = the palette entry of that pixel of picture id, or -1 outside the picture (arguments at 2,S.. as 16-bit values).
+    L.push('        EXPORT  hsp_picget', '        IMPORT  hsp_pickv');
+    o('hsp_picget', 'LDD     #-1', 'STD     >hsp_pickv', 'LDD     2,S', `CMPD    #${top}`, 'BHS     hsp_pg_out', 'LSLB', 'LDX     #hsp_pic_tab', 'LDX     B,X', 'BEQ     hsp_pg_out',
+      'LDD     4,S', 'TSTA', 'BNE     hsp_pg_out', 'PSHS    B', 'LSRB', 'CMPB    ,X', 'BHS     hsp_pg_pop',
+      'LDD     7,S', 'TSTA', 'BNE     hsp_pg_pop', 'CMPB    1,X', 'BHS     hsp_pg_pop', 'LDA     ,X', 'MUL', 'ADDD    #2', 'LEAX    D,X',
+      'LDB     ,S', 'LSRB', 'ABX', 'LDA     ,X', 'LDB     ,S', 'ANDB    #1', 'BNE     hsp_pg_lo', 'LSRA', 'LSRA', 'LSRA', 'LSRA', 'BRA     hsp_pg_st',
+      'hsp_pg_lo', 'ANDA    #$0F', 'hsp_pg_st', 'TFR     A,B', 'CLRA', 'STD     >hsp_pickv',
+      'hsp_pg_pop', 'PULS    B', 'hsp_pg_out', 'RTS');
+}
+
+// The picture table and data: the same on every screen.
+function pictureData(L, pictures, top) {
+  L.push('hsp_pic_tab');
+  for (let id = 0; id < top; id++) L.push(`        FDB     ${pictures.has(id) ? `hsp_pic_${id}` : 0}`);
+  for (const [id, p] of pictures) {
+    const wb = p.width >> 1;
+    const bytes = [wb, p.height];
+    for (let y = 0; y < p.height; y++) for (let x = 0; x < wb; x++) bytes.push((p.pixels[y * p.width + 2 * x] << 4) | p.pixels[y * p.width + 2 * x + 1]);
+    L.push(`hsp_pic_${id}`, ...fcb(bytes));
+  }
+}
+
 // pictures: Map id -> { width, height, pixels (palette entries) }; modes: the gmode values the program uses.
-export function picturesAssembly(pictures, modes, colors, zoom = false, rotate = false) {
+export function picturesAssembly(pictures, modes, colors, zoom = false, rotate = false, mapScreen = true) {
   const ids = [...pictures.keys()];
   const top = Math.max(...ids) + 1;
   const L = [];
   const o = (...lines) => L.push(...lines.map(line => (/^hsp_/.test(line) ? line : '        ' + line)));
+  if (!mapScreen) {
+    // Any other screen: only the lookup (hsp_picget) and the pictures; gcopy, gzoom and grotate there are HSP library routines over it.
+    L.push('        SECTION .text');
+    pictureLookup(L, o, top);
+    pictureData(L, pictures, top);
+    return L.join('\n') + '\n';
+  }
   L.push('        SECTION .text', '        EXPORT  hsp_gcopy', '        IMPORT  hsp_gfx_posx', '        IMPORT  hsp_gfx_posy', '        IMPORT  hsp_gfx_gmode',
     '        IMPORT  hsp_gfx_sv', '        IMPORT  hsp_gfx_page', '        IMPORT  hsp_gfx_bank');
   // hsp_gcopy(id, sx, sy, w, h): arguments at 6,S.. after PSHS U,Y (each 16 bits; the low byte is the odd offset).
@@ -94,16 +125,7 @@ export function picturesAssembly(pictures, modes, colors, zoom = false, rotate =
       'hsp_gc_z' + mode, 'LEAY    1,Y', 'DEC     >hsp_gc_n', `BNE     hsp_gc_c${mode}`, 'BSR     hsp_gc_next', `BNE     hsp_gc_m${mode}`, 'BRA     hsp_gc_out');
   }
   o('hsp_gc_out', 'PULS    Y,U,PC');
-  if (rotate) {
-    // hsp_picget(id, x, y): hsp_pickv = the palette entry of that pixel of picture id, or -1 outside the picture (arguments at 2,S.. as 16-bit values).
-    L.push('        EXPORT  hsp_picget', '        IMPORT  hsp_pickv');
-    o('hsp_picget', 'LDD     #-1', 'STD     >hsp_pickv', 'LDD     2,S', `CMPD    #${top}`, 'BHS     hsp_pg_out', 'LSLB', 'LDX     #hsp_pic_tab', 'LDX     B,X', 'BEQ     hsp_pg_out',
-      'LDD     4,S', 'TSTA', 'BNE     hsp_pg_out', 'PSHS    B', 'LSRB', 'CMPB    ,X', 'BHS     hsp_pg_pop',
-      'LDD     7,S', 'TSTA', 'BNE     hsp_pg_pop', 'CMPB    1,X', 'BHS     hsp_pg_pop', 'LDA     ,X', 'MUL', 'ADDD    #2', 'LEAX    D,X',
-      'LDB     ,S', 'LSRB', 'ABX', 'LDA     ,X', 'LDB     ,S', 'ANDB    #1', 'BNE     hsp_pg_lo', 'LSRA', 'LSRA', 'LSRA', 'LSRA', 'BRA     hsp_pg_st',
-      'hsp_pg_lo', 'ANDA    #$0F', 'hsp_pg_st', 'TFR     A,B', 'CLRA', 'STD     >hsp_pickv',
-      'hsp_pg_pop', 'PULS    B', 'hsp_pg_out', 'RTS');
-  }
+  if (rotate) pictureLookup(L, o, top);
   if (zoom) {
     // hsp_gzoom(dw, dh, id, sx, sy, sw, sh): arguments at 6,S.. after PSHS U,Y. The picture's rectangle (sx,sy,sw,sh), cut to the
     // picture, is drawn dw x dh pixels at pos, cut to the screen. Each destination pixel takes the source pixel sx + (i * sw) / dw
@@ -156,14 +178,7 @@ export function picturesAssembly(pictures, modes, colors, zoom = false, rotate =
     const t = blendTable(colors, mode);
     L.push(...fcb(t.slice(128)), `hsp_gc_tab${mode}`, ...fcb(t.slice(0, 128)));
   }
-  L.push('hsp_pic_tab');
-  for (let id = 0; id < top; id++) L.push(`        FDB     ${pictures.has(id) ? `hsp_pic_${id}` : 0}`);
-  for (const [id, p] of pictures) {
-    const wb = p.width >> 1;
-    const bytes = [wb, p.height];
-    for (let y = 0; y < p.height; y++) for (let x = 0; x < wb; x++) bytes.push((p.pixels[y * p.width + 2 * x] << 4) | p.pixels[y * p.width + 2 * x + 1]);
-    L.push(`hsp_pic_${id}`, ...fcb(bytes));
-  }
+  pictureData(L, pictures, top);
   L.push('        SECTION .bss');
   if (zoom) {
     for (const name of ['sx', 'sy', 'dx', 'dy', 't8', 'cols', 'rows', 'wb', 'see', 'cx', 'nib', 'n', 'tmp']) L.push(`hsp_gz_${name}`, '        RMB     1');

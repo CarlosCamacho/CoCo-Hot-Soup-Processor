@@ -68,5 +68,5 @@ test('gcopy needs the picture first, and buffer, picload, gsel and gmode take wh
   bad(head + 'gmode 3\n', /gmode' supports 0 .* 2 .* 5 .* 6/);
   bad(head + 'gsel 1\n', /gsel 0/);
   bad('screen 0,160,200,24,2\nbuffer 1\npicload "logo.gif"\n', /gsel 0/);
-  bad('screen 0,256,200,24,2\nbuffer 1\npicload "logo.gif"\ngsel 0\ngcopy 1,0,0,8,8\n', /160x200 map screen/);
+  bad('screen 0,256,200,24,2\nbuffer 1\npicload "logo.gif"\ngsel 0\ngmode 5\n', /160x200 map screen/);
 });

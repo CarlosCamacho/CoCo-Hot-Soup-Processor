@@ -1604,6 +1604,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       }
       case 'celdiv': return;
       case 'celput': {
+        if (!graphics.hsp_gcopy) bad("'celput' needs the 160x200 map screen (screen 0,160,200,24,2).", node);
         const cel = node.cel, count = cel.cols * cel.rows;
         const n = coord(args[1]);
         const draw = main.createBlock('cel_draw'), done = main.createBlock('cel_done');

@@ -488,7 +488,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
 
   // newmod var, module, args... and delmod var become calls to the module's generated routines (see generateModule).
   function rewriteModuleStatements(statement) {
-    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease' && name !== 'shapes').map(name => name), ...(libraryUsed.includes('grotate') ? ['gmode'] : []), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('shapes') ? ['grect', 'gsquare'] : []), ...(libraryUsed.includes('arrayfiles') ? ['arraysave', 'arrayload'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
+    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'pcopy' && name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease' && name !== 'shapes').map(name => name), ...(libraryUsed.includes('grotate') || libraryUsed.includes('pcopy') ? ['gmode'] : []), ...(libraryUsed.includes('pcopy') ? ['gcopy', 'gzoom'] : []), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('shapes') ? ['grect', 'gsquare'] : []), ...(libraryUsed.includes('arrayfiles') ? ['arraysave', 'arrayload'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
     if (!statement.some(x => isIdentTok(x) && heads.includes(x.value))) return statement;
     const pieces = [[]];
     const colons = [];
@@ -543,9 +543,22 @@ export function preprocess(tokens, { readFile = null } = {}) {
       const [v, f, c, l] = args;
       return [...piece('if (', site), ...f, ...piece(') >= 0 { if (', site), ...v, ...piece(') >= (', site), ...c, ...piece(') { goto ', site), ...l, ...piece(' } } else { if (', site), ...v, ...piece(') <= (', site), ...c, ...piece(') { goto ', site), ...l, ...piece(' } }', site)];
     }
-    if (name === 'gmode' && args.length === 3) {
-      // gmode mode,w,h: the size grotate copies from the picture (HSP's default copy size). The mode is the ordinary gmode.
-      return [...piece('gmode ', site), ...args[0], colon, ...piece('__gmw = (', site), ...args[1], ...piece(') : __gmh = (', site), ...args[2], ...piece(')', site)];
+    if (name === 'gmode') {
+      // gmode mode[,w,h]: the ordinary gmode, plus the mode and the copy size kept where the library routines (grotate, and gcopy and gzoom
+      // off the map screen) can read them.
+      if (args.length < 1 || args.length > 3 || !args[0].length) fail('gmode takes a mode and an optional copy size.', site);
+      const size = args.length === 3 ? [colon, ...piece('__gmw = (', site), ...args[1], ...piece(') : __gmh = (', site), ...args[2], ...piece(')', site)] : [];
+      return [...piece('gmode ', site), ...args[0], ...size, colon, ...piece('__gmm = (', site), ...args[0], ...piece(')', site)];
+    }
+    if (name === 'gcopy') {
+      need(5, 'a picture and an area: gcopy id,x,y,width,height');
+      if (args.length > 5) fail('gcopy takes the picture id, the source x and y and the size.', site);
+      return [...piece('__gcopy', site), ...joinWith(args, comma)];
+    }
+    if (name === 'gzoom') {
+      need(7, 'a size, a picture and an area: gzoom dw,dh,id,sx,sy,sw,sh');
+      if (args.length > 8) fail('gzoom takes the size, the picture, the area and an optional mode.', site);
+      return [...piece('__gzoom', site), ...joinWith(args.slice(0, 7), comma)];
     }
     if (name === 'grotate') {
       // grotate id,sx,sy,angle[,dw,dh]
@@ -844,10 +857,14 @@ export function preprocess(tokens, { readFile = null } = {}) {
   prescan(tokens);
   // The string commands HSP has built in (strtrim, strrep, getstr, split) are added from hsp-strlib.js when the program uses
   // one and does not define its own. They are ordinary HSP functions, declared now so a call may come before them.
+  // Is the screen the 160x200 map screen (screen id,160,...)? Only then do gcopy and gzoom use the fast assembly routines.
+  const mapScreen = tokens.some((x, k) => isIdentTok(x) && x.value === 'screen' && (k === 0 || tokens[k - 1].type === 'nl' || tokens[k - 1].type === 'colon')
+    && (() => { let d = 0, n = 0, at = -1; for (let q = k + 1; q < tokens.length && tokens[q].type !== 'nl' && tokens[q].type !== 'colon'; q++) { if (isOpTok(tokens[q], ',') && !d) { if (++n === 1) { at = q + 1; break; } } } return at > 0 && tokens[at].type === 'int' && tokens[at].value === 160; })());
   const libraryText = [];
   const noteWords = [...noteStatements, 'notemax', 'notesize', 'noteinfo', 'notefind'];
   for (const name of Object.keys(stringLibrary)) {
-    const words = name === 'arrayfiles' ? ['arraysave', 'arrayload'] : name === 'notes' ? noteWords : name === 'ease' ? ['setease', 'getease', 'geteasef'] : name === 'shapes' ? ['grect', 'gsquare'] : name === 'gradf' ? ['gradf'] : name === 'grotate' ? ['grotate'] : [name];
+    const words = name === 'arrayfiles' ? ['arraysave', 'arrayload'] : name === 'notes' ? noteWords : name === 'ease' ? ['setease', 'getease', 'geteasef'] : name === 'shapes' ? ['grect', 'gsquare'] : name === 'gradf' ? ['gradf'] : name === 'grotate' ? ['grotate'] : name === 'pcopy' ? ['gcopy', 'gzoom'] : [name];
+    if (name === 'pcopy' && mapScreen) continue;     // the 160x200 map screen has the fast assembly gcopy and gzoom
     if (!tokens.some(x => isIdentTok(x) && words.includes(x.value)) || words.some(w => declared.has(w)) || declared.has(`__${name}`)) continue;
     libraryUsed.push(name);
     libraryText.push(stringLibrary[name]);

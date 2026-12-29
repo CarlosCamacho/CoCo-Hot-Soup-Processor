@@ -72,7 +72,7 @@ test('gzoom with variables, and gcopy in the same program still works', { skip }
   assert.deepEqual(Array.from(got.pixels), Array.from(want));
 });
 
-test('gzoom needs the picture, seven values and a map screen', () => {
+test('gzoom needs the picture and seven values', () => {
   const bad = (src, re) => {
     const r = buildHsp(src, { exit: 'return', baseDir: art });
     assert.ok(!r.ok, src);
@@ -81,5 +81,4 @@ test('gzoom needs the picture, seven values and a map screen', () => {
   bad(head + 'gzoom 10,10,2,0,0,8,8\n', /Buffer 2 has no picture/);
   bad(head + 'gzoom 10,10,1,0,0\n', /'gzoom' takes the size/);
   bad(head + 'gzoom 10,10,1,0,0,8,8,2\n', /mode is 0 or 1/);
-  bad('screen 0,256,200,24,2\nbuffer 1\npicload "logo.gif"\ngsel 0\ngzoom 10,10,1,0,0,8,8\n', /160x200 map screen/);
 });

@@ -1,0 +1,14 @@
+; Lesson 77: pictures on an ordinary 256x200 screen. buffer and picload load the sheet, then gcopy, gzoom and grotate draw from it.
+screen 0, 256, 200
+buffer 1
+picload "../../games/shooter/art/powerups.gif"
+gsel 0
+cls 1
+gmode 0
+pos 16, 16 : gcopy 1, 0, 0, 16, 16            ; the first cell as it is
+gmode 2                                       ; see-through: picture color 0 is not drawn
+pos 48, 16 : gzoom 48, 48, 1, 16, 0, 16, 16   ; the next cell, three times as big
+pos 128, 40
+gmode 2, 16, 16                               ; copy 16x16 pieces
+grotate 1, 32, 0, 0.7854                      ; and turn one an eighth of a turn
+pos 200, 40 : grotate 1, 48, 0, 3.1416, 32, 32
