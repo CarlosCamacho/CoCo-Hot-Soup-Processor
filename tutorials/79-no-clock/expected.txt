@@ -1,0 +1,4 @@
+0000/00/00 00:00:00
+year 0 month 0 day 0
+hour 0 minute 0 second 0
+no clock: ask the player for the date if you need it
