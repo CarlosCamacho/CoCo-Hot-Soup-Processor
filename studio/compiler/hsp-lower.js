@@ -66,7 +66,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   const intrinsics = { rnd: 1, abs: 1, limit: 3 };
   // String and memory functions. strmid, str and strf give strings; the rest give ints.
   const builtins = {
-    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2, varptr: 1, length: 1, length2: 1, length3: 1, length4: 1, ginfo: 1, vartype: 1, varsize: 1,
+    strlen: 1, instr: 3, strmid: 3, str: 1, int: 1, strf: -1, peek: 2, wpeek: 2, lpeek: 2, varptr: 1, __picget: 3, length: 1, length2: 1, length3: 1, length4: 1, ginfo: 1, vartype: 1, varsize: 1,
     double: 1, sin: 1, cos: 1, tan: 1, atan: -1, sqrt: 1, deg2rad: 1, rad2deg: 1, absf: 1, limitf: 3, powf: -1, expf: -1, logf: -1,
   };
   scopeModules(program, { builtins: new Set([...Object.keys(builtins), ...Object.keys(intrinsics)]) });
@@ -1273,6 +1273,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     const cels = new Map(), celFiles = new Map();
     const taken = new Set();
     let zoomUsed = false;
+    const rotateUsed = (function seek(v) { return v && typeof v === 'object' && (v.name === '__picget' || Object.values(v).some(c => c && typeof c === 'object' && c !== v.token && seek(c))); })(program);
     for (const node of pictureNodes) {
       if (node.name === 'buffer' && node.args[0]?.type === 'int') taken.add(node.args[0].value);
       if (node.name === 'celload' && node.args[1]?.type === 'int' && node.args[1].value >= 1) taken.add(node.args[1].value);
@@ -1361,7 +1362,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     }
     if (current !== null) throw new CompileError("After 'buffer' and 'picload', use 'gsel 0' to draw on the screen again.", pictureNodes.at(-1).token);
     if (pictures.size) {
-      try { added.definePictures(pictures, modes, zoomUsed); } catch (error) { throw new CompileError(error.message, pictureNodes[0].token); }
+      try { added.definePictures(pictures, modes, zoomUsed, rotateUsed); } catch (error) { throw new CompileError(error.message, pictureNodes[0].token); }
     }
   }
 
@@ -1872,6 +1873,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     switch (node.name) {
       case 'strlen': want(node.args[0], 'str'); return 'int';
       case 'ginfo': return 'int';
+      case '__picget': return 'int';
       case 'varptr':
         if (node.args[0].type !== 'var') bad("'varptr' needs the name of a variable: varptr(a).", node.args[0]);
         return 'int';
@@ -1928,6 +1930,12 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
           return imm(number);
         }
         return imm({ str: 2, dbl: 3, int: 4 }[typeOf(arg)]);
+      }
+      case '__picget': {
+        // The palette entry of pixel (x,y) of picture id, or -1 outside the picture (used by grotate's library routine).
+        if (!graphics?.hsp_picget) bad("'grotate' needs a picture: 'buffer', 'picload', 'gsel 0' first, on the 160x200 map screen.", node);
+        ir.call(IRType.VOID, graphics.hsp_picget, node.args.map(coord));
+        return fromI16(ir.load(I16, graphics.hsp_pickv), true);
       }
       case 'varptr': {
         // Where a variable lives, as a 16-bit address (0 to 65535): its first byte. The 6809 keeps an int with its high byte

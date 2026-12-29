@@ -42,7 +42,7 @@ export function blendTable(colors, mode) {
 }
 
 // pictures: Map id -> { width, height, pixels (palette entries) }; modes: the gmode values the program uses.
-export function picturesAssembly(pictures, modes, colors, zoom = false) {
+export function picturesAssembly(pictures, modes, colors, zoom = false, rotate = false) {
   const ids = [...pictures.keys()];
   const top = Math.max(...ids) + 1;
   const L = [];
@@ -94,6 +94,16 @@ export function picturesAssembly(pictures, modes, colors, zoom = false) {
       'hsp_gc_z' + mode, 'LEAY    1,Y', 'DEC     >hsp_gc_n', `BNE     hsp_gc_c${mode}`, 'BSR     hsp_gc_next', `BNE     hsp_gc_m${mode}`, 'BRA     hsp_gc_out');
   }
   o('hsp_gc_out', 'PULS    Y,U,PC');
+  if (rotate) {
+    // hsp_picget(id, x, y): hsp_pickv = the palette entry of that pixel of picture id, or -1 outside the picture (arguments at 2,S.. as 16-bit values).
+    L.push('        EXPORT  hsp_picget', '        IMPORT  hsp_pickv');
+    o('hsp_picget', 'LDD     #-1', 'STD     >hsp_pickv', 'LDD     2,S', `CMPD    #${top}`, 'BHS     hsp_pg_out', 'LSLB', 'LDX     #hsp_pic_tab', 'LDX     B,X', 'BEQ     hsp_pg_out',
+      'LDD     4,S', 'TSTA', 'BNE     hsp_pg_out', 'PSHS    B', 'LSRB', 'CMPB    ,X', 'BHS     hsp_pg_pop',
+      'LDD     7,S', 'TSTA', 'BNE     hsp_pg_pop', 'CMPB    1,X', 'BHS     hsp_pg_pop', 'LDA     ,X', 'MUL', 'ADDD    #2', 'LEAX    D,X',
+      'LDB     ,S', 'LSRB', 'ABX', 'LDA     ,X', 'LDB     ,S', 'ANDB    #1', 'BNE     hsp_pg_lo', 'LSRA', 'LSRA', 'LSRA', 'LSRA', 'BRA     hsp_pg_st',
+      'hsp_pg_lo', 'ANDA    #$0F', 'hsp_pg_st', 'TFR     A,B', 'CLRA', 'STD     >hsp_pickv',
+      'hsp_pg_pop', 'PULS    B', 'hsp_pg_out', 'RTS');
+  }
   if (zoom) {
     // hsp_gzoom(dw, dh, id, sx, sy, sw, sh): arguments at 6,S.. after PSHS U,Y. The picture's rectangle (sx,sy,sw,sh), cut to the
     // picture, is drawn dw x dh pixels at pos, cut to the screen. Each destination pixel takes the source pixel sx + (i * sw) / dw

@@ -818,7 +818,7 @@
  {
   "name": "grotate",
   "kind": "command",
-  "status": "not yet",
+  "status": "supported",
   "note": ""
  },
  {

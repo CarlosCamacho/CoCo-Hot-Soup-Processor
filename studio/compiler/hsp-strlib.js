@@ -251,6 +251,44 @@ const rawLibrary = {
   // gradf fills a rectangle with a gradient between two RGB color codes, one column (mode 0) or row (mode 1) at a time with boxf.
   // The colors are mixed in whole numbers (the fraction in 128ths, so the products stay small). The color codes are 24 bits, so a #int16 program cannot give them and each step is the nearest of
   // the 16 palette colors (the same rule color r,g,b uses): a gradient is bands of that many colors, not a smooth blend.
+  // grotate id,sx,sy,angle[,dw,dh]: the picture area (sx,sy) of the size gmode set (32x32 unless 'gmode mode,w,h' said otherwise) is drawn
+  // turned by angle (radians, clockwise on the screen) and scaled to dw x dh, centered on pos. Each screen pixel in the turned shape
+  // looks up its source pixel (nearest), so there are no gaps. Palette entry 0 of the picture is not drawn. Slow: one lookup a pixel.
+  grotate: `
+#deffunc __grotate int gid, int gsx, int gsy, double gang, int gdw, int gdh, local c, local s, local sw, local sh, local hx, local hy, local a, local b, local u, local v, local e, local px, local py, local ac, local asn
+  sw = __gmw : sh = __gmh
+  if sw <= 0 : sw = 32
+  if sh <= 0 : sh = 32
+  if gdw <= 0 : gdw = sw
+  if gdh <= 0 : gdh = sh
+  c = int(cos(gang) * 256.0) : s = int(sin(gang) * 256.0)
+  ac = abs(c) : asn = abs(s)
+  hx = (ac * gdw + asn * gdh) / 512 + 1
+  hy = (asn * gdw + ac * gdh) / 512 + 1
+  px = ginfo(22) : py = ginfo(23)
+  repeat hy * 2 + 1
+    b = cnt - hy
+    if py + b >= 0 {
+    if py + b < 200 {
+    repeat hx * 2 + 1
+      a = cnt - hx
+      u = (a * c + b * s) / 256 + gdw / 2
+      v = (b * c - a * s) / 256 + gdh / 2
+      if u >= 0 : if u < gdw : if v >= 0 : if v < gdh {
+        if px + a >= 0 : if px + a < 160 {
+          e = __picget(gid, gsx + u * sw / gdw, gsy + v * sh / gdh)
+          if e > 0 {
+            palcolor e
+            pset px + a, py + b
+          }
+        }
+      }
+    loop
+    }
+    }
+  loop
+  return
+`,
   gradf: `
 #deffunc __gradf int gx, int gy, int gw, int gh, int gm, int c1, int c2, local n, local i, local t, local r, local g, local b, local r1, local g1, local b1, local r2, local g2, local b2
   n = gw

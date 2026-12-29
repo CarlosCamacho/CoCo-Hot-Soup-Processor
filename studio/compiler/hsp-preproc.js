@@ -488,7 +488,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
 
   // newmod var, module, args... and delmod var become calls to the module's generated routines (see generateModule).
   function rewriteModuleStatements(statement) {
-    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease' && name !== 'shapes').map(name => name), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('shapes') ? ['grect', 'gsquare'] : []), ...(libraryUsed.includes('arrayfiles') ? ['arraysave', 'arrayload'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
+    const heads = ['newmod', 'delmod', ...['exgoto', 'logmes', 'logmesv', 'logmesva', 'assert'].filter(n => !declared.has(n)), ...libraryUsed.filter(name => name !== 'strtrim' && name !== 'getpath' && name !== 'notes' && name !== 'ease' && name !== 'shapes').map(name => name), ...(libraryUsed.includes('grotate') ? ['gmode'] : []), ...(libraryUsed.includes('ease') ? ['setease'] : []), ...(libraryUsed.includes('shapes') ? ['grect', 'gsquare'] : []), ...(libraryUsed.includes('arrayfiles') ? ['arraysave', 'arrayload'] : []), ...(libraryUsed.includes('notes') ? noteStatements : [])];
     if (!statement.some(x => isIdentTok(x) && heads.includes(x.value))) return statement;
     const pieces = [[]];
     const colons = [];
@@ -542,6 +542,16 @@ export function preprocess(tokens, { readFile = null } = {}) {
       if (args.length > 4) fail('exgoto takes a variable, a flag, a value and a label.', site);
       const [v, f, c, l] = args;
       return [...piece('if (', site), ...f, ...piece(') >= 0 { if (', site), ...v, ...piece(') >= (', site), ...c, ...piece(') { goto ', site), ...l, ...piece(' } } else { if (', site), ...v, ...piece(') <= (', site), ...c, ...piece(') { goto ', site), ...l, ...piece(' } }', site)];
+    }
+    if (name === 'gmode' && args.length === 3) {
+      // gmode mode,w,h: the size grotate copies from the picture (HSP's default copy size). The mode is the ordinary gmode.
+      return [...piece('gmode ', site), ...args[0], colon, ...piece('__gmw = (', site), ...args[1], ...piece(') : __gmh = (', site), ...args[2], ...piece(')', site)];
+    }
+    if (name === 'grotate') {
+      // grotate id,sx,sy,angle[,dw,dh]
+      need(4, 'a picture, a source corner and an angle: grotate 1,0,0,0.5');
+      if (args.length > 6) fail('grotate takes the picture id, the source x and y, the angle and an optional size.', site);
+      return [...piece('__grotate', site), ...joinWith(args, comma)];
     }
     if (name === 'gradf') {
       // gradf x,y,w,h,mode,color1,color2: all seven are needed (HSP's defaults for the colors are the drawing color, which a CoCo program cannot read back).
@@ -837,7 +847,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const libraryText = [];
   const noteWords = [...noteStatements, 'notemax', 'notesize', 'noteinfo', 'notefind'];
   for (const name of Object.keys(stringLibrary)) {
-    const words = name === 'arrayfiles' ? ['arraysave', 'arrayload'] : name === 'notes' ? noteWords : name === 'ease' ? ['setease', 'getease', 'geteasef'] : name === 'shapes' ? ['grect', 'gsquare'] : name === 'gradf' ? ['gradf'] : [name];
+    const words = name === 'arrayfiles' ? ['arraysave', 'arrayload'] : name === 'notes' ? noteWords : name === 'ease' ? ['setease', 'getease', 'geteasef'] : name === 'shapes' ? ['grect', 'gsquare'] : name === 'gradf' ? ['gradf'] : name === 'grotate' ? ['grotate'] : [name];
     if (!tokens.some(x => isIdentTok(x) && words.includes(x.value)) || words.some(w => declared.has(w)) || declared.has(`__${name}`)) continue;
     libraryUsed.push(name);
     libraryText.push(stringLibrary[name]);

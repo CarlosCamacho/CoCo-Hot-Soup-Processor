@@ -1,0 +1,17 @@
+; Lesson 76: grotate draws part of a picture turned by an angle (radians) around pos. gmode's size is the part copied.
+screen 0, 160, 200, 24, 2
+terrain "../../games/shooter/art/terrain.gif", 16, 0, 16, 24, 2
+terrfill
+buffer 1
+picload "../../games/shooter/art/powerups.gif"
+gsel 0
+repeat 2                       ; both pages get the pictures
+  gmode 2, 16, 16              ; see-through, and copy 16x16 pieces
+  pos 30, 30 : grotate 1, 0, 0, 0.0        ; no turn
+  pos 80, 30 : grotate 1, 0, 0, 0.7854     ; an eighth of a turn
+  pos 130, 30 : grotate 1, 0, 0, 1.5708    ; a quarter turn
+  pos 40, 90 : grotate 1, 16, 0, 0.0, 40, 40    ; twice as big (the last two values are the size drawn)
+  pos 110, 90 : grotate 1, 16, 0, 3.1416, 40, 40  ; upside down
+  pos 80, 160 : grotate 1, 32, 16, 0.5, 48, 32
+  redraw
+loop
