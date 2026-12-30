@@ -21,8 +21,35 @@ const build = (source) => {
   assert.ok(r.ok, JSON.stringify(r.diagnostics));
   return r;
 };
+// A build takes about 11 seconds, and many tests run one program for many frame limits. The limit is a constant stored by one
+// 'LDD #n', so each program is built once with a marker there and the two bytes are patched (a test below proves the result is
+// the same, byte for byte, as building with the number). A source without exactly one such place is simply built.
+const MARKER = 0x5a5a;
+const markers = new Map();        // source with the marker -> { r, at } or null
+// The program is held twice: as the plain image (linked.bytes) and as the .BIN's records (linked.bin, which the loader
+// replays for a banked program), so both are patched.
+const markerAt = data => {
+  const places = [];
+  for (let i = 1; i + 1 < data.length; i++) if (data[i - 1] === 0xcc && data[i] === MARKER >> 8 && data[i + 1] === (MARKER & 255)) places.push(i);
+  return places.length === 1 ? places[0] : null;
+};
+const patch = (data, at, n) => { const out = data.slice(); out[at] = n >> 8; out[at + 1] = n & 255; return out; };
+const buildLimited = source => {
+  const limit = /^maxframes = (\d+)/m.exec(source);
+  if (!limit) return build(source);
+  const marked = source.replace(limit[0], `maxframes = ${MARKER}`);
+  if (!markers.has(marked)) {
+    const r = build(marked);
+    const bytes = markerAt(r.linked.bytes), bin = markerAt(r.linked.bin);
+    markers.set(marked, bytes !== null && bin !== null ? { r, bytes, bin } : null);
+  }
+  const found = markers.get(marked);
+  if (!found) return build(source);
+  const n = Number(limit[1]), { linked } = found.r;
+  return { ...found.r, linked: { ...linked, bytes: patch(linked.bytes, found.bytes, n), bin: patch(linked.bin, found.bin, n) } };
+};
 const play = (source, keys, extra = {}, joystick = [32, 32, 32, 32], buttons = 0) => {
-  const r = build(source);
+  const r = buildLimited(source);
   const g = runGraphics(emu, r.linked, {
     maxCycles: 3_000_000_000,
     setup: m => { m.keyboard = new Set(keys); m.joystick = [...joystick]; m.joyButtons = buttons; if (extra.carts) installCartridges(m, extra.carts); },
@@ -41,6 +68,16 @@ const fromStart = (n, source = original) => source.replace('maxframes = 0', `max
 test('the shooter builds, fits in the image budget, and keeps its sprite and tile counts', { skip }, () => {
   const r = build(original);
   assert.ok(r.linked.origin + r.imageBytes <= 0x8000, `image $${r.linked.origin.toString(16)} + ${r.imageBytes} bytes`);
+});
+
+test('a patched frame limit is the same program as a build with that limit', { skip }, () => {
+  for (const n of [1, 300]) {
+    const patched = buildLimited(frames(n)).linked, fresh = build(frames(n)).linked;
+    assert.notEqual(patched, fresh);
+    assert.ok(Buffer.from(patched.bytes).equals(Buffer.from(fresh.bytes)), `image with maxframes ${n}`);
+    assert.ok(Buffer.from(patched.bin).equals(Buffer.from(fresh.bin)), `.BIN with maxframes ${n}`);
+    assert.deepEqual(patched.banks, fresh.banks);
+  }
 });
 
 test('with no keys the ship stays put and nothing fires', { skip }, () => {
