@@ -32,6 +32,9 @@ const freeGranules = disk => [...disk.subarray(17 * 18 * 256 + 256, 17 * 18 * 25
 // ---- what real HSP does ---------------------------------------------------------------
 
 const folder = new URL('../conformance/files/', import.meta.url);
+// Where the CoCo's file differs from the real runtime's on purpose (the goldens keep what OpenHSP wrote): 'noteadd' ends its
+// line with a CR, as "\n" is here, and the Linux build of OpenHSP writes a LF. Lines the program built itself keep their bytes.
+const cocoFiles = { notefile: { 'U.TXT': hex(Buffer.from('zero\rone\ntwo\nthree\nfour\r')) } };
 for (const file of readdirSync(folder).filter(f => f.endsWith('.hsp')).sort()) {
   const name = file.replace('.hsp', '');
   test(`files ${name} matches the real runtime`, { skip }, () => {
@@ -44,7 +47,7 @@ for (const file of readdirSync(folder).filter(f => f.endsWith('.hsp')).sort()) {
       assert.equal(result.text, golden.output);
     }
     const ours = Object.fromEntries(Object.entries(result.files).map(([n, f]) => [n.replace(/\.$/, ''), hex(f.bytes)]));
-    assert.deepEqual(ours, golden.files);
+    assert.deepEqual(ours, { ...golden.files, ...cocoFiles[name] });
   });
 }
 
@@ -212,7 +215,7 @@ test('tutorial 59 matches the real runtime and leaves the note on the disk', { s
   const read = name => readFileSync(new URL(`../tutorials/59-note-files/${name}`, import.meta.url), 'utf8');
   const { text, files } = run(read('notefiles.hsp'));
   assert.equal(text, read('expected-disk.txt'));
-  assert.equal(Buffer.from(files['LIST.TXT'].bytes).toString(), 'bread\nmilk\neggs\n');
+  assert.equal(Buffer.from(files['LIST.TXT'].bytes).toString(), 'bread\rmilk\reggs\r');   // noteadd ends lines with a CR (Linux OpenHSP writes LF)
 });
 
 test('note files: refusals, a missing file, a file bigger than the buffer, and stat is left alone', { skip }, () => {

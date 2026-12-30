@@ -74,6 +74,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
   const noteBuffers = new Map();   // qualified variable name -> id, for every notesel (the buffer __nsel selects)
   const sdimCaps = new Map();      // sdim name -> capacity, to size the note buffer
   const arrayFiles = new Map();    // text array a program saves or loads -> { n, cap, save, load }; routines are written for each
+  let noteFiles = false;           // noteload or notesave is used
   const noteArrays = new Map();    // text array -> { n, split: note2array is used, join: array2note is used }
   let noteTextSize = 0;            // the longest text sortnote, note2array or array2note handles, to size the note buffer
   const sdimCounts = new Map();    // sdim name,cap,N -> N
@@ -1008,7 +1009,11 @@ export function preprocess(tokens, { readFile = null } = {}) {
       } else if (x.value === 'noteinfo' || x.value === 'notefind') { x.value = `__${x.value}`; x.text = `__${x.value}`; }
     }
     // __note_load and __note_store are declared now and written at the end, when every notesel variable is known.
-    const stubs = tokenize('#deffunc __note_load\n#deffunc __note_store\n#deffunc __note_loadfile str __f, int __lim\n#deffunc __note_savefile str __f\n');
+    // The file routines come only with noteload or notesave: disk files work in text mode, and the other note commands anywhere.
+    const fileUse = tokens.find(x => isIdentTok(x) && (x.value === 'noteload' || x.value === 'notesave'));
+    noteFiles = !!fileUse;
+    if (fileUse && tokens.some(x => isIdentTok(x) && x.value === 'screen')) fail(`'${fileUse.value}' works in text mode only: a program with a screen cannot reach the disk yet.`, fileUse);
+    const stubs = tokenize(`#deffunc __note_load\n#deffunc __note_store\n${noteFiles ? '#deffunc __note_loadfile str __f, int __lim\n#deffunc __note_savefile str __f\n' : ''}`);
     stubs.pop();
     prescan(stubs);
   }
@@ -1032,7 +1037,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
         '#deffunc __note_store', ...buffers.map(([name, b]) => `  if __nsel = ${b.id} : ${name} = __note`), '  return'];
       // noteload replaces the whole text with the file (at most the size limit, and what the buffer holds); notesave writes the text.
       noteCapacity = Math.min(2048, Math.max(64, noteTextSize, ...buffers.map(([, b]) => b.cap)));
-      lines.push('#deffunc __note_loadfile str __f, int __lim, local __n', '  exist __f', '  __n = strsize', `  if __n > ${noteCapacity - 1} : __n = ${noteCapacity - 1}`,
+      if (noteFiles) lines.push('#deffunc __note_loadfile str __f, int __lim, local __n', '  exist __f', '  __n = strsize', `  if __n > ${noteCapacity - 1} : __n = ${noteCapacity - 1}`,
         '  if __lim >= 0 : if __lim < __n : __n = __lim', '  __note = ""', '  if __n > 0 : bload __f, __note, __n', '  if __n < 0 : bload __f, __note', '  poke __note, __n, 0', '  __note_store', '  stat = 0', '  return',
         '#deffunc __note_savefile str __f, local __n', '  __note_load', '  __n = strlen(__note)', '  bsave __f, __note, __n', '  return');
       const generated = tokenize(lines.join('\n') + '\n');

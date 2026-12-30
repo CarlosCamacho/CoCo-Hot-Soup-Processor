@@ -202,15 +202,15 @@ const rawLibrary = {
   if i < 0 {
     if n > 0 {
       c = peek(__note, n - 1)
-      if c != 10 & c != 13 : __note = __note + strf("%c", 10)
+      if c != 10 & c != 13 : __note = __note + strf("%c", 13)
     }
-    __note = __note + t + strf("%c", 10)
+    __note = __note + t + strf("%c", 13)
     return
   }
   p = __nstart(i)
   if p < 0 : return
   if m = 0 {
-    __note = strmid(__note, 0, p) + t + strf("%c", 10) + strmid(__note, p, n - p)
+    __note = strmid(__note, 0, p) + t + strf("%c", 13) + strmid(__note, p, n - p)
     return
   }
   if p >= n : return
@@ -270,7 +270,7 @@ const rawLibrary = {
       if n > 0 : __nbest = __nline : bp = p
       p = __nnext(p)
     wend
-    __nsort += __nbest + strf("%c", 10)
+    __nsort += __nbest + strf("%c", 13)
     e = __nnext(bp)
     __note = strmid(__note, 0, bp) + strmid(__note, e, strlen(__note) - e)
   wend
@@ -825,7 +825,7 @@ ${noteArrayHeader(name, kind)}
   __note = ""
   __i = 0
   while __i < ${n}
-    __note = __note + ${name}(__i) + strf("%c", 10)
+    __note = __note + ${name}(__i) + strf("%c", 13)
     __i++
   wend
   return
