@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/CarlosCamacho/CoCo-Studio-Core.git",
-  "commit": "eef211de9ef2d172bf364b964dee9975da2735b5",
+  "commit": "f087ede653c7341e134b9c30498dc3f8d08bd47a",
   "files": [
     {
       "path": "shared/core/LICENSE",
@@ -65,13 +65,13 @@
     {
       "path": "shared/core/src/be/loopregs.js",
       "source": "src/be/loopregs.js",
-      "sha": "35323d01b0ec22e0dec70a37d1baace0d217e6d4",
+      "sha": "4dcc9dfd2727984d1d5dc202c4e7ece9b7a68efe",
       "mode": "100644"
     },
     {
       "path": "shared/core/src/be/machflow.js",
       "source": "src/be/machflow.js",
-      "sha": "b4f386f4dd43b6a6fd59a02fad55147cc622483b",
+      "sha": "43ef6ffb42bc272bb16b8513dd7b2e358b008330",
       "mode": "100644"
     },
     {
@@ -185,7 +185,7 @@
     {
       "path": "shared/core/src/link/object.js",
       "source": "src/link/object.js",
-      "sha": "0c18ec988d5367e9450cace59744b19c271d27f7",
+      "sha": "397c8d80afae34726358faa4711ecc7f09dde0f6",
       "mode": "100644"
     },
     {
@@ -342,6 +342,18 @@
       "path": "src/runtime.asm",
       "source": "compat/cbs-native/src/runtime.asm",
       "sha": "c56dbfaa54a8bd51c9d02e286a1bea27c7b8b698",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/be/bitflow.js",
+      "source": "src/be/bitflow.js",
+      "sha": "86fa9971d40462b58821ca23f6681bb960db467e",
+      "mode": "100644"
+    },
+    {
+      "path": "shared/core/src/driver/direct-page-budget.js",
+      "source": "src/driver/direct-page-budget.js",
+      "sha": "4b9168140c9ff4dc6f055c1e704150a6b968bbb7",
       "mode": "100644"
     }
   ],
