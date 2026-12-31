@@ -1,0 +1,32 @@
+; Short forms, text that grows from itself, and splitting into an array.
+lives=3
+lives+
+lives+
+lives-
+mes "lives "+lives
+
+dim hits,3
+hits(1)+
+hits(1)+
+mes "hits "+hits(1)
+
+word="ha"
+word+=word
+word+=word
+mes word
+
+sdim part,32,4
+list="red,green,blue"
+split list,",",part
+mes "parts "+stat
+repeat stat
+  mes part(cnt)
+loop
+
+dim score,5
+score=30,10,50,20,40
+sortval score
+repeat 5
+  mes score(cnt)
+loop
+stop

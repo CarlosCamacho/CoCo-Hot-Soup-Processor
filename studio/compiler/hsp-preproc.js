@@ -720,7 +720,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
       return [...piece('__bcopy', site), ...joinWith([args[0], args[1]], comma)];
     }
     if (name === 'sortval' || name === 'sortstr') {
-      need(2, `an array and a direction: ${name} array, 0`);
+      need(1, `an array: ${name} scores, or ${name} scores, 1 for largest first`);
       if (args.length > 2) fail(`${name} takes an array and 0 (ascending) or 1 (descending).`, site);
       if (args[0].length !== 1 || !isIdentTok(args[0][0])) fail(`${name} needs the name of an array: ${name} scores, 0.`, site);
       const array = args[0][0].value;
@@ -732,7 +732,7 @@ export function preprocess(tokens, { readFile = null } = {}) {
         sortArrays.set(array, { kind, n });
         lateDeclare(`${sortHeader(array)}\n`);
       }
-      return [...piece(`__sort_${array}`, site), ...args[1]];
+      return [...piece(`__sort_${array}`, site), ...(args[1]?.length ? args[1] : piece('0', site))];
     }
     if (name === 'sortget') {
       need(2, 'a variable and a position: sortget index, 0');
@@ -752,6 +752,12 @@ export function preprocess(tokens, { readFile = null } = {}) {
     }
     need(3, 'a text, a delimiter and at least one variable: split text, ",", a, b');
     const result = [...piece('__sp_s', site), equals, ...args[0], colon, ...piece('__sp_d', site), equals, ...args[1], colon];
+    // 'split text, ",", r' with a string array fills its elements, one for each part (those with no part are left alone).
+    const into = args.length === 3 && args[2].length === 1 && isIdentTok(args[2][0]) ? args[2][0].value : null;
+    if (into && sdimCounts.has(into)) {
+      return [...result, ...piece(`__splitcount __sp_s, __sp_d : repeat ${sdimCounts.get(into)} : if stat > cnt {`, site), ...args[2],
+        ...piece('(cnt) = __splitn(__sp_s, __sp_d, cnt) } : loop', site)];
+    }
     args.slice(2).forEach((target, k) => {
       if (!target.length) fail('split: a variable is missing.', site);
       result.push(...target, equals, ...piece('__splitn(__sp_s, __sp_d,', site), ...piece(String(k), site), paren(')'), colon);

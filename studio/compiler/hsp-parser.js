@@ -33,6 +33,7 @@ export function parse(text, options = {}) {
   const isOp = (t, v) => t.type === 'op' && t.value === v;
   const isWord = (t, v) => t.type === 'ident' && t.value === v;
   const isSeparator = t => t.type === 'nl' || t.type === 'colon' || t.type === 'eof';
+  const endsStatement = t => isSeparator(t) || (t.type === 'op' && t.value === '}') || (t.type === 'ident' && t.value === 'else');
   const fail = (message, token = peek()) => { throw new CompileError(message, token); };
   const describe = t => (t.type === 'eof' ? 'end of file' : t.type === 'nl' ? 'end of line' : `'${t.text ?? t.value}'`);
 
@@ -260,7 +261,10 @@ export function parse(text, options = {}) {
         return { type: 'repeat', count: args[0] ?? null, start: args[1] ?? null, body, token };
       }
       case 'loop': fail("'loop' without a matching 'repeat'.", token); break;
-      case 'break': case 'continue': next(); return { type: word, token };
+      case 'break': case 'continue':
+        next();
+        if (word === 'continue' && !endsStatement(peek())) fail("'continue' with a new value for cnt is not supported: use 'continue' alone.", peek());
+        return { type: word, token };
       case 'goto': case 'gosub': {
         next();
         // goto *label is fixed; goto expression (a variable or array element holding a label) is worked out when it runs.
@@ -472,6 +476,9 @@ export function parse(text, options = {}) {
       next();
       const args = isOp(peek(), '(') ? parseIndex() : parseDotIndex();
       const op = next();
+      if (op.type === 'op' && (op.value === '+' || op.value === '-') && endsStatement(peek())) {
+        return { type: 'assign', name: word, index: args, op: op.value, value: { type: 'int', value: 1, token: op }, token };
+      }
       if (op.type !== 'op' || !assignOps.has(op.value)) fail(`Expected an assignment after '${token.text}(...)'.`, op);
       if (op.value === '++' || op.value === '--') {
         return { type: 'assign', name: word, index: args, op: op.value[0], value: { type: 'int', value: 1, token: op }, token };
@@ -479,6 +486,11 @@ export function parse(text, options = {}) {
       return withMoreValues({ type: 'assign', name: word, index: args, op: op.value === '=' ? '=' : op.value[0], value: parseExpression(), token });
     }
     const after = peek(1);
+    // 'x+' and 'x-' are HSP's short forms of 'x++' and 'x--' (on text, 'x+' appends "1").
+    if (after.type === 'op' && (after.value === '+' || after.value === '-') && endsStatement(peek(2))) {
+      next(); next();
+      return { type: 'assign', name: word, op: after.value, value: { type: 'int', value: 1, token: after }, token };
+    }
     if (after.type === 'op' && assignOps.has(after.value)) {
       next(); next();
       if (after.value === '++' || after.value === '--') {

@@ -13,7 +13,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting', 'hspmath', 'exgoto', 'varinfo', 'getpath', 'easing', 'doubleparams', 'labelvalues', 'onerror', 'sysvars', 'varptr', 'memfile', 'declare', 'sortnote'];
+const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting', 'hspmath', 'exgoto', 'varinfo', 'getpath', 'easing', 'doubleparams', 'labelvalues', 'onerror', 'sysvars', 'varptr', 'memfile', 'declare', 'sortnote', 'shortforms'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -226,6 +226,24 @@ for (const folder of readdirSync(tutorialRoot).filter(n => /^\d\d-/.test(n)).sor
   }
 }
 
+test('mistakes are named and placed on their line', () => {
+  const error = source => {
+    const r = buildHsp(source);
+    assert.equal(r.ok, false, source);
+    return [r.diagnostics[0].line, r.diagnostics[0].message];
+  };
+  assert.deepEqual(error('mes 1\ngoto *nope\n'), [2, "Label '*nope' is not defined."]);
+  assert.deepEqual(error('a=1\na=*nope\n'), [2, "Label '*nope' is not defined."]);
+  assert.match(error('repeat 3\ncontinue 2\nloop\n')[1], /'continue' with a new value for cnt is not supported/);
+  assert.match(error('mes foo(1)\n')[1], /no 'dim foo,\.\.\.' or '#defcfunc foo'/);
+  assert.match(error('b=1\nmes b(0)\n')[1], /declare it with 'dim b,N'/);
+});
+
+test('a text appended to itself is cut off at its buffer, not repeated to the end', { skip }, () => {
+  assert.equal(runs('sdim a,8\na="abcde"\na+=a\nmes a\n'), 'abcdeab\n');
+  assert.equal(runs('a="ab"\na+=a\na+=a\nmes a\nmes strlen(a)\n'), 'abababab\n8\n');
+});
+
 test('string arrays: bounds, cut-off, aliasing and clearing', { skip }, () => {
   assert.equal(runs('sdim a,8,3\nmes "x"\na(3)="y"\nmes "z"\n'), 'x\nARRAY OVERFLOW\n');
   assert.equal(runs('sdim a,8,3\ni=3\nmes "x"\nmes a(i)\n'), 'x\nARRAY OVERFLOW\n');
@@ -396,7 +414,8 @@ test('sorting: refusals, two arrays, and a program whose own names match the lib
   assert.match(message('sortval 3, 0\n'), /needs the name of an array/);
   assert.match(message('sortval q, 0\n'), /must be a one-dimensional array/);
   assert.match(message('dim a,4\nsortstr a, 0\n'), /must be a one-dimensional array made with sdim/);
-  assert.match(message('dim a,4\nsortval a\n'), /sortval needs/);
+  assert.equal(runs('dim a,3\na(0)=3,1,2\nsortval a\nmes ""+a(0)+a(1)+a(2)\n'), '123\n');   // no direction: smallest first, as in HSP
+  assert.match(message('sortval\n'), /sortval needs an array/);
   assert.match(message('dim a,4\nsortval a,0,1\n'), /takes an array and 0/);
   assert.equal(runs('dim a,3\ndim b,3\na(0)=3,1,2\nb(0)=9,8,7\nsortval a,0\nsortval b,1\nmes ""+a(0)+a(1)+a(2)+b(0)+b(1)+b(2)\n'), '123987\n');
   // the library's locals are __-prefixed, so a program's i, j, v, c, x and mode are its own

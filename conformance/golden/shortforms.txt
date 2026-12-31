@@ -1,0 +1,19 @@
+v1
+7
+6
+abcabc
+[]1
+1/2 3
+abc
+lives 4
+hits 2
+hahahaha
+parts 3
+red
+green
+blue
+10
+20
+30
+40
+50

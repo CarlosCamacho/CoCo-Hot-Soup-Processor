@@ -1,0 +1,56 @@
+; Hardening: short forms (also on text, elements and inside one-line ifs), self-append, split into an array, sortstr.
+t="v"
+t+
+mes t
+n=5
+if n>0 : n+ : n+
+mes n
+if n>0 {
+  n-
+}
+mes n
+a="abc"
+a+=a
+mes a
+sdim r,32,2
+e=""
+split e,",",r
+mes "["+r(0)+"]"+stat
+a="1,2,3"
+split a,",",r
+mes r(0)+"/"+r(1)+" "+stat
+sdim w,8,3
+w="b","a","c"
+sortstr w
+mes w(0)+w(1)+w(2)
+lives=3
+lives+
+lives+
+lives-
+mes "lives "+lives
+
+dim hits,3
+hits(1)+
+hits(1)+
+mes "hits "+hits(1)
+
+word="ha"
+word+=word
+word+=word
+mes word
+
+sdim part,32,4
+list="red,green,blue"
+split list,",",part
+mes "parts "+stat
+repeat stat
+  mes part(cnt)
+loop
+
+dim score,5
+score=30,10,50,20,40
+sortval score
+repeat 5
+  mes score(cnt)
+loop
+stop

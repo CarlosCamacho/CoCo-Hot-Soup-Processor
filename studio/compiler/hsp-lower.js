@@ -645,7 +645,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
 
   function arrayOf(node) {
     const array = arrays.get(node.name);
-    if (!array) bad(variables.has(node.name) ? `'${node.name}' is a variable, not an array.` : notApplicableMessage(node.name)?.replace(/^Command/, 'Function') ?? `'${node.name}' is not an array (no 'dim ${node.name},...' found; functions are not supported yet).`, node);
+    if (!array) bad(variables.has(node.name) ? `'${node.name}' is a variable, not an array: declare it with 'dim ${node.name},N' (or 'sdim ${node.name},size,N' for text).` : notApplicableMessage(node.name)?.replace(/^Command/, 'Function') ?? `'${node.name}' is not an array (no 'dim ${node.name},...' or '#defcfunc ${node.name}' found).`, node);
     if (node.args && node.args.length > array.sizes.length) bad(`Array '${node.name}' has ${array.sizes.length} dimension(s), but ${node.args.length} subscripts were given.`, node);
     return array;
   }
@@ -703,7 +703,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       case 'int':
         if (intBits === 16 && (node.value < -32768 || node.value > 65535)) bad('This constant does not fit in a 16-bit int (#int16).', node);
         return imm(node.value);
-      case 'labelref': labelOf(node.name, node); return imm(labelIds.get(node.name));
+      case 'labelref': labelOf(node.name, node.token ?? node); return imm(labelIds.get(node.name));
       case 'var':
         if (arrays.has(node.name)) { const array = arrays.get(node.name); return loadElement(array, elementAddress(array, [])); }
         return ir.load(INT, slot(node.name));
@@ -1050,7 +1050,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         if (!loops.length) bad("'continue' outside repeat.", node);
         return jump(loops.at(-1).latch);
       case 'label': {
-        const label = labelOf(node.name, node);
+        const label = labelOf(node.name, node.token ?? node);
         if (label.defined) bad(`Label '*${node.name}' is defined twice.`, node);
         label.defined = true;
         if (node.name.startsWith('__f_')) currentFn = node.name;
@@ -2398,7 +2398,14 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     const target = bindTarget(node.name, 'str', node.token).global;
     if (node.op !== '=' && node.op !== '+') bad(`Operator '${node.op}=' on strings is not supported.`, node);
     const value = node.value;
-    if (node.op === '=' && value.type === 'var' && !sarrays.has(value.name) && variables.get(value.name).global === target) return;
+    const self = value.type === 'var' && !sarrays.has(value.name) && variables.get(value.name).global === target;
+    if (node.op === '=' && self) return;
+    if (self) {
+      // s += s: the text grows while it is read, so only the length it had is copied.
+      const length = ir.call(I16, strings().hsp_slen, [target]);
+      ir.call(IRType.VOID, strings().hsp_sappendn, [target, target, length, k16(variables.get(node.name).capacity)]);
+      return;
+    }
     const source = addressOf(value);
     if (node.op === '=') ir.store(k8(0), target);
     ir.call(IRType.VOID, strings().hsp_sappend, [target, source.pointer, k16(variables.get(node.name).capacity)]);
