@@ -208,6 +208,23 @@ test('sprite code lives in a bank, and the picture is the same as with everythin
   assert.equal(buildHsp(frames(2), { exit: 'return', baseDir: dir, bank: false }).ok, false, 'resident, the game is over budget');
 });
 
+test('the starter puts back the first two bytes of each image block, should they arrive damaged (seen on VCC)', { skip }, () => {
+  const r = build(frames(2));
+  const clean = runGraphics(emu, r.linked, { setup: m => { m.keyboard = new Set(); m.joystick = [32, 32, 32, 32]; m.joyButtons = 0; } });
+  // the same .BIN with the first two bytes of the first staged image block overwritten on the way in
+  const damaged = r.linked.bin.slice();
+  let at = 0, page = null, hit = false;
+  while (damaged[at] === 0) {
+    const n = damaged[at + 1] << 8 | damaged[at + 2], to = damaged[at + 3] << 8 | damaged[at + 4];
+    if (to === 0xffa2) page = damaged[at + 5];
+    else if (!hit && damaged[at + 5] === r.linked.bytes[0] && damaged[at + 6] === r.linked.bytes[1] && damaged[at + 7] === r.linked.bytes[2] && damaged[at + 8] === r.linked.bytes[3]) { damaged[at + 5] = damaged[at + 6] = 0xff; hit = true; }
+    at += 5 + n;
+  }
+  assert.ok(hit, 'found the image in the .BIN');
+  const again = runGraphics(emu, { ...r.linked, bin: damaged }, { setup: m => { m.keyboard = new Set(); m.joystick = [32, 32, 32, 32]; m.joyButtons = 0; } });
+  assert.deepEqual(again.screen.pixels, clean.screen.pixels);
+});
+
 test('losing the last life shows GAME OVER, then a new game starts', { skip }, () => {
   const font = readGif(readFileSync(`${dir}art/hud-font.gif`));
   // One life with its shield nearly gone, and at frame 30 an enemy bullet is dropped onto the ship so the game ends at a

@@ -229,11 +229,11 @@ export function compileNativeImage(module, helpers, { optLevel = 2, objects: ass
     for (let k = 0; k * 0x2000 < image.length; k++) { pages.push(next); staged.push({ page: next++, bytes: image.slice(k * 0x2000, (k + 1) * 0x2000) }); }
     if (next - 1 > 0x37) throw new CompileError(`The program needs screen blocks $30-$${(next - 1).toString(16)} to load; there are 8 ($30-$37).`);
     if (spilled.includes(0x3f) && next - 1 >= 0x37) throw new CompileError('The program image needs screen block $37 to load, but page $3F is staged there.');
-    let stub = starter(pages, linked.origin, image.length, linked.exec);
+    let stub = starter(pages, image, linked.origin, linked.exec);
     if (splash && screenBytes > 0) {
       // The start-up screen (hsp-splash.js): the starter calls it first, from the same record. Its picture is shown from block
       // $3A-$3B, BASIC's own RAM at $4000-$7FFF, which is free until the starter copies the image over it.
-      const withCall = starter(pages, linked.origin, image.length, linked.exec, starterAt + stub.length + 3);
+      const withCall = starter(pages, image, linked.origin, linked.exec, starterAt + stub.length + 3);
       stub = [...withCall, ...splashProgram(starterAt + withCall.length, 0x3a).bytes];
       linked.splash = true;
     }
@@ -289,17 +289,21 @@ const lowStagePage = 0x33;
 // default PCLEAR 4), which a fresh Disk BASIC does not use. Hand-assembled (it is linked after everything else):
 //   ORCC #$50 / LDX ,S / LDS #$0E00 / PSHS X        interrupts off; the caller's return address on a stack of our own
 //   per staged block: LDA #page / STA $FFA4 / LDX #$8000 / LDU #dest / loop: LDD ,X++ / STD ,U++ / CMPX #end / BLO loop
+//                   LDD #first / STD dest             the block's first two bytes again (see below)
 //   LDA #$3C / STA $FFA4 / JMP hsp_boot              BASIC's page back at $8000, then the usual start
+// The first two bytes of each image block are also carried here, in the record that loads last: on the owner's VCC the
+// first block's arrived as $FF $FF after LOADM (snapshots; cause unknown), and the program's first instruction was lost.
 export const starterAt = 0x0e00;
 // Where low RAM starts once BASIC's ROM copy is overwritten (see compileNativeImage); the terrain's tiles use it too.
 export const lowBasicGone = 0x0100;
-function starter(pages, origin, length, boot, splashAt = null) {
+function starter(pages, image, origin, boot, splashAt = null) {
   const w = v => [(v >> 8) & 0xff, v & 0xff];
   const out = [0x1a, 0x50, 0xae, 0xe4, 0x10, 0xce, ...w(starterAt), 0x34, 0x10];
   if (splashAt !== null) out.push(0xbd, ...w(splashAt));                // JSR the start-up screen (a placeholder of the same size when measuring)
   pages.forEach((page, k) => {
-    const n = Math.min(0x2000, length - k * 0x2000), even = n + (n & 1);
+    const n = Math.min(0x2000, image.length - k * 0x2000), even = n + (n & 1);
     out.push(0x86, page, 0xb7, 0xff, 0xa4, 0x8e, 0x80, 0x00, 0xce, ...w(origin + k * 0x2000), 0xec, 0x81, 0xed, 0xc1, 0x8c, ...w(0x8000 + even), 0x25, 0xf7);
+    out.push(0xcc, image[k * 0x2000], image[k * 0x2000 + 1] ?? 0, 0xfd, ...w(origin + k * 0x2000));
   });
   out.push(0x86, 0x3c, 0xb7, 0xff, 0xa4, 0x7e, ...w(boot));
   return out;
