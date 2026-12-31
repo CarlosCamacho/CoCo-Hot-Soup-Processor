@@ -2,6 +2,7 @@
 ; Build it as usual and the program opens with MADE WITH / COCO HSP (splash.png), fading up from black and back to black,
 ; then starts. To leave it out: node tools/hsp.js startup.hsp --no-splash --bin STARTUP.BIN
 screen 0,256,200
+cls 4                       ; black: the window starts white, as in HSP
 color 255,255,255
 boxf 100,80,155,119
 color 0,255,255

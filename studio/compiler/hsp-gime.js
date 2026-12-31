@@ -127,6 +127,8 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   };
   const write = (ir, address, value) => ir.store(k8(value), at(address), { volatile: true });
 
+  const clearRef = () => (refs.hsp_cls_blast ??= module.addGlobal(new GlobalValue('hsp_cls_blast', { isFunction: true })));
+
   // hsp_screen(): take over the machine and show the bitmap.
   {
     const { ir } = declare('hsp_screen', []);
@@ -147,6 +149,11 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     write(ir, 0xff9f, 0);
     write(ir, 0xff99, ff99);
     write(ir, 0xff98, 0x80);                          // graphics on
+    // HSP's window starts white with a black drawing color. A scrolling or map screen fills itself instead.
+    if (!paged && !mapMode) {
+      ir.store(k8(6 * 17), cur);                       // palette entry 6, what 'cls 0' picks
+      ir.call(IRType.VOID, clearRef(), []);
+    }
     write(ir, 0xffa4, firstBlock);
     write(ir, 0xffa5, firstBlock + 1);
     write(ir, 0xffa6, firstBlock + 2);
@@ -291,8 +298,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
   {
     const { ir, params: [shade] } = declare('hsp_cls', [I16]);
     ir.store(ir.convert(Op.TRUNC, I8, ir.binary(Op.MUL, I16, ir.binary(Op.AND, I16, shade, k16(15)), k16(17))), cur);
-    refs.hsp_cls_blast = module.addGlobal(new GlobalValue('hsp_cls_blast', { isFunction: true }));
-    ir.call(IRType.VOID, refs.hsp_cls_blast, []);
+    ir.call(IRType.VOID, clearRef(), []);
     ir.store(k8(0), cur);                             // HSP: cls leaves the drawing color black
     ir.ret();
   }

@@ -1,0 +1,6 @@
+; Lesson 86: the window starts white and the drawing color starts black, as in HSP.
+; Nothing here chooses a color or clears the screen.
+screen 0,256,200
+pos 80,90
+mes "HELLO, WINDOW"
+boxf 80,104,175,111

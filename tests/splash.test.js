@@ -125,3 +125,11 @@ test('the screen is black before the starter copies the program over the memory 
   assert.deepEqual(seen[0], [0, 0, 0, 0], 'palette entries 0-3 are black while the image is copied');
   assert.equal(seen[1], 0x80, 'the splash screen is still the one on show (so black matters)');
 });
+
+test('screen starts as a white window with a black drawing color, as HSP does', { skip }, () => {
+  const r = buildHsp('screen 0,256,200\nboxf 8,8,15,15\n', { splash: false, exit: 'return' });
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  const { screen } = runGraphics(emu, r.linked, { setup: m => { for (let a = 0x60000; a < 0x68000; a++) m.mmu.writePhys(a, 0x5a); } });
+  const at = (x, y) => screen.pixels[y * screen.width + x];
+  assert.deepEqual([at(0, 0), at(255, 199), at(128, 100), at(8, 8), at(15, 15), at(16, 16)], [6, 6, 6, 0, 0, 6]);
+});
