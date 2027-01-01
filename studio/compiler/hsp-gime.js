@@ -528,20 +528,79 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     sign(ir.load(I16, x), x2, sx);
     sign(ir.load(I16, y), y2, sy);
     ir.store(ir.binary(Op.ADD, I32, ir.load(I32, dx), ir.load(I32, dy)), err);
+    // Only the part of the longer axis that can be on screen is walked, so far-off ends cost nothing: jump to the first such
+    // point (after k steps the other axis has moved round(k * minor / major), so the pixels are the same) and stop at the last.
+    const stop = ir.alloca(2, 'stop');
     const step = fn.createBlock('step');
     const move = fn.createBlock('move');
+    const done = fn.createBlock('done');
+    const clip = xMajor => {
+      const pos = xMajor ? x : y, sig = xMajor ? sx : sy, other = xMajor ? y : x, otherSig = xMajor ? sy : sx;
+      const end = xMajor ? x2 : y2, lim = (xMajor ? width : height) - 1;
+      const major = () => (xMajor ? ir.load(I32, dx) : ir.unary(Op.NEG, I32, ir.load(I32, dy)));
+      const minor = () => (xMajor ? ir.unary(Op.NEG, I32, ir.load(I32, dy)) : ir.load(I32, dx));
+      const k = ir.alloca(4, 'k');
+      ir.store(k32(0), k);
+      const block = name => fn.createBlock(name);
+      const up = block('up'), down = block('down'), upIn = block('up_in'), upSkip = block('up_skip'), upEnd = block('up_end'),
+        downIn = block('down_in'), downSkip = block('down_skip'), downEnd = block('down_end'), jump = block('jump'), far = block('far'), move_ = block('jumped');
+      ir.store(end, stop);
+      ir.condbr(ir.icmp('sgt', ir.load(I16, sig), k16(0)), up, down);
+      ir.setBlock(up);                                    // rising: starts past the far edge, nothing; below 0, jump to 0
+      ir.condbr(ir.icmp('sgt', ir.load(I16, pos), k16(lim)), done, upIn);
+      ir.setBlock(upIn);
+      ir.condbr(ir.icmp('slt', ir.load(I16, pos), k16(0)), upSkip, upEnd);
+      ir.setBlock(upSkip); ir.store(ir.unary(Op.NEG, I32, wide(ir.load(I16, pos))), k); ir.br(upEnd);
+      ir.setBlock(upEnd);
+      const clampUp = block('clamp_up');
+      ir.condbr(ir.icmp('sgt', end, k16(lim)), clampUp, jump);
+      ir.setBlock(clampUp); ir.store(k16(lim), stop); ir.br(jump);
+      ir.setBlock(down);                                  // falling: the mirror image
+      ir.condbr(ir.icmp('slt', ir.load(I16, pos), k16(0)), done, downIn);
+      ir.setBlock(downIn);
+      ir.condbr(ir.icmp('sgt', ir.load(I16, pos), k16(lim)), downSkip, downEnd);
+      ir.setBlock(downSkip); ir.store(ir.binary(Op.SUB, I32, wide(ir.load(I16, pos)), k32(lim)), k); ir.br(downEnd);
+      ir.setBlock(downEnd);
+      const clampDown = block('clamp_down');
+      ir.condbr(ir.icmp('slt', end, k16(0)), clampDown, jump);
+      ir.setBlock(clampDown); ir.store(k16(0), stop); ir.br(jump);
+      ir.setBlock(jump);
+      ir.condbr(ir.icmp('eq', ir.load(I32, k), k32(0)), step, far);
+      ir.setBlock(far);                                   // the whole line is short of the screen when k passes its length
+      ir.condbr(ir.icmp('sgt', ir.load(I32, k), major()), done, move_);
+      ir.setBlock(move_);
+      const q = ir.binary(Op.MUL, I32, ir.load(I32, k), minor());                       // fits 32 bits unsigned
+      const whole = ir.binary(Op.UDIV, I32, q, major());
+      const rest = ir.binary(Op.UREM, I32, q, major());
+      const round = ir.convert(Op.ZEXT, I32, ir.icmp('uge', ir.binary(Op.SHL, I32, rest, k32(1)), major()));
+      const n = ir.binary(Op.ADD, I32, whole, round);
+      const narrow = v => ir.convert(Op.TRUNC, I16, v);
+      ir.store(ir.binary(Op.ADD, I16, ir.load(I16, pos), ir.binary(Op.MUL, I16, narrow(ir.load(I32, k)), ir.load(I16, sig))), pos);
+      ir.store(ir.binary(Op.ADD, I16, ir.load(I16, other), ir.binary(Op.MUL, I16, narrow(n), ir.load(I16, otherSig))), other);
+      const along = ir.binary(Op.MUL, I32, ir.load(I32, k), ir.load(I32, xMajor ? dy : dx));
+      const across = ir.binary(Op.MUL, I32, n, ir.load(I32, xMajor ? dx : dy));
+      ir.store(ir.binary(Op.ADD, I32, ir.load(I32, err), ir.binary(Op.ADD, I32, along, across)), err);
+      ir.br(step);
+    };
     const moveX = fn.createBlock('move_x');
     const afterX = fn.createBlock('after_x');
     const moveY = fn.createBlock('move_y');
     const next = fn.createBlock('next');
-    const done = fn.createBlock('done');
     const checkY = fn.createBlock('check_y');
-    ir.br(step);
+    const longX = fn.createBlock('long_x'), longY = fn.createBlock('long_y');
+    const isLongX = ir.alloca(2, 'longx');
+    ir.store(ir.convert(Op.ZEXT, I16, ir.icmp('sge', ir.load(I32, dx), ir.unary(Op.NEG, I32, ir.load(I32, dy)))), isLongX);
+    ir.condbr(ir.icmp('ne', ir.load(I16, isLongX), k16(0)), longX, longY);
+    ir.setBlock(longX); clip(true);
+    ir.setBlock(longY); clip(false);
     ir.setBlock(step);
     ir.call(IRType.VOID, refs.hsp_pset, [ir.load(I16, x), ir.load(I16, y)]);
-    ir.condbr(ir.icmp('eq', ir.load(I16, x), x2), checkY, move);
+    const atX = fn.createBlock('at_x');
+    ir.condbr(ir.icmp('ne', ir.load(I16, isLongX), k16(0)), atX, checkY);
+    ir.setBlock(atX);
+    ir.condbr(ir.icmp('eq', ir.load(I16, x), ir.load(I16, stop)), done, move);
     ir.setBlock(checkY);
-    ir.condbr(ir.icmp('eq', ir.load(I16, y), y2), done, move);
+    ir.condbr(ir.icmp('eq', ir.load(I16, y), ir.load(I16, stop)), done, move);
     ir.setBlock(move);
     const e2 = ir.binary(Op.SHL, I32, ir.load(I32, err), k32(1));
     ir.store(e2, e2slot);
@@ -606,7 +665,7 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
 
   // hsp_cirq(A, B, v): half the width, in half pixels, of the ellipse A wide and B tall at the row whose center is v half
   // pixels from the ellipse's center: floor(sqrt(A*A*(B*B-v*v)/B/B)), worked out as ((A*w)/B*A)/B with w = B*B-v*v so it
-  // stays inside 32 bits for ellipses up to about 2000 pixels.
+  // stays inside 32 bits for ellipses up to 2000 pixels; a bigger one takes A*sqrt((B-v)*(B+v))/B, right to about A/B pixels.
   {
     const params = [new Argument(I32, 'p0', 0), new Argument(I32, 'p1', 1), new Argument(I32, 'p2', 2)];
     const fn = module.addFunction(new IRFunction('hsp_cirq', { returnType: I32, params, linkage: 'internal' }));
@@ -614,6 +673,33 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     const ir = new IRBuilder(fn);
     ir.setBlock(fn.createBlock('entry'));
     const [A, B, v] = params;
+    const k32 = n => constInt(I32, n | 0);
+    const huge = fn.createBlock('huge'), usual = fn.createBlock('usual');
+    const over = ir.binary(Op.OR, I16, ir.convert(Op.ZEXT, I16, ir.icmp('sgt', A, k32(2000))), ir.convert(Op.ZEXT, I16, ir.icmp('sgt', B, k32(2000))));
+    ir.condbr(ir.icmp('ne', over, k16(0)), huge, usual);
+    ir.setBlock(huge);
+    const av = ir.alloca(4, 'av'), a = ir.alloca(4, 'a'), b = ir.alloca(4, 'b');
+    const cap = (value, limit, slot) => {                  // min(value, limit()) into slot
+      const cut = fn.createBlock('cut'), keep = fn.createBlock('keep'), joined = fn.createBlock('capped');
+      const top = limit();
+      ir.condbr(ir.icmp('sgt', value, top), cut, keep);
+      ir.setBlock(cut); ir.store(limit(), slot); ir.br(joined);
+      ir.setBlock(keep); ir.store(value, slot); ir.br(joined);
+      ir.setBlock(joined);
+    };
+    cap(A, () => k32(65535), a);
+    cap(B, () => k32(65535), b);
+    const neg = fn.createBlock('neg'), pos = fn.createBlock('pos'), abs = fn.createBlock('abs');
+    const signed = ir.alloca(4, 'sv');
+    ir.condbr(ir.icmp('slt', v, k32(0)), neg, pos);
+    ir.setBlock(neg); ir.store(ir.unary(Op.NEG, I32, v), signed); ir.br(abs);
+    ir.setBlock(pos); ir.store(v, signed); ir.br(abs);
+    ir.setBlock(abs);
+    cap(ir.load(I32, signed), () => ir.load(I32, b), av);
+    const d = ir.binary(Op.MUL, I32, ir.binary(Op.SUB, I32, ir.load(I32, b), ir.load(I32, av)), ir.binary(Op.ADD, I32, ir.load(I32, b), ir.load(I32, av)));
+    const root = ir.call(I32, refs.hsp_isqrt, [d]);
+    ir.ret(ir.binary(Op.UDIV, I32, ir.binary(Op.MUL, I32, ir.load(I32, a), root), ir.load(I32, b)));
+    ir.setBlock(usual);
     const w = ir.binary(Op.SUB, I32, ir.binary(Op.MUL, I32, B, B), ir.binary(Op.MUL, I32, v, v));
     const q = ir.binary(Op.UDIV, I32, ir.binary(Op.MUL, I32, A, w), B);
     const t = ir.binary(Op.UDIV, I32, ir.binary(Op.MUL, I32, q, A), B);
@@ -643,11 +729,6 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     ir.store(ir.binary(Op.ADD, I32, wide(ir.load(I16, x1)), wide(ir.load(I16, x2))), cs);
     ir.store(ir.binary(Op.ADD, I32, wide(ir.load(I16, y1)), wide(ir.load(I16, y2))), ys);
     const done = fn.createBlock('done');
-    // too big to work out in 32 bits (more than 2000 pixels either way): nothing is drawn
-    const sizeOk = fn.createBlock('size_ok');
-    const tooBig = ir.binary(Op.OR, I16, ir.convert(Op.ZEXT, I16, ir.icmp('sgt', ir.load(I32, A), k32(2000))), ir.convert(Op.ZEXT, I16, ir.icmp('sgt', ir.load(I32, B), k32(2000))));
-    ir.condbr(ir.icmp('ne', tooBig, k16(0)), done, sizeOk);
-    ir.setBlock(sizeOk);
     // rows outside the screen are skipped
     const row = ir.alloca(2, 'row'); const last = ir.alloca(2, 'last');
     const v = ir.alloca(4, 'v'); const u = ir.alloca(4, 'u'); const left = ir.alloca(4, 'left'); const right = ir.alloca(4, 'right');
@@ -692,7 +773,10 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     ir.setBlock(joined);
     // the outermost row (|v| as large as the rectangle allows) has no row outside it: its whole span is the outline
     const top = fn.createBlock('whole');
-    ir.condbr(ir.icmp('sgt', ir.binary(Op.MUL, I32, ir.load(I32, outerRow), ir.load(I32, outerRow)), ir.binary(Op.MUL, I32, ir.binary(Op.SUB, I32, ir.load(I32, B), k32(1)), ir.binary(Op.SUB, I32, ir.load(I32, B), k32(1)))), top, inner);
+    const under = fn.createBlock('under');
+    ir.condbr(ir.icmp('sgt', ir.load(I32, outerRow), ir.binary(Op.SUB, I32, ir.load(I32, B), k32(1))), top, under);
+    ir.setBlock(under);
+    ir.condbr(ir.icmp('slt', ir.load(I32, outerRow), ir.binary(Op.SUB, I32, k32(1), ir.load(I32, B))), top, inner);
     ir.setBlock(top);
     span(ir.load(I32, left), ir.load(I32, right));
     ir.br(next);

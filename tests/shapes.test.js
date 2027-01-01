@@ -141,7 +141,7 @@ test('circles: symmetric, inside their rectangle, filled area close to pi*r*r', 
   assert.ok(Math.abs(count(a) - Math.PI * 40.5 * 15.5) < 40, `ellipse area ${count(a)}`);
 });
 
-test('circles: one-pixel shapes, clipping and the size limit', { skip }, () => {
+test('circles: one-pixel shapes, clipping and very big ones', { skip }, () => {
   assert.equal(count(draw('screen 0,256,200\ncls 4\npalcolor 11\ncircle 10,10,10,10\n')), 1);
   assert.equal(count(draw('screen 0,256,200\ncls 4\npalcolor 11\ncircle 10,10,10,10,0\n')), 1);
   assert.equal(count(draw('screen 0,256,200\ncls 4\npalcolor 11\ncircle 10,10,20,10\n')), 11);          // a flat one is a line
@@ -150,8 +150,8 @@ test('circles: one-pixel shapes, clipping and the size limit', { skip }, () => {
   const part = draw('screen 0,256,200\ncls 4\npalcolor 11\ncircle 0-30,0-30,30,30\n');
   assert.ok(count(part) > 600 && count(part) < 800, String(count(part)));
   assert.equal(count(draw('screen 0,256,200\ncls 4\npalcolor 11\ncircle 300,300,350,350\ncircle 0-90,0-90,0-10,0-10\n')), 0);
-  // a rectangle more than 2000 pixels either way is not drawn
-  assert.equal(count(draw('screen 0,256,200\ncls 4\npalcolor 11\ncircle 0-1500,0-1500,1500,1500\n')), 0);
+  // a rectangle more than 2000 pixels either way used to draw nothing; it covers the screen
+  assert.equal(count(draw('screen 0,256,200\ncls 4\npalcolor 11\ncircle 0-1500,0-1500,1500,1500\n')), 256 * 200);
   const big = draw('screen 0,256,200\ncls 4\npalcolor 11\ncircle 0-900,0-900,900,900\n');
   assert.ok(count(big) > 0);
 });

@@ -166,3 +166,43 @@ for (const folder of readdirSync(tutorialRoot).filter(n => /^\d\d-/.test(n)).sor
     assert.ok(existsSync(new URL('screen.png', dir)), 'screen.png is committed next to the lesson');
   });
 }
+
+// Far off-screen shapes. The references are computed here, not by the compiler: a textbook Bresenham walk and the ellipse
+// equation, clipped to the screen.
+const blackOnWhite = body => {
+  const g = draw('screen 0,256,200\n' + body + '\n');
+  return { g, at: (x, y) => g.screen.pixels[y * 256 + x] !== 6 };
+};
+test('a line with far off-screen ends draws the same pixels as the whole walk, and quickly', { skip }, () => {
+  const lines = [[-600, -40, 700, 230], [700, 230, -600, -40], [40, -900, 200, 900], [200, 900, 40, -900], [-500, 300, 300, -100], [-32000, -32000, 32000, 32000], [300, 5, 900, 100], [-9, -900, -1, 900]];
+  for (const [x0, y0, x1, y1] of lines) {
+    const want = new Set();
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    for (let x = x0, y = y0, err = dx + dy; ;) {
+      if (x >= 0 && x < 256 && y >= 0 && y < 200) want.add(y * 256 + x);
+      if (x === x1 && y === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x += sx; }
+      if (e2 <= dx) { err += dx; y += sy; }
+    }
+    const { g } = blackOnWhite(`line ${x1},${y1},${x0},${y0}`);     // HSP: line x2,y2,x1,y1 runs from (x1,y1)
+    const got = [...g.screen.pixels.keys()].filter(i => g.screen.pixels[i] !== 6);
+    assert.deepEqual(got, [...want].sort((a, b) => a - b), `${x0},${y0} to ${x1},${y1}`);
+    assert.ok(g.cycles < 600_000, `${x0},${y0} to ${x1},${y1} took ${g.cycles} cycles`);
+  }
+});
+test('a filled ellipse far bigger than the screen still fills what is inside it', { skip }, () => {
+  for (const r of [300, 2000, 30000, 32767]) {
+    const { g } = blackOnWhite(`circle ${-r},${-r},${r},${r}`);     // center (0,0): every screen dot is within r for r >= 325
+    const inside = (x, y) => x * x + y * y <= r * r;
+    for (const [x, y] of [[0, 0], [255, 0], [0, 199], [255, 199], [200, 150]]) assert.equal(g.screen.pixels[y * 256 + x] !== 6, inside(x, y) , `r ${r} at ${x},${y}`);
+  }
+});
+test('huge grect, gsquare and gradf reach the screen and finish', { skip }, () => {
+  const full = g => g.screen.pixels.every(p => p !== 6);
+  assert.ok(full(blackOnWhite('grect 128,100,0,30000,30000').g));
+  const quad = 'dim qx,4\ndim qy,4\nqx(0)=-30000\nqy(0)=-30000\nqx(1)=30000\nqy(1)=-30000\nqx(2)=30000\nqy(2)=30000\nqx(3)=-30000\nqy(3)=30000\ngsquare -1,qx,qy';
+  assert.ok(blackOnWhite(quad).g.screen.pixels.every(p => p === 0));
+  const wide = blackOnWhite('gradf -30000,0,32000,10,0,$000000,$000000').g;
+  assert.ok(wide.screen.pixels.subarray(0, 256 * 10).every(p => p === 0) && wide.cycles < 30_000_000, String(wide.cycles));
+});

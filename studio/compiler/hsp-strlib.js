@@ -389,13 +389,24 @@ const rawLibrary = {
   return
 `,
   gradf: `
-#deffunc __gradf int gx, int gy, int gw, int gh, int gm, int c1, int c2, local n, local i, local t, local r, local g, local b, local r1, local g1, local b1, local r2, local g2, local b2
+#deffunc __gradf int gx, int gy, int gw, int gh, int gm, int c1, int c2, local n, local i, local t, local r, local g, local b, local r1, local g1, local b1, local r2, local g2, local b2, local lo, local hi, local room, local local_max
   n = gw
   if gm : n = gh
   if n <= 0 : return
   r1 = (c1 >> 16) & 255 : g1 = (c1 >> 8) & 255 : b1 = c1 & 255
   r2 = (c2 >> 16) & 255 : g2 = (c2 >> 8) & 255 : b2 = c2 & 255
-  repeat n
+  ; only the columns or rows that can be on a screen (320 by 225 at most); boxf clips the rest
+  i = gx : local_max = 320
+  if gm : i = gy : local_max = 225
+  if i >= local_max : return
+  lo = 0
+  if i < 0 : lo = 0 - i
+  if lo < 0 or lo >= n : return
+  hi = n
+  room = local_max - i
+  if room > 0 and hi > room : hi = room
+  if hi <= lo : return
+  repeat hi - lo, lo
     t = 0
     if n > 1 : t = cnt * 128 / (n - 1)
     r = r1 + (r2 - r1) * t / 128
@@ -420,7 +431,9 @@ const rawLibrary = {
     if __gpy(cnt + 1) < lo : lo = __gpy(cnt + 1)
     if __gpy(cnt + 1) > hi : hi = __gpy(cnt + 1)
   loop
-  if hi - lo > 4000 : return
+  ; only the rows that can be on a screen: a shape of any size costs at most 225 of them
+  if lo < 0 : lo = 0
+  if hi > 224 : hi = 224
   yy = lo
   while yy <= hi
     have = 0
@@ -436,8 +449,13 @@ const rawLibrary = {
           gosub *__gpoly_take
         }
       } else {
-        if (yy - y1) * (yy - y2) <= 0 {
-          xi = x1 + ((yy - y1) * (x2 - x1) * 2 + (y2 - y1)) / (2 * (y2 - y1))
+        if (yy >= y1 and yy <= y2) or (yy >= y2 and yy <= y1) {
+          if abs(x2 - x1) > 2000 or abs(y2 - y1) > 2000 {
+            ; the whole-number products would not fit 32 bits
+            xi = x1 + int(double(yy - y1) / double(y2 - y1) * double(x2 - x1))
+          } else {
+            xi = x1 + ((yy - y1) * (x2 - x1) * 2 + (y2 - y1)) / (2 * (y2 - y1))
+          }
           gosub *__gpoly_take
         }
       }
@@ -448,6 +466,9 @@ const rawLibrary = {
   wend
   return
 *__gpoly_take
+  ; just past either side is as far as it matters
+  if xi < -1 : xi = -1
+  if xi > 320 : xi = 320
   if have = 0 {
     xa = xi : xb = xi : have = 1
   } else {
