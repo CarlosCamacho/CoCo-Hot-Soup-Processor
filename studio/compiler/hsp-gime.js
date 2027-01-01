@@ -889,10 +889,9 @@ export function addGraphics(module, { width, height, virtual = 0, pages = 1, sou
     const skip = fn.createBlock('skip');
     const draws = fn.createBlock('draws');
     const chain = (cond, next) => { ir.condbr(cond, next, skip); ir.setBlock(next); };
-    chain(ir.icmp('sge', x, k16(0)), fn.createBlock('x_ok'));
-    chain(ir.icmp('sle', ir.binary(Op.ADD, I16, x, k16(sw)), k16(width)), fn.createBlock('x_fits'));
-    chain(ir.icmp('sge', y, k16(0)), fn.createBlock('y_ok'));
-    ir.condbr(ir.icmp('sle', ir.binary(Op.ADD, I16, y, k16(sh)), k16(height)), draws, skip);
+    // One unsigned test each way covers negative and too large. (x + width <= screen wraps for x near 32767: it drew.)
+    chain(ir.icmp('ule', x, k16(width - sw)), fn.createBlock('x_fits'));
+    ir.condbr(ir.icmp('ule', y, k16(height - sh)), draws, skip);
     ir.setBlock(draws);
     const offset = ir.binary(Op.ADD, I16, ir.binary(Op.MUL, I16, bufferRow(ir, y), k16(pitch)), ir.binary(Op.LSHR, I16, x, k16(1)));
     select(fn, ir, ir.binary(Op.ADD, I8, ir.convert(Op.TRUNC, I8, ir.binary(Op.LSHR, I16, offset, k16(13))), k8(firstBlock)));

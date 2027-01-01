@@ -1526,11 +1526,11 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         if (!group) bad(`Object group ${args[0].value} has not been defined with 'objdef'.`, args[0]);
         const putArgs = group.frames > 1 ? 5 : 4;
         need(node.name === 'objput' ? putArgs : 2, node.name === 'objput' ? putArgs : 2);
-        const index = narrow(expression(args[1]));
+        const index = coord(args[1]);
         const ok = main.createBlock('obj_ok');
         ir.condbr(ir.icmp('ult', index, k16(group.count)), ok, fatal('BAD OBJECT'));
         ir.setBlock(ok);
-        return ir.call(IRType.VOID, node.name === 'objput' ? group.put : group.erase, [index, ...args.slice(2).map(arg => narrow(expression(arg)))]);
+        return ir.call(IRType.VOID, node.name === 'objput' ? group.put : group.erase, [index, ...args.slice(2).map(coord)]);
       }
       case 'objstamp': {
         // objstamp g,x,y[,frame] (CoCo extension, double-buffered screens): draw a frame of group g with no erase record.
@@ -1541,7 +1541,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         if (!group) bad(`Object group ${args[0].value} has not been defined with 'objdef'.`, args[0]);
         if (!group.stamp) bad("'objstamp' needs a double-buffered screen: screen 0,256,200,24,2 or screen 0,160,200,24,2.", node);
         need(group.frames > 1 ? 4 : 3, group.frames > 1 ? 4 : 3);
-        return ir.call(IRType.VOID, group.stamp, args.slice(1).map(arg => narrow(expression(arg))));
+        return ir.call(IRType.VOID, group.stamp, args.slice(1).map(coord));
       }
       case 'sprload': return;                                   // compiled up front
       case 'sprput': {
@@ -1549,7 +1549,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         if (args[0].type !== 'int') bad("'sprput' needs a constant sprite number.", args[0]);
         const sprite = sprites().get(args[0].value);
         if (!sprite) bad(`Sprite ${args[0].value} has not been defined with 'sprload'.`, args[0]);
-        return ir.call(IRType.VOID, sprite.ref, [narrow(expression(args[1])), narrow(expression(args[2]))]);
+        return ir.call(IRType.VOID, sprite.ref, [coord(args[1]), coord(args[2])]);
       }
       case 'redraw': need(0, 2); if (graphics.hsp_redraw) return call('hsp_redraw', []); return;
       case 'sfx': {
@@ -1593,11 +1593,12 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       case 'mmplay': {
         // stat: 0 playing, 1 the device did not answer (nothing plays), 2 no such tune or device
         need(1, 3);
+        if (!graphics.hsp_mmplay) { ir.store(INT === I16 ? k16(2) : k32(2), bindTarget('stat', 'int', node.token).global); return; }   // no 'mmload': no tune
         const result = ir.call(I16, graphics.hsp_mmplay, [narrow(expression(args[0])), args[1] ? narrow(expression(args[1])) : k16(0), args[2] ? narrow(expression(args[2])) : k16(0)]);
         ir.store(INT === I16 ? result : ir.convert(Op.SEXT, I32, result), bindTarget('stat', 'int', node.token).global);
         return;
       }
-      case 'mmstop': need(0, 0); return call('hsp_mmstop', []);
+      case 'mmstop': need(0, 0); if (!graphics.hsp_mmstop) return; return call('hsp_mmstop', []);   // nothing loaded: nothing to stop
       case 'gmode': if (graphics.hsp_gfx_gmode) ir.store(constInt(I8, args[0].value), graphics.hsp_gfx_gmode); return;
       case 'gcopy': return call('hsp_gcopy', [k16(args[0].value), ...args.slice(1).map(coord)]);
       case 'gzoom': return call('hsp_gzoom', [coord(args[0]), coord(args[1]), k16(args[2].value), ...args.slice(3, 7).map(coord)]);

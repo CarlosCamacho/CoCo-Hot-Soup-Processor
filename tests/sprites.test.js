@@ -154,3 +154,20 @@ test('sprite code that overflows one bank page spills into the next, and the pic
   assert.deepEqual(Array.from(a), Array.from(b));
   assert.ok(a.some(v => v !== 0), 'something was drawn');
 });
+
+test('a sprite or object placed far off screen draws nothing (x + width used to wrap and write elsewhere)', { skip }, () => {
+  const assets = new Map([['s.gif', writeGif(8, 8, new Uint8Array(64).fill(5), [[255, 0, 255]])]]);
+  const head = 'screen 0,256,200,248\ncls 4\nsprload 1,"s.gif",0,0,8,8\nobjdef 0,1,4\n';
+  const inked = body => {
+    const r = buildHsp(head + body, { exit: 'return', readAsset: n => assets.get(n) });
+    assert.ok(r.ok, JSON.stringify(r.diagnostics));
+    return runGraphics(emu, r.linked).screen.pixels.reduce((n, p) => n + (p !== 0), 0);
+  };
+  for (const body of ['sprput 1,32767,32767\n', 'sprput 1,32760,0\n', 'sprput 1,0,32760\n', 'sprput 1,249,0\n', 'x=65544\nsprput 1,x,8\n', 'x=65544\ny=8\nobjput 0,0,x,y\n']) assert.equal(inked(body), 0, body);
+  assert.equal(inked('sprput 1,248,192\n'), 64, 'the last place it fits still draws');
+});
+test('mmplay and mmstop with no tune loaded build: stat 2, and nothing to stop', { skip }, () => {
+  const r = buildHsp('screen 0,256,200,24,2\nmmstop\nmmplay 5\nif stat=2 : boxf 0,0,3,3\nredraw\n', { exit: 'return' });
+  assert.ok(r.ok, JSON.stringify(r.diagnostics));
+  assert.notEqual(runGraphics(emu, r.linked).screen.pixels[0], 6);
+});
