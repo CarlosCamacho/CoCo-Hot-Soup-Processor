@@ -1468,6 +1468,9 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   function graphic(node) {
     if (!graphics) bad(`'${node.name}' needs a 'screen' command first.`, node);
     const args = node.args;
+    // An omitted coordinate: the current position (axis 0 x, 1 y); for a box's far corner, the window's size.
+    const here = axis => ir.load(I16, axis ? graphics.hsp_gfx_posy : graphics.hsp_gfx_posx);
+    const corner = (arg, i) => (arg.omitted && i >= 2 ? k16(i === 2 ? graphicsAdded.geometry.width : graphicsAdded.geometry.height) : coord(arg));
     const need = (min, max) => {
       if (args.length < min || args.length > max) {
         bad(`'${node.name}' takes ${min === max ? min : `${min} to ${max}`} argument(s).`, node);
@@ -1567,9 +1570,8 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       case 'pget': {
         // pget x,y makes the pixel's palette entry the drawing color; with no arguments it reads the 'pos' position.
         need(0, 2);
-        if (args.length === 1) bad("'pget' takes x,y or nothing (the 'pos' position).", node);
         if (!graphics.hsp_pget) bad("'pget' needs a graphics screen: use 'screen' first.", node);
-        const [px, py] = args.length ? args.map(coord) : [ir.load(I16, graphics.hsp_gfx_posx), ir.load(I16, graphics.hsp_gfx_posy)];
+        const [px, py] = args.length ? args.map((arg, i) => (arg.omitted ? here(i) : coord(arg))) : [here(0), here(1)];
         return call('hsp_pget', [px, py]);
       }
       case 'palette': {
@@ -1698,24 +1700,24 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
         return call('hsp_color', [k16(nearestColor((code >> 16) & 255, (code >> 8) & 255, code & 255))]);
       }
       case 'palcolor': need(1, 1); return call('hsp_color', [narrow(expression(args[0]))]);
-      case 'pset': need(2, 2); return call('hsp_pset', args.map(coord));
-      case 'boxf': need(4, 4); return call('hsp_boxf', args.map(coord));
+      case 'pset': need(2, 2); return call('hsp_pset', args.map((arg, i) => (arg.omitted ? here(i) : coord(arg))));
+      case 'boxf': need(4, 4); return call('hsp_boxf', args.map(corner));
       case 'pos': {
-        need(1, 2);
-        call('hsp_posx', [coord(args[0])]);
-        if (args[1]) call('hsp_posy', [coord(args[1])]);
+        need(2, 2);
+        if (!args[0].omitted) call('hsp_posx', [coord(args[0])]);
+        if (!args[1].omitted) call('hsp_posy', [coord(args[1])]);
         return;
       }
       case 'line': {
         need(2, 4);
-        if (args.length === 3) bad("'line' takes 2 arguments (to x,y) or 4 (to x,y from x,y).", node);
         const values = args.map(coord);
-        if (args.length === 4) { call('hsp_posx', [values[2]]); call('hsp_posy', [values[3]]); }
+        if (args[2] && !args[2].omitted) call('hsp_posx', [values[2]]);
+        if (args[3] && !args[3].omitted) call('hsp_posy', [values[3]]);
         return call('hsp_lineto', [values[0], values[1]]);
       }
       case 'circle': {
         need(4, 5);
-        const values = args.map(coord);
+        const values = args.map((arg, i) => (i < 4 ? corner(arg, i) : coord(arg)));
         return call('hsp_circle', [...values.slice(0, 4), values[4] ?? k16(1)]);
       }
     }

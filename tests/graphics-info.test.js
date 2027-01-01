@@ -52,7 +52,7 @@ test('ginfo on a 320 wide screen, and palette: entries and refusals', { skip }, 
   const text = source => { const r = build(source); assert.equal(r.ok, false, source); return r.diagnostics[0].message; };
   assert.match(text('mes ginfo(10)\n'), /needs a graphics screen/);
   assert.match(text('screen 0,256,200\nn = 3\nmes ginfo(n)\n'), /needs a constant number/);
-  assert.match(text('screen 0,256,200\npget 1\n'), /takes x,y or nothing/);
+  assert.match(text('screen 0,256,200\npget 1,2,3\n'), /takes/);
   assert.match(text('screen 0,256,200\nmes ginfo(99)\n'), /not available on a CoCo/);
   assert.match(text('screen 0,256,200\npalette 20,1,2,3\n'), /entry 0-15/);
   assert.match(text('screen 0,256,200\nmes ginfo_r\npalette 2,1,2,3\n'), /after 'ginfo_r\/g\/b'/);

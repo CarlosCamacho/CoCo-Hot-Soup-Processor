@@ -159,6 +159,26 @@ export function parse(text, options = {}) {
     return args;
   }
 
+  // The drawing commands whose arguments HSP lets you leave out ('boxf' fills the window, 'pos ,50' keeps x). An omitted
+  // one becomes a constant here, marked `omitted` where the real default is only known later (window size, current position).
+  const optionalArgs = { color: 3, boxf: 4, circle: 5, pos: 2, pset: 2, pget: 2, line: 4 };
+  function parseDrawArgs(command) {
+    const ends = () => isSeparator(peek()) || isOp(peek(), '}') || isWord(peek(), 'else');
+    const args = [], token = peek();
+    const blank = index => ({ type: 'int', value: command === 'circle' && index === 4 ? 1 : 0, omitted: true, token });
+    if (!ends()) {
+      for (;;) {
+        args.push(ends() || isOp(peek(), ',') ? blank(args.length) : parseExpression());
+        if (!isOp(peek(), ',')) break;
+        next();
+      }
+    }
+    // fill in what was left off the end ('line x,y' keeps its two-argument form; 'pget' alone reads at the position)
+    const need = command === 'line' ? (args.length <= 2 ? 2 : 4) : command === 'circle' ? 4 : command === 'pget' && !args.length ? 0 : optionalArgs[command];
+    while (args.length < need) args.push(blank(args.length));
+    return args;
+  }
+
   // Statements up to a stop token (not consumed). Separators are newlines and colons.
   function parseList(stop) {
     const body = [];
@@ -426,7 +446,7 @@ export function parse(text, options = {}) {
       }
       case 'screen': case 'cls': case 'color': case 'palcolor': case 'hsvcolor': case 'rgbcolor': case 'pset': case 'boxf': case 'line': case 'circle': case 'pos': case 'redraw': case 'sprload': case 'sprput': case 'scroll': case 'objdef': case 'objput': case 'objerase': case 'objsync': case 'objclear': case 'objdraw': case 'objstamp': case 'tileload': case 'tilerow': case 'terrain': case 'terrmap': case 'terrcell': case 'terrback': case 'terrfill': case 'sfx': case 'palrgb': case 'palmode': case 'pget': case 'palette': case 'buffer': case 'picload': case 'gsel': case 'gmode': case 'gcopy': case 'gzoom': case 'celload': case 'celdiv': case 'celput': case 'mmload': case 'mmplay': case 'mmstop': {
         next();
-        return { type: 'gfx', name: word, args: parseArgs(), token };
+        return { type: 'gfx', name: word, args: Object.hasOwn(optionalArgs, word) ? parseDrawArgs(word) : parseArgs(), token };
       }
       case 'vsync': case 'await': case 'wait': case 'randomize': {
         next();

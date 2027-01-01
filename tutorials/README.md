@@ -102,5 +102,6 @@ node tools/hsp.js tutorials/01-hello/hello.hsp --bin HELLO.BIN --dsk HELLO.DSK
 | 84 | `84-outlined-text` | `textmode`, `emes`, `text` (graphics; no OpenHSP oracle) |
 | 85 | `85-short-forms` | `x+`, `x-`, `word+=word`, `split` into an array, `sortval` with no direction |
 | 86 | `86-the-white-window` | the window starts white, drawing black (no OpenHSP oracle) |
+| 87 | `87-leaving-arguments-out` | HSP's defaults for `boxf`, `color`, `pos`, `line` and friends (no OpenHSP oracle) |
 
 The whole game built from these lessons is `games/shooter/`.

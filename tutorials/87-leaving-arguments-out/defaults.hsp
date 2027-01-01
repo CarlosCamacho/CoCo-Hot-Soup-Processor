@@ -1,0 +1,15 @@
+; Lesson 87: leave arguments out and HSP's defaults fill them in.
+screen 0,256,200
+color 0,0,85                ; dark blue
+boxf                        ; no corners: the whole window
+color 255,255               ; blue left out: 0, so yellow (the nearest of the 16 colors is amber)
+boxf 20,20,120,60
+boxf 136,20                 ; no far corner: to the window's right and bottom edges
+color                       ; nothing at all: black
+boxf ,,8                    ; from 0,0 to x=8, all the way down
+color 255,255,255
+pos 20,90
+mes "LINE ONE"
+pos ,120                    ; x stays where it was
+mes "LINE TWO"
+line 120,180,,              ; to 120,180 from the current position

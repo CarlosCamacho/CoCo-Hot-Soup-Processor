@@ -132,7 +132,7 @@ test('graphics diagnostics', () => {
   rejects('w=320\nscreen 0,w,200\n', /constant/);
   assert.ok(buildHsp('screen 0,320,200\nmes "x"\n', { exit: 'return' }).ok, "mes after screen draws on it (tests/text.test.js)");
   rejects('screen 0,320,200\nr=1.5\ncolor r,0,0\n', /integers|whole-number/);
-  rejects('screen 0,320,200\npset 1\n', /takes 2 argument/);
+  rejects('screen 0,320,200\npset 1,2,3\n', /takes 2 argument/);
   rejects('screen 0,320,200\ncls 9\n', /modes are 0 to 4/);
   rejects('screen 0,320,200\npset "a",1\n', /must be integers/);
 });
@@ -205,4 +205,23 @@ test('huge grect, gsquare and gradf reach the screen and finish', { skip }, () =
   assert.ok(blackOnWhite(quad).g.screen.pixels.every(p => p === 0));
   const wide = blackOnWhite('gradf -30000,0,32000,10,0,$000000,$000000').g;
   assert.ok(wide.screen.pixels.subarray(0, 256 * 10).every(p => p === 0) && wide.cycles < 30_000_000, String(wide.cycles));
+});
+
+// HSP's defaults for arguments left out (OpenHSP's hsp3gr_wingui.cpp: boxf and circle take the window as their far corner,
+// pos/pset/line start keep the current position, color is black).
+test('drawing commands take HSP\'s defaults for arguments left out', { skip }, () => {
+  const same = (short, full) => assert.deepEqual(draw('screen 0,256,200\n' + short + '\n').screen.pixels, draw('screen 0,256,200\n' + full + '\n').screen.pixels, short);
+  same('boxf', 'boxf 0,0,255,199');
+  same('boxf 100,50', 'boxf 100,50,255,199');
+  same('boxf ,,40,30', 'boxf 0,0,40,30');
+  same('boxf 10,,40', 'boxf 10,0,40,199');
+  same('color 255,255,255\nboxf\ncolor\nboxf 1,1,9,9', 'color 255,255,255\nboxf 0,0,255,199\ncolor 0,0,0\nboxf 1,1,9,9');
+  same('color 255\nboxf 1,1,9,9', 'color 255,0,0\nboxf 1,1,9,9');
+  same('pos 30,40\npos ,60\nmes "A"\npos 90\nmes "B"', 'pos 30,60\nmes "A"\npos 90,68\nmes "B"');
+  same('pos 20,30\npset\npset 40\npset ,50', 'pset 20,30\npset 40,30\npset 20,50');
+  same('pos 100,100\nline 10,10', 'line 10,10,100,100');
+  same('line ,,50,60', 'line 0,0,50,60');
+  same('pos 5,6\nline 90,90,,', 'line 90,90,5,6');
+  same('circle', 'circle 0,0,256,200,1');
+  same('circle 10,10,60,60,', 'circle 10,10,60,60,1');
 });

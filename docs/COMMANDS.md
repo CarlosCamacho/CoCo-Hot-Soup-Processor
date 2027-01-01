@@ -46,6 +46,8 @@ Text size: on a graphics screen `ginfo_mesx` and `ginfo_mesy` give the dots acro
 
 Declarations: `#var` and `#varlabel` are accepted and add nothing (a variable already has one type and starts at zero); `#varint`, `#varstr` and `#vardouble` give the variable its type at the start of the program, and declaring a name twice is refused, as in HSP. `varuse(v)` is 1 while a module variable holds an instance (any other variable is refused; HSP gives an error there too). `distance2(a,b)` of `hspmath.as` takes two arrays by name. `dirinfo(n)` is an empty string: RS-DOS has no folders (conformance `declare`, lesson 80).
 
+Omitted arguments take HSP's defaults: `boxf` and `circle` (0,0 to the window size; `circle` filled), `color` (0), `pos`/`pset`/`pget` (the current position), `line` (end 0,0, start the current position); an empty place between commas counts (lesson 87). Other commands still want all their arguments.
+
 Off-screen drawing: `line`, `circle`, `grect`, `gsquare` and `gradf` take any 16-bit coordinates, clip to the screen and cost no more for the part that is off it (an ellipse more than 2000 dots across is right to about its width/height in dots).
 
 Gradients: `gradf x,y,w,h,mode,$rrggbb,$rrggbb` (left to right (mode 0) or top to bottom (1), in bands of the nearest of the 16 colors; all seven values are needed, and a `#int16` program cannot hold the color codes; checked against a JS model, no OpenHSP check; lesson 73).

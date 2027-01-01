@@ -168,10 +168,9 @@ test('lines and circles on a scrolling and on a double-buffered screen look the 
 test('line, circle and pos: diagnostics', () => {
   const rejects = (source, pattern) => { const r = buildHsp(source, { exit: 'return' }); assert.equal(r.ok, false, source); assert.match(r.diagnostics[0].message, pattern, source); };
   for (const source of ['line 1,2\n', 'circle 1,2,3,4\n', 'pos 1,2\n']) assert.ok(buildHsp(source, { exit: 'return' }).ok, `${source.trim()} without a screen command gets the default screen`);
-  rejects('screen 0,256,200\nline 1\n', /takes 2 to 4/);
-  rejects('screen 0,256,200\nline 1,2,3\n', /takes 2 arguments/);
-  rejects('screen 0,256,200\ncircle 1,2,3\n', /takes 4 to 5/);
-  rejects('screen 0,256,200\npos\n', /takes 1 to 2/);
+  rejects('screen 0,256,200\nline 1,2,3,4,5\n', /takes 2 to 4/);
+  rejects('screen 0,256,200\ncircle 1,2,3,4,5,6\n', /takes 4 to 5/);
+  rejects('screen 0,256,200\npos 1,2,3\n', /takes 2 argument/);
   rejects('screen 0,256,200\nline "a",2\n', /must be integers/);
 });
 
