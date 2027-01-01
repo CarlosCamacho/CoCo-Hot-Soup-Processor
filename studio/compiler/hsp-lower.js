@@ -2238,8 +2238,9 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     }
     return diskRefs;
   }
-  // A count or offset expression kept between 0 and `limit`, as an I16.
-  function clamped(node, limit, refs) {
+  // A count or offset expression kept between 0 and `limit`, as an I16. A negative one becomes `whenNegative`: 0 for an offset,
+  // the whole variable for a bsave/bload size (HSP's -1, "automatic"; real HSP takes any negative size that way).
+  function clamped(node, limit, refs, whenNegative = 0) {
     const value = wide(expression(node));
     const negative = main.createBlock('file_neg');
     const check = main.createBlock('file_chk');
@@ -2247,7 +2248,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     const fits = main.createBlock('file_fit');
     const done = main.createBlock('file_done');
     ir.condbr(ir.icmp('slt', value, k32(0)), negative, check);
-    ir.setBlock(negative); ir.store(k16(0), refs.count); ir.br(done);
+    ir.setBlock(negative); ir.store(k16(whenNegative), refs.count); ir.br(done);
     ir.setBlock(check); ir.condbr(ir.icmp('sgt', value, k32(limit)), big, fits);
     ir.setBlock(big); ir.store(k16(limit), refs.count); ir.br(done);
     ir.setBlock(fits); ir.store(ir.convert(Op.TRUNC, I16, value), refs.count); ir.br(done);
@@ -2291,7 +2292,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
     if (!memRefs) bad("'bload' from \"MEM:\" needs 'memfile' first.", node);
     const target = node.args[1].type === 'var' ? peekTarget(node.args[1], 'bload') : bad("'bload' needs a variable to load into.", node.args[1]);
     const mem = memState();
-    const asked = node.args[2] ? clamped(node.args[2], target.bytes, mem) : k16(target.bytes);
+    const asked = node.args[2] ? clamped(node.args[2], target.bytes, mem, target.bytes) : k16(target.bytes);
     const length = ir.load(I16, mem.len);
     const none = ir.icmp('eq', ir.load(I16, mem.base), k16(0));
     const ready = main.createBlock('mf_ready');
@@ -2347,10 +2348,11 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
       if (name.temporary) release();
     } else {
       const target = node.args[1].type === 'var' ? peekTarget(node.args[1], command) : bad(`'${command}' needs a variable to ${command === 'bsave' ? 'save' : 'load into'}.`, node.args[1]);
-      const count = node.args[2] ? clamped(node.args[2], target.bytes, refs) : k16(target.bytes);
+      const count = node.args[2] ? clamped(node.args[2], target.bytes, refs, target.bytes) : k16(target.bytes);
       const mask = k16(target.eb - 1);
       if (command === 'bsave') {
-        if (node.args[3]) bad("'bsave' with a file offset is not supported.", node.args[3]);
+        const at = node.args[3];                              // HSP's default, -1, is "no offset"
+        if (at && !(at.type === 'unary' && at.op === '-' && at.value?.type === 'int') && !(at.type === 'int' && at.value < 0)) bad("'bsave' with a file offset is not supported.", at);
         check(ir.call(I16, refs.save, [refs.ctx, name.pointer, target.base, count, mask, fastNow()]));
       } else {
         const skip = node.args[3] ? clamped(node.args[3], 65535, refs) : k16(0);

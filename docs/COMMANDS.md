@@ -88,7 +88,7 @@ Module objects: `#module name m1,m2` gives the module members (plain names; each
 
 ## Files (Disk BASIC disk, text mode only)
 `exist "f"` (sets `strsize`: the size, or -1), `bsave "f",var[,size]`, `bload "f",var[,size[,fileoffset]]`; `stat` is 0 afterwards. `bcopy "a","b"` (through one 2,304-byte buffer, so a bigger file is `FILE I/O ERROR`; matches OpenHSP, except copying a file onto itself, which damages it there) and `delete "f"` (frees the granules and marks the entry unused, as KILL; a missing file is `FILE I/O ERROR` as the manual says; the OpenHSP runtime used as oracle does the opposite, so `delete` is tested here only); lesson 61
-Names are `NAME.EXT[:drive]`; ints are saved as HSP's little-endian image. A missing file, full disk or disk error stops with `FILE I/O ERROR`. `bsave` with a file offset is not supported.
+Names are `NAME.EXT[:drive]`; ints are saved as HSP's little-endian image. A missing file, full disk or disk error stops with `FILE I/O ERROR`. `bsave` with a file offset is not supported. A negative size (HSP's -1) means the whole variable. Unlike HSP, an `sdim` buffer under 64 bytes is not rounded up to 64, so `bsave` of one writes its declared size.
 
 ## Compiler directives (CoCo extensions)
 `#int16`: all ints, `cnt` and arrays 16-bit. `#nocheck`: no ARRAY OVERFLOW check on variable subscripts (smaller, faster; an index out of range then reads or writes other memory).

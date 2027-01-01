@@ -1,0 +1,24 @@
+; A negative size means "the whole variable" (HSP's -1, automatic), for bsave, bload and a memfile load.
+dim a,3
+a = 65,66,67
+bsave "f.bin",a,-1
+exist "f.bin"
+mes strsize
+bsave "g.bin",a,-5,-1
+exist "g.bin"
+mes strsize
+dim b,3
+b = 1,2,3
+bload "f.bin",b,-1
+mes "" + b + " " + b(1) + " " + b(2)
+b = 1,2,3
+bload "f.bin",b,-1,8
+mes "" + b + " " + b(1) + " " + b(2)
+b = 1,2,3
+n = -1
+bload "f.bin",b,n,n
+mes "" + b + " " + b(1) + " " + b(2)
+b = 1,2,3
+memfile a
+bload "MEM:x",b,-1
+mes "" + b + " " + b(1) + " " + b(2)
