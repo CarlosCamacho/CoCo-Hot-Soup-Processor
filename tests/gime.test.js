@@ -129,7 +129,7 @@ test('graphics diagnostics', () => {
   rejects('screen 0,300,200\n', /not supported; use 256 or 320/);
   rejects('screen 0,320,225\nscreen 0,256,200\n', /one screen size only/);
   rejects('screen 1,320,200\n', /Only screen 0/);
-  rejects('w=320\nscreen 0,w,200\n', /constant/);
+  rejects('w=320\nw=256\nscreen 0,w,200\n', /constant/);
   assert.ok(buildHsp('screen 0,320,200\nmes "x"\n', { exit: 'return' }).ok, "mes after screen draws on it (tests/text.test.js)");
   rejects('screen 0,320,200\nr=1.5\ncolor r,0,0\n', /integers|whole-number/);
   rejects('screen 0,320,200\npset 1,2,3\n', /takes 2 argument/);

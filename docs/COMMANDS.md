@@ -11,6 +11,7 @@ Everything the CoCo HSP compiler accepts today. Anything else stops the build wi
 
 ## Variables and arrays
 `length`, `length2`, `length3`, `length4` (the sizes the array was made with; constants)
+Sizes (`dim`, `sdim`, `screen`) must be known when the program is built: a number, or a variable set exactly once by a plain `=` to a constant (lesson 88).
 `dim`, `ddim` (reals), `dim16` **(extension: 16-bit elements)**, `sdim name,size` (text buffer, up to 2048), `sdim name,size,n1[,n2,n3,n4]` (string array; each element is its own buffer, text is cut off at size-1; no `peek`/`poke`/`bsave`/`bload`/`input`/`foreach` on it)
 `= += -= *= /= \= &= |= ^= ++ --`, and the short forms `x+` and `x-`
 Operators: `+ - * / \ & | ^ << >> = ! < <= > >=`

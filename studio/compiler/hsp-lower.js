@@ -5,6 +5,7 @@
 // Strings are fixed-capacity buffers; see hsp-strings.js.
 import { notApplicableMessage } from './hsp-dispositions.js';
 import { parseMidi, midiToStream, DEVICES } from './hsp-music.js';
+import { constantSizes } from './hsp-constants.js';
 import { CompileError } from './hsp-lexer.js';
 import { GlobalValue, IRBuilder, IRFunction, IRModule, IRType, Op, constInt } from '../../shared/core/sdk.js';
 import { createConsole } from './hsp-native.js';
@@ -228,6 +229,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   const fnLoops = new Map();                      // label -> repeat counters created in its body
   const frames = new Map();                       // label -> { save, restore, fn pieces }, made when a recursive call needs them
 
+  constantSizes(program);                         // `emax=16 : dim ex,emax` and `screen 0,wx,wy`
   // sdim sizes are constants, so every string buffer can be allocated before lowering.
   const sdimCaps = new Map();
   // String arrays (sdim name,size,n1[,n2...]): n elements of 'size' bytes each, text cut off at size-1 characters.
@@ -235,7 +237,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   function defineStringArray(node) {
     const sizes = node.dims.map(size => {
       if (size.type !== 'int' || size.value < 1 || size.value > 32767) {
-        throw new CompileError('String array sizes must be constants from 1 to 32767; run-time sizes are not supported yet.', size.token ?? node.token);
+        throw new CompileError('String array sizes must be constants from 1 to 32767 (a variable set once to a constant counts); run-time sizes are not supported yet.', size.token ?? node.token);
       }
       return size.value;
     });
@@ -284,7 +286,7 @@ export function lower(program, { intBits = 32, nocheck = false, exit = 'reset', 
   function defineArray(node) {
     const sizes = node.sizes.map(size => {
       if (size.type !== 'int' || size.value < 1 || size.value > 32767) {
-        throw new CompileError("Array sizes must be constants from 1 to 32767; run-time sizes are not supported yet.", size.token);
+        throw new CompileError("Array sizes must be constants from 1 to 32767 (a variable set once to a constant counts); run-time sizes are not supported yet.", size.token);
       }
       return size.value;
     });

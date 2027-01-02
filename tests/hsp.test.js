@@ -13,7 +13,7 @@ const skip = emu ? false : 'Core checkout not found: set COCO_STUDIO_CORE to a c
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const norm = s => s.replaceAll('\r\n', '\n');
 
-const inScope = ['arith', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting', 'hspmath', 'exgoto', 'varinfo', 'getpath', 'easing', 'doubleparams', 'labelvalues', 'onerror', 'sysvars', 'varptr', 'memfile', 'declare', 'sortnote', 'shortforms'];
+const inScope = ['arith', 'constsizes', 'ifelse', 'primes', 'loops_basic', 'operators', 'precedence', 'strings', 'strings2', 'loops', 'gosub', 'arrays', 'switch', 'loops2', 'on_stat', 'preproc', 'functions', 'strings3', 'strings4', 'reals', 'strarrays', 'recursion', 'modules', 'modarrays', 'hspdef', 'strcompound', 'dotindex', 'multiassign', 'mesopt', 'modobjects', 'modorder', 'modthis', 'onevents', 'operatorwords', 'strtools', 'getstr', 'split', 'textfunc', 'notes', 'sorting', 'hspmath', 'exgoto', 'varinfo', 'getpath', 'easing', 'doubleparams', 'labelvalues', 'onerror', 'sysvars', 'varptr', 'memfile', 'declare', 'sortnote', 'shortforms'];
 for (const name of inScope) {
   test(`conformance/${name}`, { skip }, () => {
     const r = buildHsp(read(`../conformance/hsp/${name}.hsp`), { baseDir: new URL('../conformance/hsp/', import.meta.url).pathname });
@@ -117,8 +117,8 @@ const rejected = (source, pattern) => {
 };
 test('retyping a variable is diagnosed', () => {
   rejected('sdim a,0\n', /sdim' sizes must be constants/);
-  rejected('n=4\nsdim a,n\n', /sdim' sizes must be constants/);
-  rejected('n=3\nsdim a,10,n\n', /String array sizes must be constants/);
+  rejected('n=4\nn=5\nsdim a,n\n', /sdim' sizes must be constants/);
+  rejected('n=3\nn++\nsdim a,10,n\n', /String array sizes must be constants/);
   rejected('sdim a,10,0\n', /String array sizes must be constants/);
   rejected('sdim a\n', /needs a size/);
   rejected('a="x"\nmes strf(a)\n', /format written as a string in quotes/);
@@ -501,4 +501,14 @@ test('the headers that ship with HSP: the harmless ones are accepted, the PC-onl
   assert.ok(own.ok, JSON.stringify(own.diagnostics));
   const text = runs('#define my 42\nmes my\n');
   assert.equal(text, '42\n');
+});
+
+test('a size may name a variable only when the program sets it once, to a constant', { skip }, () => {
+  const build = source => buildHsp(source);
+  for (const ok of ['n=4\ndim a,n\n', 'n=4\nm=n*2+1\ndim a,m\n', 'n=8\nsdim s,n*8\n', 'w=256 : h=200\nscreen 0,w,h\n']) assert.ok(build(ok).ok, ok + JSON.stringify(build(ok).diagnostics));
+  for (const no of [
+    'n=4\nn=5\ndim a,n\n', 'n=4\nn++\ndim a,n\n', 'n=4\nn+=1\ndim a,n\n', 'n=rnd(4)+1\ndim a,n\n', 'n=m\ndim a,n\n', 'n=m\nm=n\ndim a,n\n',
+    'n=4\nrepeat 3\nloop\nforeach n\nloop\ndim a,n\n', 'n=4\nstick n\ndim a,n\n', 'n=4\ngetkey n,32\ndim a,n\n', 'n=4\ndim n,3\ndim a,n\n',
+    '#module\n#deffunc bump var v\nv++\nreturn\n#global\nn=4\nbump n\ndim a,n\n', 'n=4\ninput n\ndim a,n\n', 'n=0\ndim a,n\n',
+  ]) assert.equal(build(no).ok, false, no);
 });

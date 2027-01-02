@@ -1,0 +1,25 @@
+; Sizes held in variables that are set once: arrays and string buffers.
+emax = 16
+mapsx = 8 : mapsy = 6
+cells = mapsx * mapsy
+dim ex, emax
+dim map, cells
+dim grid, mapsx, mapsy
+n = emax / 2 - 1
+dim small, n
+size = 128
+sdim s, size
+repeat emax
+  ex(cnt) = cnt * cnt
+loop
+mes length(ex)
+mes length(map)
+mes "" + length(grid) + " " + length2(grid)
+mes length(small)
+mes ex(emax - 1)
+grid(mapsx - 1, mapsy - 1) = cells
+mes grid(7, 5)
+repeat 30
+  s += "abc "
+loop
+mes strlen(s)

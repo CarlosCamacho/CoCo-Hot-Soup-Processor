@@ -1,0 +1,6 @@
+enemy 0 at 0,100
+enemy 1 at 10,99
+enemy 2 at 20,98
+enemy 3 at 30,97
+enemy 4 at 40,96
+cells 12

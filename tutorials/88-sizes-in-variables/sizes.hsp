@@ -1,0 +1,15 @@
+; Lesson 88: sizes can be held in variables, as HSP programs usually write them.
+enemies = 5                 ; set once: the compiler knows the size when it builds
+dim ex, enemies
+dim ey, enemies
+repeat enemies
+  ex(cnt) = cnt * 10
+  ey(cnt) = 100 - cnt
+loop
+repeat enemies
+  mes "enemy " + cnt + " at " + ex(cnt) + "," + ey(cnt)
+loop
+wide = 4 : high = 3
+cells = wide * high         ; worked out from other such variables
+dim board, cells
+mes "cells " + length(board)
